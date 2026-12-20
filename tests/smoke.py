@@ -17,11 +17,7 @@ import time
 WINDOWS = sys.platform == "win32"
 #: Known gaps: (platform, case) pairs that fail for a known reason. Reported
 #: as XFAIL; one that starts passing fails the test, so the list stays true.
-KNOWN_GAPS = {
-    # No D-Bus session bus on macOS: every launch is its own instance until
-    # flickterm has a macOS single-instance mechanism (docs/DECISIONS.md).
-    ("darwin", "forwarded launch waits for its command and gets its status"),
-}
+KNOWN_GAPS: set[tuple[str, str]] = set()
 APP_ID = f"--gapplication-app-id=io.github.mfat.flickterm.Smoke{os.getpid()}"
 TIMEOUT = 60
 

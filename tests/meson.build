@@ -24,6 +24,20 @@ test('smoke', python,
   is_parallel: false,
 )
 
+# The single instance over a Unix socket (macOS' way, no D-Bus), on Linux
+# too. (Windows uses D-Bus and has no Unix sockets in GIO.)
+if host_machine.system() != 'windows'
+  socket_env = env
+  socket_env.set('FLICKTERM_SINGLE_INSTANCE', 'socket')
+  test('smoke-socket', python,
+    args: [files('smoke.py'), flickterm_exe],
+    env: socket_env,
+    suite: 'gui',
+    timeout: 240,
+    is_parallel: false,
+  )
+endif
+
 # Linux: drives tabs and splits through the window's D-Bus actions.
 test('layout', python,
   args: [files('layout.py'), flickterm_exe],

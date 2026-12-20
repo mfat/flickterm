@@ -16,7 +16,11 @@ update this file when one is made.
 ## Startup ("Your terminal, in an instant")
 
 - Single instance by default: every launch after the first opens its window in
-  the running process. Survey of the terminals we have sources for: GNOME
+  the running process. Linux and Windows hand launches over D-Bus
+  (GApplication; on Windows GLib starts a session bus itself); macOS has no
+  session bus, so there a per-user Unix socket carries them
+  (`src/flick-instance.c`; `FLICKTERM_SINGLE_INSTANCE=socket` uses it
+  anywhere, and CI tests it on Linux too). Survey of the terminals we have sources for: GNOME
   Console and Ptyxis default to one process, Konsole, kitty and tilix2 to one
   per launch, Ghostty decides per launch; all but Console offer the other.
 - Separate processes are supported too:
@@ -77,9 +81,8 @@ update this file when one is made.
 
 ## Open questions to settle while building
 
-- Single instance and start-at-login on Windows and macOS: GApplication's
-  uniqueness goes through D-Bus; check what GLib offers there and fill the gap
-  behind a small platform interface.
+- Start at login on Windows and macOS (single instance is solved: D-Bus on
+  Windows, the socket on macOS).
 - Global hotkey for the dropdown on Wayland (GlobalShortcuts portal), Windows,
   macOS.
 - Flatpak: run the shell on the host (flatpak-spawn or a helper) without

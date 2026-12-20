@@ -4,6 +4,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-application.h"
+#include "flick-instance.h"
 #include "flick-window.h"
 
 struct _FlickApplication
@@ -12,6 +13,8 @@ struct _FlickApplication
 
   GSettings *settings;      /* NULL when the schema is not installed */
   int exit_status;          /* of this process's own command, see main() */
+  char **arguments;         /* this launch's, for the socket handoff */
+  GSocketService *instance; /* listening for launches (no-D-Bus single instance) */
 };
 
 G_DEFINE_FINAL_TYPE (FlickApplication, flick_application, ADW_TYPE_APPLICATION)
@@ -73,7 +76,47 @@ flick_application_local_command_line (GApplication   *app,
           break;
         }
     }
+  g_strfreev (FLICK_APPLICATION (app)->arguments);
+  FLICK_APPLICATION (app)->arguments = g_strdupv (argv);
   return G_APPLICATION_CLASS (flick_application_parent_class)->local_command_line (app, arguments, exit_status);
+}
+
+static int flick_application_command_line (GApplication *app, GApplicationCommandLine *cmdline);
+
+/* flickterm's own options, as handle_local_options() sees them. */
+static const char * const option_names[] = { "working-directory", "new-process", G_OPTION_REMAINING };
+
+/* The launch as a GApplicationCommandLine would carry it over D-Bus. The
+ * options are copied entry by entry: g_variant_dict_end() would leave the
+ * dict unusable, and the launch may yet become the instance and need it. */
+static gboolean
+forward_over_socket (FlickApplication *self, GVariantDict *options, int *exit_status)
+{
+  GVariantBuilder opts;
+
+  g_variant_builder_init (&opts, G_VARIANT_TYPE_VARDICT);
+  for (gsize i = 0; i < G_N_ELEMENTS (option_names); i++)
+    {
+      GVariant *value = g_variant_dict_lookup_value (options, option_names[i], NULL);
+      if (value != NULL)
+        {
+          g_variant_builder_add (&opts, "{sv}", option_names[i], value);
+          g_variant_unref (value);
+        }
+    }
+
+  g_autofree char *cwd = g_get_current_dir ();
+  g_auto (GStrv) env = g_get_environ ();
+  GVariantBuilder platform;
+  g_variant_builder_init (&platform, G_VARIANT_TYPE_VARDICT);
+  g_variant_builder_add (&platform, "{sv}", "cwd", g_variant_new_bytestring (cwd));
+  g_variant_builder_add (&platform, "{sv}", "environ",
+                         g_variant_new_bytestring_array ((const char * const *) env, -1));
+
+  return flick_instance_forward (g_application_get_application_id (G_APPLICATION (self)),
+                                 g_variant_new_bytestring_array ((const char * const *) self->arguments, -1),
+                                 g_variant_builder_end (&opts), g_variant_builder_end (&platform),
+                                 exit_status);
 }
 
 /* Runs in the launching process, before it looks for a running instance:
@@ -88,9 +131,25 @@ flick_application_handle_local_options (GApplication *app,
   /* A D-Bus activated service must register, whatever the settings say. */
   if (!(flags & G_APPLICATION_IS_SERVICE))
     {
+      int status = 0;
+
       self->settings = load_settings ();
       if (g_variant_dict_contains (options, "new-process") || separate_processes (self))
         g_application_set_flags (app, flags | G_APPLICATION_NON_UNIQUE);
+      else if (flick_instance_use_socket ())
+        {
+          /* No D-Bus (macOS): hand the launch over the socket, or become
+           * the instance that listens on it. GApplication itself stays out
+           * of it (NON_UNIQUE: it would look for a session bus). */
+          if (forward_over_socket (self, options, &status))
+            return status;
+          g_application_set_flags (app, flags | G_APPLICATION_NON_UNIQUE);
+          self->instance = flick_instance_listen (g_application_get_application_id (app), app,
+                                                  flick_application_command_line);
+          /* Lost a race with a launch that started at the same moment. */
+          if (self->instance == NULL && forward_over_socket (self, options, &status))
+            return status;
+        }
     }
   return -1;
 }
@@ -275,14 +334,29 @@ flick_application_startup (GApplication *app)
    * running instance never gets here. The smoke test counts these lines. */
   if (g_getenv ("FLICKTERM_STARTUP_TIME") != NULL)
     g_printerr ("flickterm: instance started (%s)\n",
-                (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
-                                                                           : "single instance");
+                FLICK_APPLICATION (app)->instance != NULL ? "single instance, socket"
+                : (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
+                : "single instance");
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
+}
+
+static void
+flick_application_shutdown (GApplication *app)
+{
+  FlickApplication *self = FLICK_APPLICATION (app);
+
+  if (self->instance != NULL)
+    {
+      flick_instance_unlisten (self->instance, g_application_get_application_id (app));
+      g_clear_object (&self->instance);
+    }
+  G_APPLICATION_CLASS (flick_application_parent_class)->shutdown (app);
 }
 
 static void
 flick_application_dispose (GObject *object)
 {
+  g_clear_pointer (&FLICK_APPLICATION (object)->arguments, g_strfreev);
   g_clear_object (&FLICK_APPLICATION (object)->settings);
   G_OBJECT_CLASS (flick_application_parent_class)->dispose (object);
 }
@@ -295,6 +369,7 @@ flick_application_class_init (FlickApplicationClass *klass)
 
   object_class->dispose = flick_application_dispose;
   app_class->local_command_line = flick_application_local_command_line;
+  app_class->shutdown = flick_application_shutdown;
   app_class->handle_local_options = flick_application_handle_local_options;
   app_class->startup = flick_application_startup;
   app_class->activate = flick_application_activate;
