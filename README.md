@@ -22,11 +22,15 @@ Needs GTK ≥ 4.14, libadwaita ≥ 1.5, Meson ≥ 1.1.
 
 ## Use
 
+Running from the build tree: `meson devenv -C build ./src/flickterm`.
+
 ```sh
 flickterm                       # your shell
 flickterm -w ~/src              # in a directory
-flickterm -e htop               # a command (also: flickterm -- htop)
+flickterm -e htop               # a command (also: flickterm -- htop); waits, returns its status
+flickterm --new-process         # its own process, not the running instance
 FLICKTERM_STARTUP_TIME=1 flickterm   # print time to first frame
+gsettings set io.github.mfat.flickterm separate-processes true   # every window its own process
 ```
 
 ## Layout

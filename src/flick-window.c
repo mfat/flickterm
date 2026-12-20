@@ -16,6 +16,8 @@ struct _FlickWindow
 
   GtkGhosttyTerminal *terminal;
   GtkGhosttyPty *pty;
+  GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
+  FlickApplication *app;              /* to report a local cmdline's status; outlives us */
 };
 
 G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
@@ -47,9 +49,36 @@ child_environment (const char * const *envp)
   return env;
 }
 
+/* Hand @status to the launch waiting on this window, and let it go. */
+static void
+release_command_line (FlickWindow *self, int status)
+{
+  if (self->cmdline == NULL)
+    return;
+  /* By dispose the window has already left the application, hence self->app. */
+  if (g_application_command_line_get_is_remote (self->cmdline))
+    g_application_command_line_set_exit_status (self->cmdline, status);
+  else
+    flick_application_set_exit_status (self->app, status);
+  g_clear_object (&self->cmdline);
+}
+
+void
+flick_window_hold_command_line (FlickWindow             *self,
+                                GApplicationCommandLine *cmdline)
+{
+  g_return_if_fail (self->cmdline == NULL);
+
+  self->cmdline = g_object_ref (cmdline);
+  self->app = FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)));
+  if (self->pty == NULL)
+    release_command_line (self, 127);   /* could not start: the shell's "not found" */
+}
+
 static void
 on_exited (GtkGhosttyPty *pty, int status, FlickWindow *self)
 {
+  release_command_line (self, status);
   gtk_window_destroy (GTK_WINDOW (self));
 }
 
@@ -128,6 +157,8 @@ flick_window_dispose (GObject *object)
 {
   FlickWindow *self = FLICK_WINDOW (object);
 
+  /* Closed before the program ended: it was hung up on, 128 + SIGHUP. */
+  release_command_line (self, 129);
   if (self->pty != NULL)
     g_signal_handlers_disconnect_by_data (self->pty, self);
   g_clear_object (&self->pty);

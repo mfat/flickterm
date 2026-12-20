@@ -14,6 +14,11 @@ install_data(service, install_dir: get_option('datadir') / 'dbus-1' / 'services'
 metainfo = configure_file(input: app_id + '.metainfo.xml.in', output: app_id + '.metainfo.xml', configuration: conf)
 install_data(metainfo, install_dir: get_option('datadir') / 'metainfo')
 
+install_data(app_id + '.gschema.xml', install_dir: get_option('datadir') / 'glib-2.0' / 'schemas')
+# Compiled in the build tree too, for "meson devenv -C build flickterm".
+gnome.compile_schemas(depend_files: files(app_id + '.gschema.xml'))
+meson.add_devenv({'GSETTINGS_SCHEMA_DIR': meson.current_build_dir()})
+
 install_data('icons' / app_id + '.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
 
@@ -24,4 +29,9 @@ endif
 appstreamcli = find_program('appstreamcli', required: false)
 if appstreamcli.found()
   test('validate-metainfo', appstreamcli, args: ['validate', '--no-net', '--explain', metainfo])
+endif
+
+glib_compile_schemas = find_program('glib-compile-schemas', required: false)
+if glib_compile_schemas.found()
+  test('validate-schema', glib_compile_schemas, args: ['--strict', '--dry-run', meson.current_source_dir()])
 endif

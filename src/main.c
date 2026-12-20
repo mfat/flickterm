@@ -24,5 +24,6 @@ main (int argc, char *argv[])
     }
 
   g_autoptr (FlickApplication) app = flick_application_new ();
-  return g_application_run (G_APPLICATION (app), argc, argv);
+  int status = g_application_run (G_APPLICATION (app), argc, argv);
+  return status != 0 ? status : flick_application_get_exit_status (app);
 }

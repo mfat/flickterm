@@ -10,6 +10,13 @@ G_DECLARE_FINAL_TYPE (FlickApplication, flick_application, FLICK, APPLICATION, A
 
 FlickApplication *flick_application_new (void);
 
+/* This process's own command (-e) exit status, which main() returns: a
+ * primary instance's GApplicationCommandLine always reports 0 while it has
+ * windows open. */
+void flick_application_set_exit_status (FlickApplication *self,
+                                        int               status);
+int  flick_application_get_exit_status (FlickApplication *self);
+
 /* Startup timing: call once at the top of main(); with FLICKTERM_STARTUP_TIME
  * set, the first window prints how long it took to its first painted frame. */
 void    flick_startup_mark    (void);

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<schemalist gettext-domain="flickterm">
+  <schema id="io.github.mfat.flickterm" path="/io/github/mfat/flickterm/">
+    <key name="separate-processes" type="b">
+      <default>false</default>
+      <summary>Run each window in its own process</summary>
+      <description>When off (the default), new windows open in the running flickterm, which is what makes them instant. When on, every window is a separate process: a crash in one cannot take the others down, at the cost of a full startup for each.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -15,8 +15,23 @@ update this file when one is made.
 
 ## Startup ("Your terminal, in an instant")
 
-- Single instance: every launch after the first opens its window in the running
-  process.
+- Single instance by default: every launch after the first opens its window in
+  the running process. Survey of the terminals we have sources for: GNOME
+  Console and Ptyxis default to one process, Konsole, kitty and tilix2 to one
+  per launch, Ghostty decides per launch; all but Console offer the other.
+- Separate processes are supported too:
+  - `--new-process` runs one launch in its own process (as Ptyxis
+    `--standalone`, Konsole `--separate`).
+  - The `separate-processes` setting (off by default; the preferences window
+    will show it) makes every window its own process, desktop launches and
+    New Window included.
+  - No automatic switch to a separate process when launched from a terminal
+    (Konsole, Ghostty do that): the environment and directory are already
+    forwarded, and it would make `flickterm` typed in a shell slow.
+- A launch with a command (`-e`, `--`) waits for it and exits with its status
+  (128 + signal if killed; 129 when its window is closed first; 127 when it
+  cannot start), even when its window opened in the running instance, as
+  `x-terminal-emulator -e` callers expect.
 - A **resident background instance** started at login makes even the first
   window instant. It is **opt-in** (a preferences switch), so without it the
   first launch after login pays the full startup cost: cold start stays worth

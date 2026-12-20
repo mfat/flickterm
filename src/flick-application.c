@@ -9,6 +9,9 @@
 struct _FlickApplication
 {
   AdwApplication parent_instance;
+
+  GSettings *settings;      /* NULL when the schema is not installed */
+  int exit_status;          /* of this process's own command, see main() */
 };
 
 G_DEFINE_FINAL_TYPE (FlickApplication, flick_application, ADW_TYPE_APPLICATION)
@@ -25,6 +28,46 @@ gint64
 flick_startup_elapsed (void)
 {
   return g_get_monotonic_time () - startup_time;
+}
+
+/* The settings, or NULL when the schema is not installed (an uninstalled
+ * build outside "meson devenv"): flickterm then runs on its defaults instead
+ * of aborting, as g_settings_new() would. */
+static GSettings *
+load_settings (void)
+{
+  GSettingsSchemaSource *source = g_settings_schema_source_get_default ();
+  g_autoptr (GSettingsSchema) schema = NULL;
+
+  if (source != NULL)
+    schema = g_settings_schema_source_lookup (source, APP_ID, TRUE);
+  return schema != NULL ? g_settings_new_full (schema, NULL, NULL) : NULL;
+}
+
+static gboolean
+separate_processes (FlickApplication *self)
+{
+  return self->settings != NULL &&
+         g_settings_get_boolean (self->settings, "separate-processes");
+}
+
+/* Runs in the launching process, before it looks for a running instance:
+ * the last moment to opt out of the handoff. */
+static int
+flick_application_handle_local_options (GApplication *app,
+                                        GVariantDict *options)
+{
+  FlickApplication *self = FLICK_APPLICATION (app);
+  GApplicationFlags flags = g_application_get_flags (app);
+
+  /* A D-Bus activated service must register, whatever the settings say. */
+  if (!(flags & G_APPLICATION_IS_SERVICE))
+    {
+      self->settings = load_settings ();
+      if (g_variant_dict_contains (options, "new-process") || separate_processes (self))
+        g_application_set_flags (app, flags | G_APPLICATION_NON_UNIQUE);
+    }
+  return -1;
 }
 
 /* Every launch after the first is forwarded over D-Bus to the running
@@ -56,14 +99,65 @@ flick_application_command_line (GApplication            *app,
                                           (const char * const *) command,
                                           g_application_command_line_get_environ (cmdline),
                                           cwd);
+  /* With a command (-e, --), the launch waits for it and exits with its
+   * status, as x-terminal-emulator callers (git, file managers, scripts)
+   * expect, even though the window opened in the running instance. */
+  if (command != NULL && command[0] != NULL)
+    flick_window_hold_command_line (window, cmdline);
   gtk_window_present (GTK_WINDOW (window));
   return 0;
+}
+
+void
+flick_application_set_exit_status (FlickApplication *self,
+                                   int               status)
+{
+  self->exit_status = status;
+}
+
+int
+flick_application_get_exit_status (FlickApplication *self)
+{
+  return self->exit_status;
+}
+
+/* With "separate-processes" set, a window this instance is asked for (D-Bus
+ * activation from the desktop, app.new-window) opens in a new process. */
+static gboolean
+spawn_new_process (void)
+{
+  g_autofree char *self_exe = g_file_read_link ("/proc/self/exe", NULL);  /* TODO: Windows, macOS */
+  g_autofree char *program = self_exe != NULL ? g_steal_pointer (&self_exe)
+                                              : g_find_program_in_path ("flickterm");
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GSubprocessLauncher) launcher = NULL;
+  g_autoptr (GSubprocess) process = NULL;
+
+  if (program == NULL)
+    return FALSE;
+  launcher = g_subprocess_launcher_new (G_SUBPROCESS_FLAGS_NONE);
+  g_subprocess_launcher_set_cwd (launcher, g_get_home_dir ());
+  process = g_subprocess_launcher_spawn (launcher, &error, program, "--new-process", NULL);
+  if (process == NULL)
+    {
+      g_warning ("cannot start %s: %s", program, error->message);
+      return FALSE;
+    }
+  return TRUE;
 }
 
 /* D-Bus activation (the desktop file, the service file) and app.new-window. */
 static void
 flick_application_activate (GApplication *app)
 {
+  FlickApplication *self = FLICK_APPLICATION (app);
+
+  if (self->settings == NULL)
+    self->settings = load_settings ();
+  if (!(g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) &&
+      separate_processes (self) && spawn_new_process ())
+    return;
+
   g_auto (GStrv) environ = g_get_environ ();
   FlickWindow *window = flick_window_new (FLICK_APPLICATION (app), NULL,
                                           (const char * const *) environ,
@@ -94,10 +188,17 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   adw_dialog_present (dialog, GTK_WIDGET (gtk_application_get_active_window (app)));
 }
 
+/* Close every window, as if one by one, rather than stopping the main loop
+ * under them: each program is hung up on and each waiting launch gets its
+ * status. The application ends with its last window. */
 static void
 quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
-  g_application_quit (G_APPLICATION (app));
+  GList *windows = g_list_copy (gtk_application_get_windows (app));
+
+  for (GList *l = windows; l != NULL; l = l->next)
+    gtk_window_close (l->data);
+  g_list_free (windows);
 }
 
 static const GActionEntry app_actions[] = {
@@ -114,20 +215,32 @@ flick_application_startup (GApplication *app)
 }
 
 static void
+flick_application_dispose (GObject *object)
+{
+  g_clear_object (&FLICK_APPLICATION (object)->settings);
+  G_OBJECT_CLASS (flick_application_parent_class)->dispose (object);
+}
+
+static void
 flick_application_class_init (FlickApplicationClass *klass)
 {
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GApplicationClass *app_class = G_APPLICATION_CLASS (klass);
 
+  object_class->dispose = flick_application_dispose;
+  app_class->handle_local_options = flick_application_handle_local_options;
   app_class->startup = flick_application_startup;
   app_class->activate = flick_application_activate;
   app_class->command_line = flick_application_command_line;
 }
 
 static const GOptionEntry options[] = {
+  { "new-process", 0, 0, G_OPTION_ARG_NONE, NULL,
+    N_("Run in a new process instead of the running instance"), NULL },
   { "working-directory", 'w', 0, G_OPTION_ARG_FILENAME, NULL,
     N_("Start the shell in DIR"), N_("DIR") },
   { G_OPTION_REMAINING, 0, 0, G_OPTION_ARG_FILENAME_ARRAY, NULL,
-    NULL, N_("[-- COMMAND [ARGS...]]") },
+    NULL, NULL },
   { NULL }
 };
 

@@ -16,4 +16,9 @@ FlickWindow *flick_window_new (FlickApplication   *app,
                                const char * const *envp,
                                const char         *cwd);
 
+/* Keep @cmdline open until the window's program exits, and hand back its
+ * exit status: the launching process waits for the command. */
+void         flick_window_hold_command_line (FlickWindow             *self,
+                                             GApplicationCommandLine *cmdline);
+
 G_END_DECLS
