@@ -33,19 +33,31 @@ def command(status: int = 0, sleep: int = 0, check_env: bool = False) -> list[st
 
 
 def launch(flickterm: str, *args: str) -> subprocess.Popen:
-    return subprocess.Popen([flickterm, APP_ID, *args])
+    return subprocess.Popen([flickterm, APP_ID, *args], stderr=subprocess.PIPE, text=True)
 
 
-def expect(name: str, process: subprocess.Popen, status: int) -> bool:
+def expect(name: str, process: subprocess.Popen, status: int,
+           started: bool | None = None) -> bool:
+    """``status`` is the exit status; ``started`` whether this launch must
+    (True) or must not (False, handed to a running instance) start an
+    instance of its own."""
     try:
-        actual = process.wait(TIMEOUT)
+        _, stderr = process.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         process.kill()
         print(f"FAIL {name}: no exit after {TIMEOUT} s")
         return False
-    ok = actual == status
-    print(f"{'ok  ' if ok else 'FAIL'} {name}: exit status {actual}, expected {status}", flush=True)
-    return ok
+    sys.stderr.write(stderr)
+    instances = stderr.count("flickterm: instance started")
+    problems = []
+    if process.returncode != status:
+        problems.append(f"exit status {process.returncode}, expected {status}")
+    if started is not None and instances != int(started):
+        problems.append("started its own instance instead of using the running one" if instances
+                        else "did not start an instance")
+    print(f"{'FAIL' if problems else 'ok  '} {name}" + (": " + "; ".join(problems) if problems else ""),
+          flush=True)
+    return not problems
 
 
 def main() -> int:
@@ -54,23 +66,23 @@ def main() -> int:
 
     # Without the single-instance machinery.
     results.append(expect("new process, environment reaches the program",
-                          launch(flickterm, "--new-process", "-e", *command(check_env=True)), 0))
+                          launch(flickterm, "--new-process", "-e", *command(check_env=True)), 0, True))
     results.append(expect("new process, exit status comes back",
-                          launch(flickterm, "--new-process", "-e", *command(3)), 3))
+                          launch(flickterm, "--new-process", "-e", *command(3)), 3, True))
 
     # The default: registers as the single instance (D-Bus).
     results.append(expect("single instance, exit status comes back",
-                          launch(flickterm, "-e", *command(4)), 4))
+                          launch(flickterm, "-e", *command(4)), 4, True))
 
     # A second launch is handed to the first and still gets its own status.
     first = launch(flickterm, "-e", *command(sleep=6))
     time.sleep(2.5)
     started = time.monotonic()
     second = launch(flickterm, "-e", *command(5, sleep=1))
-    results.append(expect("forwarded launch waits for its command and gets its status", second, 5))
+    results.append(expect("forwarded launch waits for its command and gets its status", second, 5, False))
     print(f"     (forwarded launch took {time.monotonic() - started:.1f} s; "
           f"first instance still running: {first.poll() is None})")
-    results.append(expect("first instance exits with its own command's status", first, 0))
+    results.append(expect("first instance exits with its own command's status", first, 0, True))
 
     return 0 if all(results) else 1
 

@@ -159,9 +159,9 @@ flick_application_activate (GApplication *app)
       separate_processes (self) && spawn_new_process ())
     return;
 
-  g_auto (GStrv) environ = g_get_environ ();
+  g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
   FlickWindow *window = flick_window_new (FLICK_APPLICATION (app), NULL,
-                                          (const char * const *) environ,
+                                          (const char * const *) env,
                                           g_get_home_dir ());
   gtk_window_present (GTK_WINDOW (window));
 }
@@ -212,6 +212,13 @@ static void
 flick_application_startup (GApplication *app)
 {
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
+
+  /* Only the instance that opens windows starts up: a launch handed to a
+   * running instance never gets here. The smoke test counts these lines. */
+  if (g_getenv ("FLICKTERM_STARTUP_TIME") != NULL)
+    g_printerr ("flickterm: instance started (%s)\n",
+                (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
+                                                                           : "single instance");
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
 }
 
