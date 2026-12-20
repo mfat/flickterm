@@ -12,12 +12,25 @@ struct _FlickWindow
   AdwApplicationWindow parent_instance;
 
   AdwTabView *view;
+  AdwToolbarView *toolbar;
+  AdwHeaderBar *header;
+  GtkWidget *restore_button;   /* "Leave Fullscreen", in full screen only */
   GBinding *title_binding;     /* window title <- selected page title */
   char **env;                  /* for every terminal opened here */
   char *cwd;                   /* where terminals start without a neighbour */
   gboolean close_confirmed;    /* the user agreed to stop running programs */
   AdwTabPage *menu_page;       /* the tab whose context menu is open (weak) */
+
+  /* Full screen, as Ptyxis does it: the bars hide, and come back while the
+   * pointer is at the top edge, for a moment after entering full screen or
+   * switching tabs, or while something in them has focus. */
+  gboolean fullscreen;
+  double pointer_y;
+  guint forced_reveal_id;      /* bars shown for a moment */
 };
+
+#define FORCED_REVEAL_MS 1500
+#define REVEAL_DISTANCE_PX 5
 
 G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 
@@ -239,6 +252,114 @@ flick_window_close_request (GtkWindow *window)
   return GTK_WINDOW_CLASS (flick_window_parent_class)->close_request (window);
 }
 
+/* Full screen. */
+
+static void
+show_bars (FlickWindow *self, gboolean reveal)
+{
+  g_debug ("full screen: bars %s (pointer y %.0f, forced %s)", reveal ? "shown" : "hidden",
+           self->pointer_y, self->forced_reveal_id != 0 ? "yes" : "no");
+  adw_toolbar_view_set_reveal_top_bars (self->toolbar, reveal);
+}
+
+static gboolean
+focus_in_bars (FlickWindow *self)
+{
+  GtkWidget *focus = gtk_root_get_focus (GTK_ROOT (self));
+  return focus != NULL && gtk_widget_get_ancestor (focus, ADW_TYPE_TAB_VIEW) == NULL
+         && gtk_widget_is_ancestor (focus, GTK_WIDGET (self->toolbar));
+}
+
+static void
+update_bars (FlickWindow *self)
+{
+  double top = MAX (adw_toolbar_view_get_top_bar_height (self->toolbar), REVEAL_DISTANCE_PX);
+
+  if (!self->fullscreen)
+    return;
+  if (self->forced_reveal_id != 0)
+    {
+      if (self->pointer_y > top)
+        return;
+      g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
+    }
+  show_bars (self, self->pointer_y <= top || focus_in_bars (self));
+}
+
+static void
+forced_reveal_done (gpointer data)
+{
+  FlickWindow *self = data;
+  self->forced_reveal_id = 0;
+  update_bars (self);
+}
+
+/* Show the bars for a moment: entering full screen, switching tabs. */
+static void
+reveal_bars (FlickWindow *self)
+{
+  if (!self->fullscreen)
+    return;
+  show_bars (self, TRUE);
+  self->pointer_y = G_MAXDOUBLE;   /* until the pointer moves again */
+  g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
+  self->forced_reveal_id = g_timeout_add_once (FORCED_REVEAL_MS, forced_reveal_done, self);
+}
+
+static void
+on_motion (GtkEventControllerMotion *controller, double x, double y, FlickWindow *self)
+{
+  self->pointer_y = y;
+  update_bars (self);
+}
+
+/* Typing into a terminal hides bars that were only shown for a moment.
+ * (Typing, not any key: the F11 that entered full screen is not typing.) */
+static void
+on_tab_typed (FlickTab *tab, FlickWindow *self)
+{
+  g_debug ("full screen: typed");
+  if (self->forced_reveal_id != 0)
+    {
+      g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
+      update_bars (self);
+    }
+}
+
+static void
+on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
+{
+  update_bars (self);
+}
+
+static void
+on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
+{
+  gboolean fullscreen = gtk_window_is_fullscreen (window);
+
+  g_debug ("full screen: %s (was %s)", fullscreen ? "on" : "off", self->fullscreen ? "on" : "off");
+  if (fullscreen == self->fullscreen)
+    return;
+  self->fullscreen = fullscreen;
+  /* The terminal reaches the top edge: the bars slide in over it, nothing
+   * below moves. */
+  adw_toolbar_view_set_extend_content_to_top_edge (self->toolbar, fullscreen);
+  adw_header_bar_set_show_start_title_buttons (self->header, !fullscreen);
+  adw_header_bar_set_show_end_title_buttons (self->header, !fullscreen);
+  gtk_widget_set_visible (self->restore_button, fullscreen);
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "fullscreen")),
+                               !fullscreen);
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "unfullscreen")),
+                               fullscreen);
+  if (fullscreen)
+    reveal_bars (self);
+  else
+    {
+      g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
+      show_bars (self, TRUE);
+    }
+}
+
 /* Tabs. */
 
 static void
@@ -251,6 +372,7 @@ on_selected_page (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
     return;
   self->title_binding = g_object_bind_property (page, "title", self, "title", G_BINDING_SYNC_CREATE);
   gtk_widget_grab_focus (adw_tab_page_get_child (page));
+  reveal_bars (self);   /* which tab is this? (full screen) */
 }
 
 /* A tab dragged out of the window becomes a window of its own. */
@@ -269,6 +391,7 @@ static void
 on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
+  g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
 }
 
 static void
@@ -558,6 +681,19 @@ close_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
   gtk_window_close (GTK_WINDOW (user_data));
 }
 
+static void
+fullscreen_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  const char *name = g_action_get_name (G_ACTION (action));
+  GtkWindow *window = GTK_WINDOW (user_data);
+
+  if (g_str_equal (name, "fullscreen")
+      || (g_str_equal (name, "toggle-fullscreen") && !gtk_window_is_fullscreen (window)))
+    gtk_window_fullscreen (window);
+  else
+    gtk_window_unfullscreen (window);
+}
+
 static const GActionEntry window_actions[] = {
   { .name = "copy", .activate = copy_activated },
   { .name = "paste", .activate = paste_activated },
@@ -581,6 +717,9 @@ static const GActionEntry window_actions[] = {
   { .name = "move-tab-left", .activate = move_tab_activated },
   { .name = "select-tab", .activate = select_tab_activated, .parameter_type = "i" },
   { .name = "close", .activate = close_activated },
+  { .name = "fullscreen", .activate = fullscreen_activated },
+  { .name = "unfullscreen", .activate = fullscreen_activated },
+  { .name = "toggle-fullscreen", .activate = fullscreen_activated },
   { .name = "tab-menu-move-left", .activate = tab_menu_activated },
   { .name = "tab-menu-move-right", .activate = tab_menu_activated },
   { .name = "tab-menu-to-window", .activate = tab_menu_activated },
@@ -621,6 +760,13 @@ build_menu_button (void)
 
   g_menu_append (windows, _("New Window"), "app.new-window");
   g_menu_append (windows, _("New Tab"), "win.new-tab");
+  /* One of the two shows, as in Ptyxis. */
+  g_autoptr (GMenuItem) enter = g_menu_item_new (_("_Fullscreen"), "win.fullscreen");
+  g_menu_item_set_attribute (enter, "hidden-when", "s", "action-disabled");
+  g_menu_append_item (windows, enter);
+  g_autoptr (GMenuItem) leave = g_menu_item_new (_("Leave _Fullscreen"), "win.unfullscreen");
+  g_menu_item_set_attribute (leave, "hidden-when", "s", "action-disabled");
+  g_menu_append_item (windows, leave);
   g_menu_append (splits, _("Split Right"), "win.split-right");
   g_menu_append (splits, _("Split Down"), "win.split-down");
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
@@ -645,6 +791,7 @@ flick_window_dispose (GObject *object)
   FlickWindow *self = FLICK_WINDOW (object);
   g_clear_pointer (&self->title_binding, g_binding_unbind);
   g_clear_weak_pointer (&self->menu_page);
+  g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
   G_OBJECT_CLASS (flick_window_parent_class)->dispose (object);
 }
 
@@ -681,7 +828,13 @@ flick_window_init (FlickWindow *self)
   gtk_widget_set_tooltip_text (new_tab, _("New Tab"));
 
   GtkWidget *header = adw_header_bar_new ();
+  self->header = ADW_HEADER_BAR (header);
   adw_header_bar_pack_start (ADW_HEADER_BAR (header), new_tab);
+  self->restore_button = gtk_button_new_from_icon_name ("view-restore-symbolic");
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (self->restore_button), "win.unfullscreen");
+  gtk_widget_set_tooltip_text (self->restore_button, _("Leave Fullscreen"));
+  gtk_widget_set_visible (self->restore_button, FALSE);
+  adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->restore_button);
   adw_header_bar_pack_end (ADW_HEADER_BAR (header), build_menu_button ());
 
   self->view = ADW_TAB_VIEW (adw_tab_view_new ());
@@ -713,12 +866,27 @@ flick_window_init (FlickWindow *self)
   adw_tab_bar_set_autohide (bar, TRUE);
 
   GtkWidget *toolbar = adw_toolbar_view_new ();
+  self->toolbar = ADW_TOOLBAR_VIEW (toolbar);
+  /* Opaque bars: flat ones are see-through, so over a terminal (full screen,
+   * content extended to the top edge) their icons vanish into it. Also what
+   * libadwaita advises above an AdwTabView, and what Ptyxis does. */
+  adw_toolbar_view_set_top_bar_style (self->toolbar, ADW_TOOLBAR_RAISED);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (bar));
   adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->view));
   adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
   gtk_widget_add_controller (GTK_WIDGET (self), flick_shortcuts_new_controller ());
+
+  GtkEventController *motion = gtk_event_controller_motion_new ();
+  gtk_event_controller_set_propagation_phase (motion, GTK_PHASE_CAPTURE);
+  g_signal_connect (motion, "motion", G_CALLBACK (on_motion), self);
+  g_signal_connect (motion, "enter", G_CALLBACK (on_motion), self);
+  gtk_widget_add_controller (GTK_WIDGET (self), motion);
+  g_signal_connect (self, "notify::fullscreened", G_CALLBACK (on_fullscreened), self);
+  g_signal_connect (self, "notify::focus-widget", G_CALLBACK (on_focus_widget), self);
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "unfullscreen")),
+                               FALSE);
   g_signal_connect (self, "realize", G_CALLBACK (on_realize), NULL);
 }
 

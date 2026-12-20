@@ -35,7 +35,7 @@ G_DEFINE_FINAL_TYPE (FlickPane, flick_pane, ADW_TYPE_BIN)
 enum { PROP_0, PROP_TITLE, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
-enum { SIGNAL_EXITED, SIGNAL_FOCUS_ENTERED, N_SIGNALS };
+enum { SIGNAL_EXITED, SIGNAL_FOCUS_ENTERED, SIGNAL_TYPED, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 static char *
@@ -156,6 +156,20 @@ build_header (FlickPane *self)
   return header;
 }
 
+/* A key that reaches the terminal (the window's shortcuts never do). Not
+ * the terminal's "input" signal: that also carries focus reports, which
+ * Windows' pseudo console turns on, so a focus change would count. */
+static gboolean
+on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
+                GdkModifierType state, FlickPane *self)
+{
+  GdkEvent *event = gtk_event_controller_get_current_event (GTK_EVENT_CONTROLLER (controller));
+
+  if (event == NULL || !gdk_key_event_is_modifier (event))
+    g_signal_emit (self, signals[SIGNAL_TYPED], 0);
+  return GDK_EVENT_PROPAGATE;
+}
+
 static void
 on_focus_enter (GtkEventControllerFocus *controller, FlickPane *self)
 {
@@ -227,6 +241,8 @@ flick_pane_class_init (FlickPaneClass *klass)
   signals[SIGNAL_FOCUS_ENTERED] = g_signal_new ("focus-entered", G_TYPE_FROM_CLASS (klass),
                                                 G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                 G_TYPE_NONE, 0);
+  signals[SIGNAL_TYPED] = g_signal_new ("typed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                        0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   gtk_widget_class_set_css_name (widget_class, "flick-pane");
 }
 
@@ -235,6 +251,10 @@ flick_pane_init (FlickPane *self)
 {
   self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
+  GtkEventController *keys = gtk_event_controller_key_new ();
+  gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
+  g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);
+  gtk_widget_add_controller (GTK_WIDGET (self->terminal), keys);
 
   GtkEventController *focus = gtk_event_controller_focus_new ();
   g_signal_connect (focus, "enter", G_CALLBACK (on_focus_enter), self);

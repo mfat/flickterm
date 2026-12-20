@@ -250,7 +250,16 @@ static const char css[] =
   ".pane-header.active label { opacity: 1; font-weight: bold; }"
   ".pane-header button, .pane-header splitbutton > button, .pane-header splitbutton > menubutton > button"
   "  { min-height: 20px; min-width: 20px; padding: 1px 3px; }"
-  ".pane-dim { background-color: alpha(black, 0.3); }";
+  ".pane-dim { background-color: alpha(black, 0.3); }"
+#ifdef __APPLE__
+  /* GTK 4.22 on macOS can leave parts of a window unpainted when it has no
+   * rounded clip at the top of its render tree, which libadwaita drops by
+   * squaring maximized, full screen and tiled windows (GTK work item 8214,
+   * gaphor#4330; sshPilot 44a2dd28). A 1px radius keeps the clip. */
+  "window.maximized, window.fullscreen, window.tiled, window.tiled-top,"
+  " window.tiled-bottom, window.tiled-left, window.tiled-right { border-radius: 1px; }"
+#endif
+  ;
 
 static void
 flick_application_startup (GApplication *app)

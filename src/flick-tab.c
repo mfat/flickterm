@@ -14,7 +14,7 @@ G_DEFINE_FINAL_TYPE (FlickTab, flick_tab, ADW_TYPE_BIN)
 enum { PROP_0, PROP_TITLE, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
-enum { SIGNAL_EMPTY, N_SIGNALS };
+enum { SIGNAL_EMPTY, SIGNAL_TYPED, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 /* Tree helpers. A node is a FlickPane (leaf) or a GtkPaned (split). */
@@ -130,8 +130,15 @@ on_pane_exited (FlickPane *pane, int status, FlickTab *self)
 }
 
 static void
+on_pane_typed (FlickPane *pane, FlickTab *self)
+{
+  g_signal_emit (self, signals[SIGNAL_TYPED], 0);
+}
+
+static void
 adopt (FlickTab *self, FlickPane *pane)
 {
+  g_signal_connect (pane, "typed", G_CALLBACK (on_pane_typed), self);
   g_signal_connect (pane, "focus-entered", G_CALLBACK (on_pane_focus), self);
   g_signal_connect (pane, "notify::title", G_CALLBACK (on_pane_title), self);
   g_signal_connect (pane, "exited", G_CALLBACK (on_pane_exited), self);
@@ -242,6 +249,8 @@ flick_tab_class_init (FlickTabClass *klass)
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
   signals[SIGNAL_EMPTY] = g_signal_new ("empty", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                        0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  signals[SIGNAL_TYPED] = g_signal_new ("typed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                         0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   gtk_widget_class_set_css_name (widget_class, "flick-tab");
 }

@@ -44,6 +44,7 @@ static const FlickShortcut defaults[] = {
   { "win.resize('up')",    "<Control><Alt><Shift>Up",                   N_("Move Divider Up") },
   { "win.resize('down')",  "<Control><Alt><Shift>Down",                 N_("Move Divider Down") },
 
+  { "win.toggle-fullscreen", "F11",                                     N_("Fullscreen") },
   { "app.new-window",      "<Control><Shift>n",                         N_("New Window") },
   { "app.quit",            "<Control><Shift>q",                         N_("Quit") },
 };

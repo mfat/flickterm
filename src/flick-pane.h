@@ -14,7 +14,8 @@ G_DECLARE_FINAL_TYPE (FlickPane, flick_pane, FLICK, PANE, AdwBin)
 /* One terminal running @command (NULL: the user's shell) in @cwd with @envp.
  *
  * Signals: "exited" (int status) once its program has ended, so its tab can
- * remove it; "focus-entered" when the terminal gets keyboard focus.
+ * remove it; "focus-entered" when the terminal gets keyboard focus;
+ * "typed" when the user types into it.
  * Property "title": the terminal's title. */
 FlickPane          *flick_pane_new               (const char * const *command,
                                                   const char * const *envp,

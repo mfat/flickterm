@@ -18,7 +18,8 @@ typedef enum {
 
 /* A tab: panes in a binary tree of GtkPaned, the widget tree being the split
  * tree. A pane whose program exits is removed; the tab emits "empty" when
- * its last pane is gone. Property "title": the active pane's title. */
+ * its last pane is gone, "typed" when the user types into any of them.
+ * Property "title": the active pane's title. */
 FlickTab   *flick_tab_new              (FlickPane       *first);
 
 FlickPane  *flick_tab_get_active       (FlickTab        *self);

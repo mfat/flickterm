@@ -20,8 +20,9 @@ meson install -C build                         # ships a private copy in <libdir
 
 Needs GTK ≥ 4.14, libadwaita ≥ 1.5, Meson ≥ 1.1.
 
-`meson test -C build` validates the data files and runs a smoke test that
-opens real windows (needs a display; skip it with `--no-suite gui`).
+`tests/run-headless.sh` runs the test suite on a hidden display (Xvfb), so its
+windows never appear on your desktop. `meson test -C build` works too, on
+your own display; skip the window tests with `--no-suite gui`.
 
 CI builds and tests on Linux (x86_64, aarch64), macOS and Windows (MSYS2
 UCRT64). On macOS and Windows, libghostty-vt is built with gtkghostty's
@@ -55,6 +56,7 @@ gsettings set io.github.mfat.flickterm separate-processes true   # every window 
 | Move terminal to a new tab / window | Ctrl+Alt+Shift+T / Ctrl+Alt+Shift+N |
 | Close terminal (asks if a program runs) | Ctrl+Shift+W |
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
+| Fullscreen (bars come back at the top edge) | F11 |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 
 All defaults live in `src/flick-shortcuts.c`. In a split, each terminal has a

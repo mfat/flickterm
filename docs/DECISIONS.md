@@ -45,6 +45,10 @@ update this file when one is made.
 - **Tabs and splits** (horizontal and vertical splits inside a tab). Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
   table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.
+- Full screen as in Ptyxis (F11): the header and tab bar hide, the
+  terminal reaches the top edge, the bars slide in while the pointer is at
+  the top, for 1.5 s after entering full screen or switching tabs (typing
+  hides them), and a "Leave Fullscreen" button replaces the window buttons.
 - Closing a tab or window with a program running in it (other than the idle
   shell) **asks first**, naming the program.
 - **Session restore**, optional: layout and each terminal's folder (scrollback
