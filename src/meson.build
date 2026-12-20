@@ -9,6 +9,8 @@ flickterm_exe = executable('flickterm',
   'flick-application.c',
   'flick-window.c',
   dependencies: [gtk, adw, gtkghostty_dep],
+  # Windows: a GUI program, so starting it opens no console window.
+  win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],
   # The private libghostty-vt copy (see the top-level meson.build).
   install_rpath: bundle_libghostty_vt ? '$ORIGIN' / '..' / private_libdir : '',

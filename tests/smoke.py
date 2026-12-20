@@ -15,6 +15,13 @@ import sys
 import time
 
 WINDOWS = sys.platform == "win32"
+#: Known gaps: (platform, case) pairs that fail for a known reason. Reported
+#: as XFAIL; one that starts passing fails the test, so the list stays true.
+KNOWN_GAPS = {
+    # No D-Bus session bus on macOS: every launch is its own instance until
+    # flickterm has a macOS single-instance mechanism (docs/DECISIONS.md).
+    ("darwin", "forwarded launch waits for its command and gets its status"),
+}
 APP_ID = f"--gapplication-app-id=io.github.mfat.flickterm.Smoke{os.getpid()}"
 TIMEOUT = 60
 
@@ -55,8 +62,12 @@ def expect(name: str, process: subprocess.Popen, status: int,
     if started is not None and instances != int(started):
         problems.append("started its own instance instead of using the running one" if instances
                         else "did not start an instance")
-    print(f"{'FAIL' if problems else 'ok  '} {name}" + (": " + "; ".join(problems) if problems else ""),
-          flush=True)
+    detail = ": " + "; ".join(problems) if problems else ""
+    if (sys.platform, name) in KNOWN_GAPS:
+        print(f"{'XFAIL' if problems else 'FAIL (known gap now passes: update KNOWN_GAPS)'} {name}{detail}",
+              flush=True)
+        return bool(problems)
+    print(f"{'FAIL' if problems else 'ok  '} {name}{detail}", flush=True)
     return not problems
 
 

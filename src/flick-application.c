@@ -51,6 +51,31 @@ separate_processes (FlickApplication *self)
          g_settings_get_boolean (self->settings, "separate-processes");
 }
 
+/* "-e COMMAND ARGS..." (the x-terminal-emulator convention) means the same as
+ * "-- COMMAND ARGS...": everything after it is the command. Done here, not in
+ * main(): on Windows GApplication ignores main()'s argv and parses the real
+ * command line (g_win32_get_command_line ()), which only this hook sees. */
+static gboolean
+flick_application_local_command_line (GApplication   *app,
+                                      char         ***arguments,
+                                      int            *exit_status)
+{
+  char **argv = *arguments;
+
+  for (int i = 1; argv[i] != NULL; i++)
+    {
+      if (g_str_equal (argv[i], "--"))
+        break;
+      if (g_str_equal (argv[i], "-e"))
+        {
+          g_free (argv[i]);
+          argv[i] = g_strdup ("--");
+          break;
+        }
+    }
+  return G_APPLICATION_CLASS (flick_application_parent_class)->local_command_line (app, arguments, exit_status);
+}
+
 /* Runs in the launching process, before it looks for a running instance:
  * the last moment to opt out of the handoff. */
 static int
@@ -236,6 +261,7 @@ flick_application_class_init (FlickApplicationClass *klass)
   GApplicationClass *app_class = G_APPLICATION_CLASS (klass);
 
   object_class->dispose = flick_application_dispose;
+  app_class->local_command_line = flick_application_local_command_line;
   app_class->handle_local_options = flick_application_handle_local_options;
   app_class->startup = flick_application_startup;
   app_class->activate = flick_application_activate;
