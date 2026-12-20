@@ -11,6 +11,7 @@
 
 #include <glib/gi18n.h>
 
+#include "flick-host.h"
 #include "flick-pane.h"
 #include "flick-process.h"
 #include "flick-window.h"
@@ -186,8 +187,7 @@ flick_pane_dispose (GObject *object)
   if (self->pty != NULL)
     {
       g_signal_handlers_disconnect_by_data (self->pty, self);
-      if (gtk_ghostty_pty_is_running (self->pty))
-        gtk_ghostty_pty_terminate (self->pty);
+      flick_pane_terminate (self);
     }
   g_clear_object (&self->pty);
   G_OBJECT_CLASS (flick_pane_parent_class)->dispose (object);
@@ -295,23 +295,45 @@ flick_pane_new (const char * const *command,
   const char *shell_argv[2] = { NULL, NULL };
   g_autoptr (GError) error = NULL;
 
-  if (command == NULL || command[0] == NULL)
-    {
-      shell = user_shell (envp);
-      shell_argv[0] = shell;
-      command = shell_argv;
-    }
-  if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
-    cwd = g_get_home_dir ();
-  self->spawn_cwd = g_strdup (cwd);
-
   /* Start the program now, before the pane is even mapped: the shell loads
    * its rc files while GTK lays out and paints. attach() resizes it to the
    * real grid once the widget has its size. */
-  self->pty = gtk_ghostty_pty_spawn (command, (const char * const *) env, cwd,
-                                     gtk_ghostty_terminal_get_columns (self->terminal),
-                                     gtk_ghostty_terminal_get_rows (self->terminal),
-                                     &error);
+  if (flick_host_is_sandboxed ())
+    {
+      /* Flatpak: on the host, with the host's shell and environment (the
+       * sandbox's describe the sandbox); the directory is the host's to
+       * judge. */
+      static const char * const term_env[] = {
+        "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=flickterm",
+        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, NULL
+      };
+      self->spawn_cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
+      self->pty = flick_host_spawn (command, term_env, self->spawn_cwd,
+                                    gtk_ghostty_terminal_get_columns (self->terminal),
+                                    gtk_ghostty_terminal_get_rows (self->terminal),
+                                    &error);
+      if (command == NULL || command[0] == NULL)
+        {
+          shell_argv[0] = "your shell";   /* for the error message below */
+          command = shell_argv;
+        }
+    }
+  else
+    {
+      if (command == NULL || command[0] == NULL)
+        {
+          shell = user_shell (envp);
+          shell_argv[0] = shell;
+          command = shell_argv;
+        }
+      if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
+        cwd = g_get_home_dir ();
+      self->spawn_cwd = g_strdup (cwd);
+      self->pty = gtk_ghostty_pty_spawn (command, (const char * const *) env, cwd,
+                                         gtk_ghostty_terminal_get_columns (self->terminal),
+                                         gtk_ghostty_terminal_get_rows (self->terminal),
+                                         &error);
+    }
   if (self->pty == NULL)
     {
       g_autofree char *message = g_strdup_printf ("flickterm: cannot run %s: %s\r\n",
@@ -378,7 +400,11 @@ flick_pane_is_busy (FlickPane *self,
 void
 flick_pane_terminate (FlickPane *self)
 {
-  if (self->pty != NULL && gtk_ghostty_pty_is_running (self->pty))
+  if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
+    return;
+  if (flick_host_owns (self->pty))
+    flick_host_terminate (self->pty);   /* a host pid: Flatpak signals it */
+  else
     gtk_ghostty_pty_terminate (self->pty);
 }
 

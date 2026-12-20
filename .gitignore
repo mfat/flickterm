@@ -1,3 +1,6 @@
 /build*/
 /_build*/
 /_deps/
+/build-flatpak/
+/.flatpak-builder/
+/repo/

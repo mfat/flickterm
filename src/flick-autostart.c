@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include "flick-autostart.h"
+#include "flick-host.h"
 
 #include <errno.h>
 #include <gio/gio.h>
@@ -113,10 +114,38 @@ entry_contents (const char *app_id, const char *program)
 #endif
 }
 
+/* In a Flatpak sandbox an autostart file would name a path inside it: the
+ * Background portal makes the login item instead. Its answer comes later,
+ * as a Response signal; nothing here waits for it. */
+static gboolean
+portal_set (gboolean enabled, GError **error)
+{
+  g_autoptr (GDBusConnection) bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, error);
+  GVariantBuilder options;
+  const char *commandline[] = { "flickterm", "--background", NULL };
+
+  if (bus == NULL)
+    return FALSE;
+  g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
+  g_variant_builder_add (&options, "{sv}", "reason",
+                         g_variant_new_string ("Keep flickterm running, so its windows open at once"));
+  g_variant_builder_add (&options, "{sv}", "autostart", g_variant_new_boolean (enabled));
+  g_variant_builder_add (&options, "{sv}", "commandline", g_variant_new_strv (commandline, -1));
+  g_autoptr (GVariant) reply = g_dbus_connection_call_sync (
+    bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+    "org.freedesktop.portal.Background", "RequestBackground",
+    g_variant_new ("(sa{sv})", "", &options), G_VARIANT_TYPE ("(o)"),
+    G_DBUS_CALL_FLAGS_NONE, -1, NULL, error);
+  return reply != NULL;
+}
+
 gboolean
 flick_autostart_set (const char *app_id, gboolean enabled, GError **error)
 {
   g_autofree char *path = entry_path (app_id);
+
+  if (flick_host_is_sandboxed ())
+    return portal_set (enabled, error);
 
   if (!enabled)
     {

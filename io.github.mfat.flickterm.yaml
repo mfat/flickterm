@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Flatpak manifest. Terminals run the user's shell on the host, through
+# Flatpak's HostCommand (src/flick-host.c), hence org.freedesktop.Flatpak.
+#
+#   flatpak-builder --force-clean build-flatpak io.github.mfat.flickterm.yaml
+app-id: io.github.mfat.flickterm
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+# Zig 0.17 builds libghostty-vt.
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.ziglang
+command: flickterm
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The shell and its programs run on the host.
+  - --talk-name=org.freedesktop.Flatpak
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+
+modules:
+  # libghostty-vt (Ghostty's terminal core), built offline from the release
+  # and its dependency tarballs, as upstream's PACKAGING-LIBGHOSTTY.md
+  # describes (and as sshPilot's Flatpak does).
+  - name: libghostty-vt
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/ziglang
+    build-commands:
+      # The Zig cache must start empty with Zig 0.17 (upstream).
+      - >-
+        ZIG_GLOBAL_CACHE_DIR=$PWD/zig-cache zig build --prefix /app
+        --system $PWD/deps -Doptimize=ReleaseFast -Dcpu=baseline -Dstrip=true
+      - >-
+        install -Dm644 deps/libghostty-vt-third-party.json
+        /app/share/licenses/$FLATPAK_ID/libghostty-vt/third-party.json
+    cleanup:
+      - /lib/cmake
+      - /lib/libghostty-vt.so
+    sources:
+      - type: archive
+        url: https://release.files.ghostty.org/libghostty-vt/1.0.0/libghostty-vt-1.0.0.tar.gz
+        sha256: 4a6ef758be721923e1969e7b81b443dcc92d8dd3fb5a39600c03a8817a753676
+      - type: archive
+        url: https://release.files.ghostty.org/libghostty-vt/1.0.0/libghostty-vt-1.0.0-deps.tar.gz
+        sha256: 4d5ea5e448e4c7ea8fb55ccbaa8668f2a97d44f438cee831e2b7ecd162d85c29
+        dest: deps
+
+  - name: flickterm
+    buildsystem: meson
+    config-opts:
+      # libghostty-vt is the module above, in /app/lib: no private copy.
+      - -Dbundle_libghostty_vt=false
+    sources:
+      - type: dir
+        path: .
+        skip:
+          - build
+          - build-flatpak
+          - .flatpak-builder
+          - _deps

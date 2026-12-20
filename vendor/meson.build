@@ -13,7 +13,7 @@ gtkghostty_lib = static_library('gtkghostty',
   ),
   dependencies: [gtk, libghostty_vt],
   c_args: ['-DG_LOG_DOMAIN="GtkGhostty"', '-DGTK_GHOSTTY_COMPILATION',
-           '-DGTK_GHOSTTY_VERSION="v0.6.0"'],
+           '-DGTK_GHOSTTY_VERSION="v0.7.0"'],
   gnu_symbol_visibility: 'hidden',
   # Vendored code: its warnings are gtkghostty's to fix (upstream), not a
   # reason to fail flickterm's --werror build.

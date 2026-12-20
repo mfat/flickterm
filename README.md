@@ -18,7 +18,13 @@ ninja -C build
 meson install -C build                         # ships a private copy in <libdir>/flickterm
 ```
 
-Needs GTK ≥ 4.14, libadwaita ≥ 1.5, Meson ≥ 1.1.
+Needs GTK ≥ 4.14, libadwaita ≥ 1.5, GLib ≥ 2.80, Meson ≥ 1.1.
+
+Flatpak (terminals run your shell on the host):
+
+```sh
+flatpak-builder --force-clean build-flatpak io.github.mfat.flickterm.yaml
+```
 
 `tests/run-headless.sh` runs the test suite on a hidden display (Xvfb), so its
 windows never appear on your desktop. `meson test -C build` works too, on

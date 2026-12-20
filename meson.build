@@ -54,7 +54,7 @@ endif
 summary({'prefix': prefix,
          'libghostty-vt': libghostty_vt.version(),
          'bundled libghostty-vt': bundle_libghostty_vt ? private_libdir : 'no',
-         'gtkghostty': 'v0.6.0 (vendored, linked statically)'},
+         'gtkghostty': 'v0.7.0 (vendored, linked statically)'},
   section: 'flickterm')
 
 gnome.post_install(glib_compile_schemas: true, gtk_update_icon_cache: true, update_desktop_database: true)

@@ -89,8 +89,12 @@ update this file when one is made.
   Windows, the socket on macOS).
 - Global hotkey for the dropdown on Wayland (GlobalShortcuts portal), Windows,
   macOS.
-- Flatpak: run the shell on the host (flatpak-spawn or a helper) without
-  losing startup speed.
+- Flatpak: the shell runs on the host through Flatpak's HostCommand, called
+  directly (no flatpak-spawn process), with the PTY opened in the sandbox
+  (`gtk_ghostty_pty_open()`, `src/flick-host.c`); the login item comes from
+  the Background portal. Still to do there: the busy check and new tabs'
+  directory (host processes are not visible from the sandbox; Kwi asks the
+  host with a small script).
 - Python plugins on Windows and macOS mean bundling Python and PyGObject.
 - Which Ghostty themes to bundle, and their licences.
 - gtkghostty additions needed: foreground process of the PTY (close
