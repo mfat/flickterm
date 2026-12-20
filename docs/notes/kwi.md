@@ -15,7 +15,13 @@ what we take from it. Paths are in Kwi's tree; read 2026-12-21.
   directional focus by geometry (nearest centre on that side that overlaps
   across), resize moves the nearest divider of that orientation, equalize
   weights by pane count, auto-split along the longer side. flickterm keeps
-  the tree in the widgets themselves (nested `GtkPaned`), `src/flick-tab.c`.
+  the tree in the widgets themselves (nested `GtkPaned`), `src/flick-tab.c`,
+  and measures directions on the tree's ratios, not on allocations.
+
+Also taken, from Ghostty: splits keep a ratio, not a pixel position, so they
+scale with the window; inactive panes of a split are dimmed. From Ptyxis and
+Ghostty: new tabs open next to the current one; a tab context menu (move,
+move to new window, close others, close).
 
 ## To take later
 

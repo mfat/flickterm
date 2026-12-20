@@ -9,14 +9,21 @@
 # include <unistd.h>
 #endif
 
+#include <glib/gi18n.h>
+
 #include "flick-pane.h"
 #include "flick-process.h"
+#include "flick-window.h"
 
 struct _FlickPane
 {
   AdwBin parent_instance;
 
   GtkGhosttyTerminal *terminal;
+  GtkWidget *header;                  /* shown while the tab is split */
+  GtkWidget *title_label;
+  AdwSplitButton *zoom_button;
+  GtkWidget *dim;                     /* over the terminal while inactive */
   GtkGhosttyPty *pty;
   char *spawn_cwd;
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
@@ -84,7 +91,69 @@ on_exited (GtkGhosttyPty *pty, int status, FlickPane *self)
 static void
 on_title_changed (GtkGhosttyTerminal *terminal, GParamSpec *pspec, FlickPane *self)
 {
+  const char *title = flick_pane_get_title (self);
+  gtk_label_set_label (GTK_LABEL (self->title_label), title != NULL ? title : "flickterm");
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+}
+
+/* The header's buttons act on this pane, whichever has focus. Closing and
+ * moving belong to the window (closing may ask first). Called directly,
+ * not through window actions: those are exported on D-Bus, where a pane
+ * cannot be named safely. */
+static void
+pane_action (GtkWidget *widget, const char *action_name, GVariant *parameter)
+{
+  FlickPane *self = FLICK_PANE (widget);
+  GtkRoot *root = gtk_widget_get_root (widget);
+
+  if (!FLICK_IS_WINDOW (root))
+    return;
+  if (g_str_equal (action_name, "pane.close"))
+    flick_window_close_pane (FLICK_WINDOW (root), self);
+  else if (g_str_equal (action_name, "pane.zoom"))
+    flick_window_zoom_pane (FLICK_WINDOW (root), self);
+  else if (g_str_equal (action_name, "pane.to-tab"))
+    flick_window_move_pane (FLICK_WINDOW (root), self, FALSE);
+  else if (g_str_equal (action_name, "pane.to-window"))
+    flick_window_move_pane (FLICK_WINDOW (root), self, TRUE);
+}
+
+static GtkWidget *
+build_header (FlickPane *self)
+{
+  GtkWidget *header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 2);
+  gtk_widget_add_css_class (header, "pane-header");
+
+  self->title_label = gtk_label_new ("flickterm");
+  gtk_label_set_ellipsize (GTK_LABEL (self->title_label), PANGO_ELLIPSIZE_END);
+  gtk_label_set_xalign (GTK_LABEL (self->title_label), 0.0f);
+  gtk_widget_set_hexpand (self->title_label, TRUE);
+  gtk_widget_add_css_class (self->title_label, "caption");
+  gtk_box_append (GTK_BOX (header), self->title_label);
+
+  g_autoptr (GMenu) move = g_menu_new ();
+  g_menu_append (move, _("Move to New _Tab"), "pane.to-tab");
+  g_menu_append (move, _("Move to New _Window"), "pane.to-window");
+  self->zoom_button = ADW_SPLIT_BUTTON (adw_split_button_new ());
+  adw_split_button_set_icon_name (self->zoom_button, "view-fullscreen-symbolic");
+  adw_split_button_set_menu_model (self->zoom_button, G_MENU_MODEL (move));
+  adw_split_button_set_dropdown_tooltip (self->zoom_button, _("Move Terminal"));
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (self->zoom_button), "pane.zoom");
+  gtk_widget_add_css_class (GTK_WIDGET (self->zoom_button), "flat");
+  gtk_box_append (GTK_BOX (header), GTK_WIDGET (self->zoom_button));
+
+  GtkWidget *close = gtk_button_new_from_icon_name ("window-close-symbolic");
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (close), "pane.close");
+  gtk_widget_set_tooltip_text (close, _("Close Terminal"));
+  gtk_widget_add_css_class (close, "flat");
+  gtk_widget_add_css_class (close, "circular");
+  gtk_box_append (GTK_BOX (header), close);
+
+  /* Buttons that take focus would take it from the terminal. */
+  gtk_widget_set_focus_on_click (GTK_WIDGET (self->zoom_button), FALSE);
+  gtk_widget_set_focus_on_click (close, FALSE);
+  gtk_widget_set_visible (header, FALSE);
+  return header;
 }
 
 static void
@@ -144,6 +213,11 @@ flick_pane_class_init (FlickPaneClass *klass)
   object_class->get_property = flick_pane_get_property;
   widget_class->grab_focus = flick_pane_grab_focus;
 
+  gtk_widget_class_install_action (widget_class, "pane.close", NULL, pane_action);
+  gtk_widget_class_install_action (widget_class, "pane.zoom", NULL, pane_action);
+  gtk_widget_class_install_action (widget_class, "pane.to-tab", NULL, pane_action);
+  gtk_widget_class_install_action (widget_class, "pane.to-window", NULL, pane_action);
+
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
   g_object_class_install_properties (object_class, N_PROPS, properties);
@@ -171,7 +245,23 @@ flick_pane_init (FlickPane *self)
   gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), GTK_WIDGET (self->terminal));
   gtk_widget_set_hexpand (scrolled, TRUE);
   gtk_widget_set_vexpand (scrolled, TRUE);
-  adw_bin_set_child (ADW_BIN (self), scrolled);
+
+  /* Inactive panes of a split are dimmed, as in Ghostty, by a layer that
+   * takes no input over the terminal. */
+  self->dim = gtk_drawing_area_new ();
+  gtk_widget_add_css_class (self->dim, "pane-dim");
+  gtk_widget_set_can_target (self->dim, FALSE);
+  gtk_widget_set_can_focus (self->dim, FALSE);
+  gtk_widget_set_visible (self->dim, FALSE);
+  GtkWidget *overlay = gtk_overlay_new ();
+  gtk_overlay_set_child (GTK_OVERLAY (overlay), scrolled);
+  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), self->dim);
+
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  self->header = build_header (self);
+  gtk_box_append (GTK_BOX (box), self->header);
+  gtk_box_append (GTK_BOX (box), overlay);
+  adw_bin_set_child (ADW_BIN (self), box);
 }
 
 FlickPane *
@@ -283,4 +373,22 @@ flick_pane_hold_command_line (FlickPane               *self,
   self->app = app;
   if (self->pty == NULL)
     release_command_line (self, 127);   /* could not start: the shell's "not found" */
+}
+
+void
+flick_pane_set_split_state (FlickPane *self,
+                            gboolean   split,
+                            gboolean   active,
+                            gboolean   zoomed)
+{
+  gtk_widget_set_visible (self->header, split);
+  gtk_widget_set_visible (self->dim, split && !active && !zoomed);
+  if (active)
+    gtk_widget_add_css_class (self->header, "active");
+  else
+    gtk_widget_remove_css_class (self->header, "active");
+  adw_split_button_set_icon_name (self->zoom_button, zoomed ? "view-restore-symbolic"
+                                                            : "view-fullscreen-symbolic");
+  gtk_widget_set_tooltip_text (GTK_WIDGET (self->zoom_button),
+                               zoomed ? _("Restore Terminal") : _("Maximize Terminal"));
 }

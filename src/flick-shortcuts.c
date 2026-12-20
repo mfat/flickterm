@@ -32,6 +32,8 @@ static const FlickShortcut defaults[] = {
   { "win.split-down",      "<Control><Shift>e",                         N_("Split Down") },
   { "win.close-pane",      "<Control><Shift>w",                         N_("Close Terminal") },
   { "win.zoom-pane",       "<Control><Shift>Return",                    N_("Maximize Terminal") },
+  { "win.move-pane-to-tab", "<Control><Alt><Shift>t",                   N_("Move Terminal to New Tab") },
+  { "win.move-pane-to-window", "<Control><Alt><Shift>n",                N_("Move Terminal to New Window") },
   { "win.equalize",        "<Control><Alt><Shift>equal",                N_("Equalize Splits") },
   { "win.focus('left')",   "<Control><Alt>Left",                        N_("Focus Terminal on the Left") },
   { "win.focus('right')",  "<Control><Alt>Right",                       N_("Focus Terminal on the Right") },

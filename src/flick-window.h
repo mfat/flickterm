@@ -24,4 +24,13 @@ FlickPane   *flick_window_new_tab (FlickWindow        *self,
                                    const char * const *command,
                                    const char         *cwd);
 
+/* For a pane's own header buttons. */
+void         flick_window_close_pane (FlickWindow *self,
+                                      FlickPane   *pane);
+void         flick_window_zoom_pane  (FlickWindow *self,
+                                      FlickPane   *pane);
+void         flick_window_move_pane  (FlickWindow *self,
+                                      FlickPane   *pane,
+                                      gboolean     new_window);
+
 G_END_DECLS

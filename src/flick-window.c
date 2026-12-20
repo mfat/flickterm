@@ -16,6 +16,7 @@ struct _FlickWindow
   char **env;                  /* for every terminal opened here */
   char *cwd;                   /* where terminals start without a neighbour */
   gboolean close_confirmed;    /* the user agreed to stop running programs */
+  AdwTabPage *menu_page;       /* the tab whose context menu is open (weak) */
 };
 
 G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
@@ -280,7 +281,9 @@ static AdwTabPage *
 add_tab (FlickWindow *self, FlickPane *pane)
 {
   FlickTab *tab = flick_tab_new (pane);
-  AdwTabPage *page = adw_tab_view_append (self->view, GTK_WIDGET (tab));
+  /* Next to the current tab, as Ptyxis and Ghostty do, not at the end. */
+  AdwTabPage *page = adw_tab_view_add_page (self->view, GTK_WIDGET (tab),
+                                            adw_tab_view_get_selected_page (self->view));
 
   g_object_bind_property (tab, "title", page, "title", G_BINDING_SYNC_CREATE);
   g_object_bind_property (tab, "title", page, "tooltip", G_BINDING_SYNC_CREATE);
@@ -297,6 +300,48 @@ flick_window_new_tab (FlickWindow        *self,
                                     cwd != NULL ? cwd : self->cwd);
   add_tab (self, pane);
   return pane;
+}
+
+/* Pane operations, for the pane headers' buttons and the actions below. */
+
+void
+flick_window_close_pane (FlickWindow *self,
+                         FlickPane   *pane)
+{
+  GList panes = { .data = pane };
+
+  confirm_close (self, &panes, _("Close Terminal?"), _("this terminal"),
+                 close_pane_confirmed, g_object_ref (pane), g_object_unref);
+}
+
+void
+flick_window_zoom_pane (FlickWindow *self,
+                        FlickPane   *pane)
+{
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (pane), FLICK_TYPE_TAB);
+  if (tab != NULL)
+    flick_tab_zoom_pane (FLICK_TAB (tab), pane);
+}
+
+/* The pane leaves its split, program and all, for a new tab here or a new
+ * window (which inherits this window's environment). */
+void
+flick_window_move_pane (FlickWindow *self,
+                        FlickPane   *pane,
+                        gboolean     new_window)
+{
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (pane), FLICK_TYPE_TAB);
+  FlickWindow *target = self;
+
+  if (tab == NULL)
+    return;
+  if (new_window)
+    target = flick_window_new (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))),
+                               (const char * const *) self->env, self->cwd);
+  g_autoptr (FlickPane) moved = flick_tab_take_pane (FLICK_TAB (tab), pane);
+  add_tab (target, moved);
+  if (new_window)
+    gtk_window_present (GTK_WINDOW (target));
 }
 
 /* Actions. Window actions are a GActionMap (not widget actions), so they
@@ -366,11 +411,23 @@ close_pane_activated (GSimpleAction *action, GVariant *parameter, gpointer user_
 {
   FlickWindow *self = user_data;
   FlickPane *pane = active_pane (self);
-  GList panes = { .data = pane };
 
   if (pane != NULL)
-    confirm_close (self, &panes, _("Close Terminal?"), _("this terminal"),
-                   close_pane_confirmed, g_object_ref (pane), g_object_unref);
+    flick_window_close_pane (self, pane);
+}
+
+static void
+move_pane_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  FlickTab *tab = selected_tab (self);
+  FlickPane *pane = active_pane (self);
+  g_autoptr (GList) panes = tab != NULL ? flick_tab_get_panes (tab) : NULL;
+
+  /* A lone pane is its tab already: nothing to move it out of. */
+  if (pane != NULL && panes != NULL && panes->next != NULL)
+    flick_window_move_pane (self, pane, g_str_equal (g_action_get_name (G_ACTION (action)),
+                                                     "move-pane-to-window"));
 }
 
 static void
@@ -464,6 +521,37 @@ select_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_
     adw_tab_view_set_selected_page (self->view, adw_tab_view_get_nth_page (self->view, index));
 }
 
+/* The tab context menu acts on the tab it was opened on. */
+static void
+on_setup_menu (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
+{
+  /* Kept after the menu closes (NULL comes then): its item may be
+   * activated after that. */
+  if (page != NULL)
+    g_set_weak_pointer (&self->menu_page, page);
+}
+
+static void
+tab_menu_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  AdwTabPage *page = self->menu_page;
+  const char *name = g_action_get_name (G_ACTION (action));
+
+  if (page == NULL)
+    return;
+  if (g_str_equal (name, "tab-menu-move-left"))
+    adw_tab_view_reorder_backward (self->view, page);
+  else if (g_str_equal (name, "tab-menu-move-right"))
+    adw_tab_view_reorder_forward (self->view, page);
+  else if (g_str_equal (name, "tab-menu-close-others"))
+    adw_tab_view_close_other_pages (self->view, page);
+  else if (g_str_equal (name, "tab-menu-close"))
+    adw_tab_view_close_page (self->view, page);
+  else if (g_str_equal (name, "tab-menu-to-window"))
+    adw_tab_view_transfer_page (self->view, page, on_create_window (self->view, self), 0);
+}
+
 static void
 close_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
@@ -482,6 +570,8 @@ static const GActionEntry window_actions[] = {
   { .name = "split-auto", .activate = split_activated },
   { .name = "close-pane", .activate = close_pane_activated },
   { .name = "zoom-pane", .activate = zoom_pane_activated },
+  { .name = "move-pane-to-tab", .activate = move_pane_activated },
+  { .name = "move-pane-to-window", .activate = move_pane_activated },
   { .name = "equalize", .activate = equalize_activated },
   { .name = "focus", .activate = focus_activated, .parameter_type = "s" },
   { .name = "resize", .activate = resize_activated, .parameter_type = "s" },
@@ -491,6 +581,11 @@ static const GActionEntry window_actions[] = {
   { .name = "move-tab-left", .activate = move_tab_activated },
   { .name = "select-tab", .activate = select_tab_activated, .parameter_type = "i" },
   { .name = "close", .activate = close_activated },
+  { .name = "tab-menu-move-left", .activate = tab_menu_activated },
+  { .name = "tab-menu-move-right", .activate = tab_menu_activated },
+  { .name = "tab-menu-to-window", .activate = tab_menu_activated },
+  { .name = "tab-menu-close-others", .activate = tab_menu_activated },
+  { .name = "tab-menu-close", .activate = tab_menu_activated },
 };
 
 /* Startup timing (FLICKTERM_STARTUP_TIME). */
@@ -529,6 +624,8 @@ build_menu_button (void)
   g_menu_append (splits, _("Split Right"), "win.split-right");
   g_menu_append (splits, _("Split Down"), "win.split-down");
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
+  g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
+  g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
   g_menu_append (about, _("About flickterm"), "app.about");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));
@@ -547,6 +644,7 @@ flick_window_dispose (GObject *object)
 {
   FlickWindow *self = FLICK_WINDOW (object);
   g_clear_pointer (&self->title_binding, g_binding_unbind);
+  g_clear_weak_pointer (&self->menu_page);
   G_OBJECT_CLASS (flick_window_parent_class)->dispose (object);
 }
 
@@ -595,6 +693,20 @@ flick_window_init (FlickWindow *self)
   g_signal_connect (self->view, "create-window", G_CALLBACK (on_create_window), self);
   g_signal_connect (self->view, "page-attached", G_CALLBACK (on_page_attached), self);
   g_signal_connect (self->view, "page-detached", G_CALLBACK (on_page_detached), self);
+  g_signal_connect (self->view, "setup-menu", G_CALLBACK (on_setup_menu), self);
+  {
+    g_autoptr (GMenu) tab_menu = g_menu_new ();
+    g_autoptr (GMenu) move = g_menu_new ();
+    g_autoptr (GMenu) close = g_menu_new ();
+    g_menu_append (move, _("Move _Left"), "win.tab-menu-move-left");
+    g_menu_append (move, _("Move _Right"), "win.tab-menu-move-right");
+    g_menu_append (move, _("Move to New _Window"), "win.tab-menu-to-window");
+    g_menu_append (close, _("Close _Other Tabs"), "win.tab-menu-close-others");
+    g_menu_append (close, _("_Close Tab"), "win.tab-menu-close");
+    g_menu_append_section (tab_menu, NULL, G_MENU_MODEL (move));
+    g_menu_append_section (tab_menu, NULL, G_MENU_MODEL (close));
+    adw_tab_view_set_menu_model (self->view, G_MENU_MODEL (tab_menu));
+  }
 
   AdwTabBar *bar = adw_tab_bar_new ();
   adw_tab_bar_set_view (bar, self->view);

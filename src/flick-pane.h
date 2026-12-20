@@ -40,4 +40,11 @@ void                flick_pane_hold_command_line (FlickPane               *self,
                                                   GApplicationCommandLine *cmdline,
                                                   FlickApplication        *app);
 
+/* How the pane shows itself in its tab: the header (title, maximize, move,
+ * close) only while the tab is split; dimmed while another pane is active. */
+void                flick_pane_set_split_state   (FlickPane          *self,
+                                                  gboolean            split,
+                                                  gboolean            active,
+                                                  gboolean            zoomed);
+
 G_END_DECLS

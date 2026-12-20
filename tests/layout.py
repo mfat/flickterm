@@ -83,9 +83,25 @@ def main() -> int:
             action(name, parameter)
         check("focus, resize, zoom and equalize leave every terminal running",
               app.poll() is None and shells(3))
-        check("new tab adds a terminal", action("new-tab") and shells(4))
-        check("closing an idle terminal closes it without asking", action("close-pane") and shells(3))
-        check("tab switching works", action("select-tab", "[<1>]") and action("next-tab") and shells(3))
+        def window_exists(n: int) -> bool:
+            return subprocess.run(
+                ["gdbus", "introspect", "--session", "--dest", APP,
+                 "--object-path", OBJECT.rsplit("/", 1)[0] + f"/{n}"],
+                capture_output=True, timeout=10).returncode == 0
+
+        # Move an idle one (right, bottom); the busy first terminal stays.
+        action("focus", "[<'right'>]")
+        action("focus", "[<'down'>]")
+        check("moving a terminal to a new tab keeps it running",
+              action("move-pane-to-tab") and shells(3) and app.poll() is None)
+        check("moving a terminal to a new window opens one, terminal still running",
+              action("split-right") and shells(4) and action("move-pane-to-window")
+              and wait_for(lambda: window_exists(2)) and shells(4))
+        # Back to the layout the rest expects: tab 1 = first terminal split
+        # right, the right side split down. Tab 2 (moved) closes with its shell.
+        check("new tab adds a terminal", action("new-tab") and shells(5))
+        check("closing an idle terminal closes it without asking", action("close-pane") and shells(4))
+        check("tab switching works", action("select-tab", "[<1>]") and action("next-tab") and shells(4))
 
         # Back in tab 1: focus the first terminal (left, top) and close it.
         action("select-tab", "[<1>]")
@@ -93,7 +109,7 @@ def main() -> int:
         action("focus", "[<'up'>]")
         action("close-pane")
         time.sleep(1.5)
-        check("closing a terminal with a job running asks first (it stays open)", len(children(app.pid)) == 3)
+        check("closing a terminal with a job running asks first (it stays open)", len(children(app.pid)) == 4)
 
         # Ending the shells' programs empties the tabs and closes the window.
         for pid in children(app.pid):

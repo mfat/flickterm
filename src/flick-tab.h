@@ -40,6 +40,13 @@ void        flick_tab_resize           (FlickTab        *self,
 void        flick_tab_equalize         (FlickTab        *self);
 /* Show the active pane alone, or every pane again. */
 void        flick_tab_toggle_zoom      (FlickTab        *self);
+/* Maximize @pane (making it active), or restore if one is maximized. */
+void        flick_tab_zoom_pane        (FlickTab        *self,
+                                        FlickPane       *pane);
+/* Take @pane out of the tree with its program still running, to put it
+ * elsewhere. (transfer full) */
+FlickPane  *flick_tab_take_pane        (FlickTab        *self,
+                                        FlickPane       *pane);
 gboolean    flick_tab_get_zoomed       (FlickTab        *self);
 
 G_END_DECLS

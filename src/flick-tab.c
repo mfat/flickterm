@@ -73,12 +73,38 @@ replace_node (FlickTab *self, GtkWidget *old, GtkWidget *child)
     gtk_paned_set_end_child (GTK_PANED (parent), child);
 }
 
+/* Headers while split, dimming for the inactive panes, the zoom icon. */
+static void
+update_panes (FlickTab *self)
+{
+  g_autoptr (GList) panes = flick_tab_get_panes (self);
+  gboolean split = panes != NULL && panes->next != NULL;
+
+  for (GList *l = panes; l != NULL; l = l->next)
+    flick_pane_set_split_state (l->data, split, l->data == self->active,
+                                self->zoomed != NULL && l->data == self->zoomed);
+}
+
+/* Widgets that hold the keyboard focus must not be moved between splits:
+ * GtkPaned loses track of its focus child and warns. Drop the focus while
+ * the tree changes; the active pane takes it back afterwards. */
+static void
+drop_focus_within (GtkWidget *node)
+{
+  GtkRoot *root = gtk_widget_get_root (node);
+  GtkWidget *focus = root != NULL ? gtk_root_get_focus (root) : NULL;
+
+  if (focus != NULL && (focus == node || gtk_widget_is_ancestor (focus, node)))
+    gtk_root_set_focus (root, NULL);
+}
+
 static void
 set_active (FlickTab *self, FlickPane *pane)
 {
   if (self->active == pane)
     return;
   self->active = pane;
+  update_panes (self);
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
 }
 
@@ -111,30 +137,75 @@ adopt (FlickTab *self, FlickPane *pane)
   g_signal_connect (pane, "exited", G_CALLBACK (on_pane_exited), self);
 }
 
-/* A new split starts at half: GtkPaned would size it by the children's
- * natural sizes. Set once its size is known. */
+/* Splits keep their proportion (a ratio, as in Ghostty), not a pixel
+ * position: GtkPaned would move the divider by half of any change in size,
+ * so panes drift as the window is resized. The ratio is applied whenever
+ * the room changes, and taken from the divider when the user drags it. */
+#define RATIO "flick-ratio"
+#define LAST_MAX "flick-last-max"
+
+static double
+get_ratio (GtkWidget *paned)
+{
+  double *ratio = g_object_get_data (G_OBJECT (paned), RATIO);
+  return ratio != NULL ? *ratio : 0.5;
+}
+
+static void
+apply_ratio (GtkPaned *paned)
+{
+  int max = 0;
+
+  g_object_get (paned, "max-position", &max, NULL);
+  if (max > 0)
+    gtk_paned_set_position (paned, (int) (get_ratio (GTK_WIDGET (paned)) * max + 0.5));
+}
+
+static void
+set_ratio (GtkWidget *paned, double ratio)
+{
+  double *stored = g_object_get_data (G_OBJECT (paned), RATIO);
+
+  *stored = CLAMP (ratio, 0.05, 0.95);
+  apply_ratio (GTK_PANED (paned));
+}
+
 static void
 on_max_position (GtkPaned *paned, GParamSpec *pspec, gpointer data)
 {
   int max = 0;
 
   g_object_get (paned, "max-position", &max, NULL);
-  if (max <= 0)
-    return;
-  g_signal_handlers_disconnect_by_func (paned, on_max_position, data);
-  gtk_paned_set_position (paned, max / 2);
+  g_object_set_data (G_OBJECT (paned), LAST_MAX, GINT_TO_POINTER (max));
+  apply_ratio (paned);
+}
+
+static void
+on_position (GtkPaned *paned, GParamSpec *pspec, gpointer data)
+{
+  int max = 0;
+  double *ratio = g_object_get_data (G_OBJECT (paned), RATIO);
+
+  g_object_get (paned, "max-position", &max, NULL);
+  /* Same room as when the ratio was last applied: the user moved it. */
+  if (max > 0 && max == GPOINTER_TO_INT (g_object_get_data (G_OBJECT (paned), LAST_MAX)))
+    *ratio = CLAMP ((double) gtk_paned_get_position (paned) / max, 0.05, 0.95);
 }
 
 static GtkWidget *
 new_split (GtkOrientation orientation)
 {
   GtkWidget *paned = gtk_paned_new (orientation);
+  double *ratio = g_new (double, 1);
 
+  *ratio = 0.5;
+  g_object_set_data_full (G_OBJECT (paned), RATIO, ratio, g_free);
   gtk_paned_set_resize_start_child (GTK_PANED (paned), TRUE);
   gtk_paned_set_resize_end_child (GTK_PANED (paned), TRUE);
   gtk_paned_set_shrink_start_child (GTK_PANED (paned), FALSE);
   gtk_paned_set_shrink_end_child (GTK_PANED (paned), FALSE);
   g_signal_connect (paned, "notify::max-position", G_CALLBACK (on_max_position), NULL);
+  g_signal_connect (paned, "notify::position", G_CALLBACK (on_position), NULL);
   return paned;
 }
 
@@ -242,8 +313,18 @@ flick_tab_toggle_zoom (FlickTab *self)
           node = parent;
         }
     }
+  update_panes (self);
   if (self->active != NULL)
     gtk_widget_grab_focus (GTK_WIDGET (self->active));
+}
+
+void
+flick_tab_zoom_pane (FlickTab  *self,
+                     FlickPane *pane)
+{
+  if (self->zoomed == NULL)
+    set_active (self, pane);
+  flick_tab_toggle_zoom (self);
 }
 
 void
@@ -264,6 +345,7 @@ flick_tab_split (FlickTab   *self,
   orientation = split == FLICK_SPLIT_RIGHT ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
 
   GtkWidget *paned = new_split (orientation);
+  drop_focus_within (target);
   g_object_ref (target);
   replace_node (self, target, paned);
   gtk_paned_set_start_child (GTK_PANED (paned), target);
@@ -272,6 +354,7 @@ flick_tab_split (FlickTab   *self,
 
   adopt (self, pane);
   set_active (self, pane);
+  update_panes (self);
   gtk_widget_grab_focus (GTK_WIDGET (pane));
 }
 
@@ -296,6 +379,7 @@ flick_tab_remove_pane (FlickTab  *self,
       GtkPaned *split = GTK_PANED (parent);
       GtkWidget *sibling = gtk_paned_get_start_child (split) == node ? gtk_paned_get_end_child (split)
                                                                      : gtk_paned_get_start_child (split);
+      drop_focus_within (parent);
       g_object_ref (sibling);
       gtk_paned_set_start_child (split, NULL);
       gtk_paned_set_end_child (split, NULL);
@@ -306,54 +390,106 @@ flick_tab_remove_pane (FlickTab  *self,
 
   if (self->active == pane || self->active == NULL)
     set_active (self, next);
+  update_panes (self);
   if (self->active == NULL)
     g_signal_emit (self, signals[SIGNAL_EMPTY], 0);
   else
     gtk_widget_grab_focus (GTK_WIDGET (self->active));
 }
 
+FlickPane *
+flick_tab_take_pane (FlickTab  *self,
+                     FlickPane *pane)
+{
+  g_object_ref (pane);
+  flick_tab_remove_pane (self, pane);
+  flick_pane_set_split_state (pane, FALSE, TRUE, FALSE);
+  return pane;
+}
+
+/* Each pane's place in the tab as a rectangle within the unit square,
+ * worked out from the split tree (orientations and ratios), not from
+ * allocations: those lag behind a change (and stop while the window is
+ * covered and not redrawn), so the answer would depend on timing. */
+static void
+layout (GtkWidget *node, graphene_rect_t area, GHashTable *rects)
+{
+  if (GTK_IS_PANED (node))
+    {
+      GtkPaned *split = GTK_PANED (node);
+      double ratio = get_ratio (node);
+      graphene_rect_t start = area, end = area;
+
+      if (gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) == GTK_ORIENTATION_HORIZONTAL)
+        {
+          start.size.width = area.size.width * ratio;
+          end.origin.x = area.origin.x + start.size.width;
+          end.size.width = area.size.width - start.size.width;
+        }
+      else
+        {
+          start.size.height = area.size.height * ratio;
+          end.origin.y = area.origin.y + start.size.height;
+          end.size.height = area.size.height - start.size.height;
+        }
+      layout (gtk_paned_get_start_child (split), start, rects);
+      layout (gtk_paned_get_end_child (split), end, rects);
+    }
+  else if (FLICK_IS_PANE (node))
+    g_hash_table_insert (rects, node, g_memdup2 (&area, sizeof area));
+}
+
 /* Directional focus: the nearest pane on that side that overlaps the active
- * one across the other axis, measured between centres. */
+ * one across the other axis, measured between centres (as Kwi does). */
 void
 flick_tab_focus_direction (FlickTab        *self,
                            GtkDirectionType direction)
 {
-  g_autoptr (GList) panes = flick_tab_get_panes (self);
-  graphene_rect_t from;
+  g_autoptr (GHashTable) rects = g_hash_table_new_full (NULL, NULL, NULL, g_free);
+  const float eps = 1e-4f;
+  graphene_rect_t *from;
   FlickPane *best = NULL;
   float best_distance = G_MAXFLOAT;
+  GHashTableIter iter;
+  gpointer key, value;
 
-  if (self->active == NULL || self->zoomed != NULL
-      || !gtk_widget_compute_bounds (GTK_WIDGET (self->active), GTK_WIDGET (self), &from))
+  if (self->active == NULL || self->zoomed != NULL)
+    return;
+  layout (adw_bin_get_child (ADW_BIN (self)), GRAPHENE_RECT_INIT (0, 0, 1, 1), rects);
+  from = g_hash_table_lookup (rects, self->active);
+  if (from == NULL)
     return;
 
-  for (GList *l = panes; l != NULL; l = l->next)
+  g_hash_table_iter_init (&iter, rects);
+  while (g_hash_table_iter_next (&iter, &key, &value))
     {
-      graphene_rect_t to;
+      const graphene_rect_t *to = value;
       gboolean horizontal = direction == GTK_DIR_LEFT || direction == GTK_DIR_RIGHT;
       float along, across;
 
-      if (l->data == self->active || !gtk_widget_compute_bounds (l->data, GTK_WIDGET (self), &to))
+      if (key == self->active)
         continue;
       switch (direction)
         {
-        case GTK_DIR_LEFT:  if (to.origin.x + to.size.width > from.origin.x + 1) continue; break;
-        case GTK_DIR_RIGHT: if (to.origin.x < from.origin.x + from.size.width - 1) continue; break;
-        case GTK_DIR_UP:    if (to.origin.y + to.size.height > from.origin.y + 1) continue; break;
-        case GTK_DIR_DOWN:  if (to.origin.y < from.origin.y + from.size.height - 1) continue; break;
+        case GTK_DIR_LEFT:  if (to->origin.x + to->size.width > from->origin.x + eps) continue; break;
+        case GTK_DIR_RIGHT: if (to->origin.x < from->origin.x + from->size.width - eps) continue; break;
+        case GTK_DIR_UP:    if (to->origin.y + to->size.height > from->origin.y + eps) continue; break;
+        case GTK_DIR_DOWN:  if (to->origin.y < from->origin.y + from->size.height - eps) continue; break;
         default: return;
         }
-      if (horizontal ? (to.origin.y >= from.origin.y + from.size.height || to.origin.y + to.size.height <= from.origin.y)
-                     : (to.origin.x >= from.origin.x + from.size.width || to.origin.x + to.size.width <= from.origin.x))
+      if (horizontal ? (to->origin.y >= from->origin.y + from->size.height - eps
+                        || to->origin.y + to->size.height <= from->origin.y + eps)
+                     : (to->origin.x >= from->origin.x + from->size.width - eps
+                        || to->origin.x + to->size.width <= from->origin.x + eps))
         continue;   /* no overlap across */
-      along = horizontal ? ABS ((to.origin.x + to.size.width / 2) - (from.origin.x + from.size.width / 2))
-                         : ABS ((to.origin.y + to.size.height / 2) - (from.origin.y + from.size.height / 2));
-      across = horizontal ? ABS ((to.origin.y + to.size.height / 2) - (from.origin.y + from.size.height / 2))
-                          : ABS ((to.origin.x + to.size.width / 2) - (from.origin.x + from.size.width / 2));
+      along = horizontal ? ABS ((to->origin.x + to->size.width / 2) - (from->origin.x + from->size.width / 2))
+                         : ABS ((to->origin.y + to->size.height / 2) - (from->origin.y + from->size.height / 2));
+      across = horizontal ? ABS ((to->origin.y + to->size.height / 2) - (from->origin.y + from->size.height / 2))
+                          : ABS ((to->origin.x + to->size.width / 2) - (from->origin.x + from->size.width / 2));
       if (along + across / 4 < best_distance)
         {
           best_distance = along + across / 4;
-          best = l->data;
+          best = key;
         }
     }
   if (best != NULL)
@@ -376,57 +512,33 @@ flick_tab_resize (FlickTab        *self,
     {
       if (!GTK_IS_PANED (node) || gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) != orientation)
         continue;
-      int size = orientation == GTK_ORIENTATION_HORIZONTAL ? gtk_widget_get_width (node)
-                                                           : gtk_widget_get_height (node);
-      int step = MAX (16, size / 20);
-      gtk_paned_set_position (GTK_PANED (node), gtk_paned_get_position (GTK_PANED (node)) + sign * step);
+      set_ratio (node, get_ratio (node) + sign * 0.05);
       return;
     }
 }
 
 /* Every pane the same share of its split's room, counting panes so that a
- * side split again gets room for each of them. Sizes are worked out top-down
- * from the root's: inner splits are not reallocated yet when this runs. */
+ * side split again gets room for each of them. Each split applies its ratio
+ * when it is next allocated. */
 static void
-equalize (GtkWidget *node, int width, int height, int handle)
+equalize (GtkWidget *node)
 {
   if (!GTK_IS_PANED (node))
     return;
 
   GtkPaned *split = GTK_PANED (node);
-  gboolean horizontal = gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) == GTK_ORIENTATION_HORIZONTAL;
   guint start = count_panes (gtk_paned_get_start_child (split));
   guint total = start + count_panes (gtk_paned_get_end_child (split));
-  int room = (horizontal ? width : height) - handle;
-  int position = total > 0 ? (int) ((gint64) room * start / total) : room / 2;
 
-  gtk_paned_set_position (split, position);
-  if (horizontal)
-    {
-      equalize (gtk_paned_get_start_child (split), position, height, handle);
-      equalize (gtk_paned_get_end_child (split), room - position, height, handle);
-    }
-  else
-    {
-      equalize (gtk_paned_get_start_child (split), width, position, handle);
-      equalize (gtk_paned_get_end_child (split), width, room - position, handle);
-    }
+  set_ratio (node, total > 0 ? (double) start / total : 0.5);
+  equalize (gtk_paned_get_start_child (split));
+  equalize (gtk_paned_get_end_child (split));
 }
 
 void
 flick_tab_equalize (FlickTab *self)
 {
-  GtkWidget *root = adw_bin_get_child (ADW_BIN (self));
-  int width, height, max = 0;
-
-  if (!GTK_IS_PANED (root))
-    return;
   if (self->zoomed != NULL)
     flick_tab_toggle_zoom (self);
-  width = gtk_widget_get_width (root);
-  height = gtk_widget_get_height (root);
-  g_object_get (root, "max-position", &max, NULL);
-  int handle = (gtk_orientable_get_orientation (GTK_ORIENTABLE (root)) == GTK_ORIENTATION_HORIZONTAL
-                ? width : height) - max;
-  equalize (root, width, height, MAX (handle, 0));
+  equalize (adw_bin_get_child (ADW_BIN (self)));
 }

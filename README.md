@@ -52,11 +52,15 @@ gsettings set io.github.mfat.flickterm separate-processes true   # every window 
 | Focus terminal on that side | Ctrl+Alt+Arrow |
 | Move divider | Ctrl+Alt+Shift+Arrow |
 | Maximize terminal / equalize splits | Ctrl+Shift+Enter / Ctrl+Alt+Shift+= |
+| Move terminal to a new tab / window | Ctrl+Alt+Shift+T / Ctrl+Alt+Shift+N |
 | Close terminal (asks if a program runs) | Ctrl+Shift+W |
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 
-All defaults live in `src/flick-shortcuts.c`.
+All defaults live in `src/flick-shortcuts.c`. In a split, each terminal has a
+header with its title, a maximize button (its menu moves the terminal to a new
+tab or window) and a close button; a tab's context menu moves, detaches and
+closes tabs.
 
 ## Layout
 

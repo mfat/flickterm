@@ -242,10 +242,25 @@ static const GActionEntry app_actions[] = {
   { .name = "quit", .activate = quit_activated },
 };
 
+/* Pane headers are compact; the dimming layer (inactive panes of a split)
+ * darkens like Ghostty's unfocused-split-opacity 0.7. */
+static const char css[] =
+  ".pane-header { padding: 0 2px 0 8px; min-height: 24px; background-color: alpha(currentColor, 0.05); }"
+  ".pane-header label { opacity: 0.7; }"
+  ".pane-header.active label { opacity: 1; font-weight: bold; }"
+  ".pane-header button, .pane-header splitbutton > button, .pane-header splitbutton > menubutton > button"
+  "  { min-height: 20px; min-width: 20px; padding: 1px 3px; }"
+  ".pane-dim { background-color: alpha(black, 0.3); }";
+
 static void
 flick_application_startup (GApplication *app)
 {
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
+
+  g_autoptr (GtkCssProvider) provider = gtk_css_provider_new ();
+  gtk_css_provider_load_from_string (provider, css);
+  gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (provider),
+                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
   /* Only the instance that opens windows starts up: a launch handed to a
    * running instance never gets here. The smoke test counts these lines. */
