@@ -1013,6 +1013,34 @@ gtk_ghostty_pty_get_pid (GtkGhosttyPty *self)
 }
 
 /**
+ * gtk_ghostty_pty_get_foreground_pid:
+ * @self: the pty
+ *
+ * The process group in the foreground of the pseudo terminal: the program's
+ * own (gtk_ghostty_pty_get_pid(), since it leads its session) while it waits
+ * at a prompt, another while a shell runs a job. Applications compare the
+ * two to ask before closing a terminal that is busy.
+ *
+ * Windows pseudo consoles have no foreground process: there, and once the
+ * program has exited, the result is -1.
+ *
+ * Returns: the foreground process group id, or -1 when unknown
+ */
+int
+gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_PTY (self), -1);
+#ifdef G_OS_WIN32
+  return -1;
+#else
+  if (self->exit_seen || self->master < 0)
+    return -1;
+  pid_t group = tcgetpgrp (self->master);
+  return group > 0 ? (int) group : -1;
+#endif
+}
+
+/**
  * gtk_ghostty_pty_is_running:
  * @self: the pty
  *

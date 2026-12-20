@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+
+#include <gtk/gtk.h>
+
+G_BEGIN_DECLS
+
+typedef struct {
+  const char *action;     /* detailed action name, e.g. "win.select-tab(3)" */
+  const char *accels;     /* GtkShortcutTrigger syntax, "|" between alternatives */
+  const char *title;      /* for the shortcuts page (translatable) */
+} FlickShortcut;
+
+/* Every default shortcut, in one table: the window installs them, and the
+ * preferences page will list and rebind them. */
+const FlickShortcut *flick_shortcuts_get_defaults (gsize *n_shortcuts);
+
+/* A controller that runs the shortcuts in the capture phase, before the
+ * terminal (which takes every key it is given) sees them. */
+GtkEventController  *flick_shortcuts_new_controller (void);
+
+G_END_DECLS

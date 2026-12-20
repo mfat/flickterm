@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+
+#include <adwaita.h>
+#include <gtkghostty.h>
+
+#include "flick-application.h"
+
+G_BEGIN_DECLS
+
+#define FLICK_TYPE_PANE (flick_pane_get_type ())
+G_DECLARE_FINAL_TYPE (FlickPane, flick_pane, FLICK, PANE, AdwBin)
+
+/* One terminal running @command (NULL: the user's shell) in @cwd with @envp.
+ *
+ * Signals: "exited" (int status) once its program has ended, so its tab can
+ * remove it; "focus-entered" when the terminal gets keyboard focus.
+ * Property "title": the terminal's title. */
+FlickPane          *flick_pane_new               (const char * const *command,
+                                                  const char * const *envp,
+                                                  const char         *cwd);
+
+GtkGhosttyTerminal *flick_pane_get_terminal      (FlickPane          *self);
+const char         *flick_pane_get_title         (FlickPane          *self);
+
+/* Where a new terminal next to this one should start: the directory the
+ * shell reported (OSC 7), else the one the system knows, else NULL. */
+char               *flick_pane_get_directory     (FlickPane          *self);
+
+/* A program other than the idle shell is running; *program its name. */
+gboolean            flick_pane_is_busy           (FlickPane          *self,
+                                                  char              **program);
+
+/* Hang up on the program (it gets SIGHUP), as closing a terminal does. */
+void                flick_pane_terminate         (FlickPane          *self);
+
+/* Keep @cmdline open until the program exits and hand back its status (129
+ * if the pane goes away first): the launching process waits for it. */
+void                flick_pane_hold_command_line (FlickPane               *self,
+                                                  GApplicationCommandLine *cmdline,
+                                                  FlickApplication        *app);
+
+G_END_DECLS

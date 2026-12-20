@@ -7,6 +7,10 @@ configure_file(output: 'config.h', configuration: config_h)
 flickterm_exe = executable('flickterm',
   'main.c',
   'flick-application.c',
+  'flick-pane.c',
+  'flick-process.c',
+  'flick-shortcuts.c',
+  'flick-tab.c',
   'flick-window.c',
   dependencies: [gtk, adw, gtkghostty_dep],
   # Windows: a GUI program, so starting it opens no console window.

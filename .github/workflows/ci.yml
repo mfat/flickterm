@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
-            desktop-file-utils appstream python3 xvfb xauth dbus
+            desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin
 
       - name: libghostty-vt (prebuilt, pinned)
         run: scripts/fetch-libghostty-vt.sh

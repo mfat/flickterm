@@ -10,6 +10,9 @@ G_DECLARE_FINAL_TYPE (FlickApplication, flick_application, FLICK, APPLICATION, A
 
 FlickApplication *flick_application_new (void);
 
+/* The settings, or NULL when the schema is not installed (defaults apply). */
+GSettings *flick_application_get_settings (FlickApplication *self);
+
 /* This process's own command (-e) exit status, which main() returns: a
  * primary instance's GApplicationCommandLine always reports 0 while it has
  * windows open. */

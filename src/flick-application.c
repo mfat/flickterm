@@ -121,16 +121,24 @@ flick_application_command_line (GApplication            *app,
     }
 
   FlickWindow *window = flick_window_new (FLICK_APPLICATION (app),
-                                          (const char * const *) command,
                                           g_application_command_line_get_environ (cmdline),
                                           cwd);
+  FlickPane *pane = flick_window_new_tab (window, (const char * const *) command, NULL);
   /* With a command (-e, --), the launch waits for it and exits with its
    * status, as x-terminal-emulator callers (git, file managers, scripts)
    * expect, even though the window opened in the running instance. */
   if (command != NULL && command[0] != NULL)
-    flick_window_hold_command_line (window, cmdline);
+    flick_pane_hold_command_line (pane, cmdline, FLICK_APPLICATION (app));
   gtk_window_present (GTK_WINDOW (window));
   return 0;
+}
+
+GSettings *
+flick_application_get_settings (FlickApplication *self)
+{
+  if (self->settings == NULL)
+    self->settings = load_settings ();
+  return self->settings;
 }
 
 void
@@ -185,9 +193,10 @@ flick_application_activate (GApplication *app)
     return;
 
   g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
-  FlickWindow *window = flick_window_new (FLICK_APPLICATION (app), NULL,
+  FlickWindow *window = flick_window_new (FLICK_APPLICATION (app),
                                           (const char * const *) env,
                                           g_get_home_dir ());
+  flick_window_new_tab (window, NULL, NULL);
   gtk_window_present (GTK_WINDOW (window));
 }
 

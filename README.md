@@ -41,9 +41,28 @@ FLICKTERM_STARTUP_TIME=1 flickterm   # print time to first frame
 gsettings set io.github.mfat.flickterm separate-processes true   # every window its own process
 ```
 
+## Shortcuts
+
+| | |
+|---|---|
+| New tab / window | Ctrl+Shift+T / Ctrl+Shift+N |
+| Next / previous tab, tab 1–8, last tab | Ctrl+PgDn / Ctrl+PgUp, Alt+1…8, Alt+9 |
+| Move tab | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
+| Split right / down | Ctrl+Shift+O / Ctrl+Shift+E |
+| Focus terminal on that side | Ctrl+Alt+Arrow |
+| Move divider | Ctrl+Alt+Shift+Arrow |
+| Maximize terminal / equalize splits | Ctrl+Shift+Enter / Ctrl+Alt+Shift+= |
+| Close terminal (asks if a program runs) | Ctrl+Shift+W |
+| Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
+| Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
+
+All defaults live in `src/flick-shortcuts.c`.
+
 ## Layout
 
-- `src/` — the app: single-instance `FlickApplication`, `FlickWindow`
-- `vendor/gtkghostty/` — vendored gtkghostty release (see `VENDORED`), compiled statically into the binary
+- `src/` — the app: single-instance `FlickApplication`; `FlickWindow` (tabs),
+  `FlickTab` (a tree of splits), `FlickPane` (one terminal); `flick-process.c`
+  (is a program running, per platform)
+- `vendor/gtkghostty/` — vendored gtkghostty (see `VENDORED`), compiled statically into the binary
 - `scripts/fetch-libghostty-vt.sh` — the pinned prebuilt libghostty-vt
 - `data/` — desktop file, D-Bus service, metainfo, icon (placeholder)

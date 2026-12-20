@@ -1,107 +1,504 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
-#include <glib.h>
-#include <string.h>
-
-#ifdef G_OS_UNIX
-# include <pwd.h>
-# include <unistd.h>
-#endif
-
 #include <glib/gi18n.h>
-#include <gtkghostty.h>
 
+#include "flick-shortcuts.h"
+#include "flick-tab.h"
 #include "flick-window.h"
 
 struct _FlickWindow
 {
   AdwApplicationWindow parent_instance;
 
-  GtkGhosttyTerminal *terminal;
-  GtkGhosttyPty *pty;
-  GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
-  FlickApplication *app;              /* to report a local cmdline's status; outlives us */
+  AdwTabView *view;
+  GBinding *title_binding;     /* window title <- selected page title */
+  char **env;                  /* for every terminal opened here */
+  char *cwd;                   /* where terminals start without a neighbour */
+  gboolean close_confirmed;    /* the user agreed to stop running programs */
 };
 
 G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 
 #define ZOOM_STEP 1.1
 
+static FlickTab *
+selected_tab (FlickWindow *self)
+{
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+  return page != NULL ? FLICK_TAB (adw_tab_page_get_child (page)) : NULL;
+}
+
+static FlickPane *
+active_pane (FlickWindow *self)
+{
+  FlickTab *tab = selected_tab (self);
+  return tab != NULL ? flick_tab_get_active (tab) : NULL;
+}
+
+static GtkGhosttyTerminal *
+active_terminal (FlickWindow *self)
+{
+  FlickPane *pane = active_pane (self);
+  return pane != NULL ? flick_pane_get_terminal (pane) : NULL;
+}
+
+/* Where a new terminal opened from this window starts: next to the active
+ * one, in its directory. */
 static char *
-user_shell (const char * const *envp)
+new_terminal_directory (FlickWindow *self)
 {
-#ifdef G_OS_WIN32
-  const char *comspec = g_environ_getenv ((char **) envp, "ComSpec");
-  return g_strdup (comspec != NULL && *comspec != '\0' ? comspec : "cmd.exe");
-#else
-  const char *shell = g_environ_getenv ((char **) envp, "SHELL");
-  if (shell != NULL && *shell != '\0')
-    return g_strdup (shell);
-
-  struct passwd *pw = getpwuid (getuid ());
-  if (pw != NULL && pw->pw_shell != NULL && *pw->pw_shell != '\0')
-    return g_strdup (pw->pw_shell);
-
-  return g_strdup ("/bin/sh");
-#endif
+  FlickPane *pane = active_pane (self);
+  char *dir = pane != NULL ? flick_pane_get_directory (pane) : NULL;
+  return dir != NULL ? dir : g_strdup (self->cwd);
 }
 
-static char **
-child_environment (const char * const *envp)
-{
-  char **env = g_strdupv ((char **) envp);
-  env = g_environ_setenv (env, "TERM", "xterm-256color", TRUE);
-  env = g_environ_setenv (env, "COLORTERM", "truecolor", TRUE);
-  env = g_environ_setenv (env, "TERM_PROGRAM", "flickterm", TRUE);
-  env = g_environ_setenv (env, "TERM_PROGRAM_VERSION", PACKAGE_VERSION, TRUE);
-  return env;
-}
+/* Close confirmation. */
 
-/* Hand @status to the launch waiting on this window, and let it go. */
+typedef void (*ConfirmedFunc) (FlickWindow *self, gboolean confirmed, gpointer data);
+
+typedef struct {
+  FlickWindow *window;
+  GtkCheckButton *dont_ask;
+  ConfirmedFunc func;
+  gpointer data;
+  GDestroyNotify destroy;
+} Confirm;
+
 static void
-release_command_line (FlickWindow *self, int status)
+confirm_free (Confirm *confirm)
 {
-  if (self->cmdline == NULL)
-    return;
-  /* By dispose the window has already left the application, hence self->app. */
-  if (g_application_command_line_get_is_remote (self->cmdline))
-    g_application_command_line_set_exit_status (self->cmdline, status);
+  if (confirm->destroy != NULL)
+    confirm->destroy (confirm->data);
+  g_object_unref (confirm->window);
+  g_free (confirm);
+}
+
+static void
+on_confirm_response (GObject *source, GAsyncResult *result, gpointer user_data)
+{
+  Confirm *confirm = user_data;
+  const char *response = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
+  gboolean confirmed = g_str_equal (response, "close");
+  GSettings *settings = flick_application_get_settings (
+    FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (confirm->window))));
+
+  if (confirmed && settings != NULL && confirm->dont_ask != NULL
+      && gtk_check_button_get_active (confirm->dont_ask))
+    g_settings_set_boolean (settings, "confirm-close-running", FALSE);
+  confirm->func (confirm->window, confirmed, confirm->data);
+  confirm_free (confirm);
+}
+
+/* Ask before closing @panes if programs run in any of them (and the user
+ * has not turned that off); @func gets the answer, at once if there is
+ * nothing to ask. */
+static void
+confirm_close (FlickWindow   *self,
+               GList         *panes,
+               const char    *title,
+               const char    *where,
+               ConfirmedFunc  func,
+               gpointer       data,
+               GDestroyNotify destroy)
+{
+  GSettings *settings = flick_application_get_settings (
+    FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))));
+  g_autofree char *program = NULL;
+  guint busy = 0;
+
+  if (settings == NULL || g_settings_get_boolean (settings, "confirm-close-running"))
+    for (GList *l = panes; l != NULL; l = l->next)
+      {
+        g_autofree char *name = NULL;
+        if (flick_pane_is_busy (l->data, &name))
+          {
+            if (busy++ == 0)
+              program = g_steal_pointer (&name);
+          }
+      }
+
+  if (busy == 0)
+    {
+      func (self, TRUE, data);
+      if (destroy != NULL)
+        destroy (data);
+      return;
+    }
+
+  g_autofree char *body = NULL;
+  if (busy > 1)
+    /* Translators: %u is a count of programs (2 or more), %s "this tab" or similar */
+    body = g_strdup_printf (_("%u programs are still running in %s. Closing will stop them."), busy, where);
+  else if (program != NULL)
+    /* Translators: the first %s is a program name, the second "this tab" or similar */
+    body = g_strdup_printf (_("“%s” is still running in %s. Closing will stop it."), program, where);
   else
-    flick_application_set_exit_status (self->app, status);
-  g_clear_object (&self->cmdline);
+    body = g_strdup_printf (_("A program is still running in %s. Closing will stop it."), where);
+
+  AdwDialog *dialog = adw_alert_dialog_new (title, body);
+  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
+                                  "cancel", _("_Cancel"),
+                                  "close", _("C_lose"),
+                                  NULL);
+  adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "close", ADW_RESPONSE_DESTRUCTIVE);
+  adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "cancel");
+  adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
+
+  Confirm *confirm = g_new0 (Confirm, 1);
+  confirm->window = g_object_ref (self);
+  confirm->func = func;
+  confirm->data = data;
+  confirm->destroy = destroy;
+  if (settings != NULL)
+    {
+      confirm->dont_ask = GTK_CHECK_BUTTON (gtk_check_button_new_with_mnemonic (_("_Do not ask again")));
+      gtk_widget_set_halign (GTK_WIDGET (confirm->dont_ask), GTK_ALIGN_CENTER);
+      adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (confirm->dont_ask));
+    }
+  adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL, on_confirm_response, confirm);
 }
 
-void
-flick_window_hold_command_line (FlickWindow             *self,
-                                GApplicationCommandLine *cmdline)
-{
-  g_return_if_fail (self->cmdline == NULL);
+/* Closing a pane. */
 
-  self->cmdline = g_object_ref (cmdline);
-  self->app = FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)));
-  if (self->pty == NULL)
-    release_command_line (self, 127);   /* could not start: the shell's "not found" */
+static void
+close_pane_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
+{
+  FlickPane *pane = data;
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (pane), FLICK_TYPE_TAB);
+
+  if (confirmed && tab != NULL)
+    flick_tab_remove_pane (FLICK_TAB (tab), pane);
+}
+
+/* Closing a tab: AdwTabView asks, we answer with close_page_finish(). */
+
+static void
+close_page_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
+{
+  adw_tab_view_close_page_finish (self->view, ADW_TAB_PAGE (data), confirmed);
+}
+
+static gboolean
+on_close_page (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
+{
+  g_autoptr (GList) panes = flick_tab_get_panes (FLICK_TAB (adw_tab_page_get_child (page)));
+
+  confirm_close (self, panes, _("Close Tab?"), _("this tab"),
+                 close_page_confirmed, g_object_ref (page), g_object_unref);
+  return GDK_EVENT_STOP;
 }
 
 static void
-on_exited (GtkGhosttyPty *pty, int status, FlickWindow *self)
+on_tab_empty (FlickTab *tab, FlickWindow *self)
 {
-  release_command_line (self, status);
-  gtk_window_destroy (GTK_WINDOW (self));
+  AdwTabPage *page = adw_tab_view_get_page (self->view, GTK_WIDGET (tab));
+  if (page != NULL)
+    adw_tab_view_close_page (self->view, page);
 }
 
 static void
-on_title_changed (GtkGhosttyTerminal *terminal, GParamSpec *pspec, FlickWindow *self)
+on_n_pages (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
 {
-  const char *title = gtk_ghostty_terminal_get_title (terminal);
-  gtk_window_set_title (GTK_WINDOW (self), title != NULL && *title != '\0' ? title : "flickterm");
+  if (adw_tab_view_get_n_pages (view) == 0)
+    gtk_window_destroy (GTK_WINDOW (self));
+}
+
+/* Closing the window. */
+
+static void
+close_window_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
+{
+  if (!confirmed)
+    return;
+  self->close_confirmed = TRUE;
+  gtk_window_close (GTK_WINDOW (self));
+}
+
+static gboolean
+flick_window_close_request (GtkWindow *window)
+{
+  FlickWindow *self = FLICK_WINDOW (window);
+  GList *panes = NULL;
+
+  if (!self->close_confirmed)
+    {
+      for (guint i = 0; i < (guint) adw_tab_view_get_n_pages (self->view); i++)
+        {
+          AdwTabPage *page = adw_tab_view_get_nth_page (self->view, (int) i);
+          panes = g_list_concat (panes, flick_tab_get_panes (FLICK_TAB (adw_tab_page_get_child (page))));
+        }
+      /* The answer may come at once (nothing running): then close below. */
+      confirm_close (self, panes, _("Close Window?"), _("this window"),
+                     close_window_confirmed, NULL, NULL);
+      g_list_free (panes);
+      if (!self->close_confirmed)
+        return GDK_EVENT_STOP;
+    }
+  return GTK_WINDOW_CLASS (flick_window_parent_class)->close_request (window);
+}
+
+/* Tabs. */
+
+static void
+on_selected_page (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
+{
+  AdwTabPage *page = adw_tab_view_get_selected_page (view);
+
+  g_clear_pointer (&self->title_binding, g_binding_unbind);
+  if (page == NULL)
+    return;
+  self->title_binding = g_object_bind_property (page, "title", self, "title", G_BINDING_SYNC_CREATE);
+  gtk_widget_grab_focus (adw_tab_page_get_child (page));
+}
+
+/* A tab dragged out of the window becomes a window of its own. */
+static AdwTabView *
+on_create_window (AdwTabView *view, FlickWindow *self)
+{
+  FlickWindow *window = flick_window_new (
+    FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))),
+    (const char * const *) self->env, self->cwd);
+  gtk_window_present (GTK_WINDOW (window));
+  return window->view;
+}
+
+/* Tabs arriving from another window (dragged in) need our handlers. */
+static void
+on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
+{
+  g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
 }
 
 static void
-on_first_frame (GdkFrameClock *clock, FlickWindow *self)
+on_page_detached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
-  g_signal_handlers_disconnect_by_func (clock, on_first_frame, self);
+  g_signal_handlers_disconnect_by_data (adw_tab_page_get_child (page), self);
+}
+
+static AdwTabPage *
+add_tab (FlickWindow *self, FlickPane *pane)
+{
+  FlickTab *tab = flick_tab_new (pane);
+  AdwTabPage *page = adw_tab_view_append (self->view, GTK_WIDGET (tab));
+
+  g_object_bind_property (tab, "title", page, "title", G_BINDING_SYNC_CREATE);
+  g_object_bind_property (tab, "title", page, "tooltip", G_BINDING_SYNC_CREATE);
+  adw_tab_view_set_selected_page (self->view, page);
+  return page;
+}
+
+FlickPane *
+flick_window_new_tab (FlickWindow        *self,
+                      const char * const *command,
+                      const char         *cwd)
+{
+  FlickPane *pane = flick_pane_new (command, (const char * const *) self->env,
+                                    cwd != NULL ? cwd : self->cwd);
+  add_tab (self, pane);
+  return pane;
+}
+
+/* Actions. Window actions are a GActionMap (not widget actions), so they
+ * are also exported on D-Bus, where the tests drive them. */
+
+static void
+copy_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  GtkGhosttyTerminal *terminal = active_terminal (user_data);
+  if (terminal != NULL)
+    gtk_ghostty_terminal_copy_clipboard (terminal);
+}
+
+static void
+paste_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  GtkGhosttyTerminal *terminal = active_terminal (user_data);
+  if (terminal != NULL)
+    gtk_ghostty_terminal_paste_clipboard (terminal);
+}
+
+static void
+zoom_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  GtkGhosttyTerminal *terminal = active_terminal (user_data);
+  const char *name = g_action_get_name (G_ACTION (action));
+  double scale;
+
+  if (terminal == NULL)
+    return;
+  scale = gtk_ghostty_terminal_get_font_scale (terminal);
+  if (g_str_equal (name, "zoom-in"))
+    scale *= ZOOM_STEP;
+  else if (g_str_equal (name, "zoom-out"))
+    scale /= ZOOM_STEP;
+  else
+    scale = 1.0;
+  gtk_ghostty_terminal_set_font_scale (terminal, scale);
+}
+
+static void
+new_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  g_autofree char *dir = new_terminal_directory (self);
+  flick_window_new_tab (self, NULL, dir);
+}
+
+static void
+split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  FlickTab *tab = selected_tab (self);
+  const char *name = g_action_get_name (G_ACTION (action));
+  g_autofree char *dir = NULL;
+
+  if (tab == NULL || flick_tab_get_active (tab) == NULL)
+    return;
+  dir = new_terminal_directory (self);
+  flick_tab_split (tab, flick_pane_new (NULL, (const char * const *) self->env, dir),
+                   g_str_equal (name, "split-right") ? FLICK_SPLIT_RIGHT
+                   : g_str_equal (name, "split-down") ? FLICK_SPLIT_DOWN : FLICK_SPLIT_AUTO);
+}
+
+static void
+close_pane_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  FlickPane *pane = active_pane (self);
+  GList panes = { .data = pane };
+
+  if (pane != NULL)
+    confirm_close (self, &panes, _("Close Terminal?"), _("this terminal"),
+                   close_pane_confirmed, g_object_ref (pane), g_object_unref);
+}
+
+static void
+zoom_pane_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickTab *tab = selected_tab (user_data);
+  if (tab != NULL)
+    flick_tab_toggle_zoom (tab);
+}
+
+static void
+equalize_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickTab *tab = selected_tab (user_data);
+  if (tab != NULL)
+    flick_tab_equalize (tab);
+}
+
+static gboolean
+parse_direction (GVariant *parameter, GtkDirectionType *direction)
+{
+  const char *name = g_variant_get_string (parameter, NULL);
+
+  if (g_str_equal (name, "left"))       *direction = GTK_DIR_LEFT;
+  else if (g_str_equal (name, "right")) *direction = GTK_DIR_RIGHT;
+  else if (g_str_equal (name, "up"))    *direction = GTK_DIR_UP;
+  else if (g_str_equal (name, "down"))  *direction = GTK_DIR_DOWN;
+  else return FALSE;
+  return TRUE;
+}
+
+static void
+focus_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickTab *tab = selected_tab (user_data);
+  GtkDirectionType direction;
+  if (tab != NULL && parse_direction (parameter, &direction))
+    flick_tab_focus_direction (tab, direction);
+}
+
+static void
+resize_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickTab *tab = selected_tab (user_data);
+  GtkDirectionType direction;
+  if (tab != NULL && parse_direction (parameter, &direction))
+    flick_tab_resize (tab, direction);
+}
+
+static void
+next_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  if (!adw_tab_view_select_next_page (self->view) && adw_tab_view_get_n_pages (self->view) > 1)
+    adw_tab_view_set_selected_page (self->view, adw_tab_view_get_nth_page (self->view, 0));
+}
+
+static void
+previous_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  int n = adw_tab_view_get_n_pages (self->view);
+  if (!adw_tab_view_select_previous_page (self->view) && n > 1)
+    adw_tab_view_set_selected_page (self->view, adw_tab_view_get_nth_page (self->view, n - 1));
+}
+
+static void
+move_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+
+  if (page == NULL)
+    return;
+  if (g_str_equal (g_action_get_name (G_ACTION (action)), "move-tab-right"))
+    adw_tab_view_reorder_forward (self->view, page);
+  else
+    adw_tab_view_reorder_backward (self->view, page);
+}
+
+/* select-tab(n): tab n, counting from 1; 0 is the last tab. */
+static void
+select_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  int n = adw_tab_view_get_n_pages (self->view);
+  int index = g_variant_get_int32 (parameter);
+
+  index = index == 0 ? n - 1 : index - 1;
+  if (index >= 0 && index < n)
+    adw_tab_view_set_selected_page (self->view, adw_tab_view_get_nth_page (self->view, index));
+}
+
+static void
+close_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  gtk_window_close (GTK_WINDOW (user_data));
+}
+
+static const GActionEntry window_actions[] = {
+  { .name = "copy", .activate = copy_activated },
+  { .name = "paste", .activate = paste_activated },
+  { .name = "zoom-in", .activate = zoom_activated },
+  { .name = "zoom-out", .activate = zoom_activated },
+  { .name = "zoom-reset", .activate = zoom_activated },
+  { .name = "new-tab", .activate = new_tab_activated },
+  { .name = "split-right", .activate = split_activated },
+  { .name = "split-down", .activate = split_activated },
+  { .name = "split-auto", .activate = split_activated },
+  { .name = "close-pane", .activate = close_pane_activated },
+  { .name = "zoom-pane", .activate = zoom_pane_activated },
+  { .name = "equalize", .activate = equalize_activated },
+  { .name = "focus", .activate = focus_activated, .parameter_type = "s" },
+  { .name = "resize", .activate = resize_activated, .parameter_type = "s" },
+  { .name = "next-tab", .activate = next_tab_activated },
+  { .name = "previous-tab", .activate = previous_tab_activated },
+  { .name = "move-tab-right", .activate = move_tab_activated },
+  { .name = "move-tab-left", .activate = move_tab_activated },
+  { .name = "select-tab", .activate = select_tab_activated, .parameter_type = "i" },
+  { .name = "close", .activate = close_activated },
+};
+
+/* Startup timing (FLICKTERM_STARTUP_TIME). */
+
+static void
+on_first_frame (GdkFrameClock *clock, gpointer data)
+{
+  g_signal_handlers_disconnect_by_func (clock, on_first_frame, data);
   g_printerr ("flickterm: first frame after %.1f ms\n", flick_startup_elapsed () / 1000.0);
 }
 
@@ -117,113 +514,25 @@ on_realize (GtkWidget *widget, gpointer data)
                     G_CALLBACK (on_first_frame), widget);
 }
 
-static void
-copy_activated (GtkWidget *widget, const char *name, GVariant *parameter)
-{
-  gtk_ghostty_terminal_copy_clipboard (FLICK_WINDOW (widget)->terminal);
-}
-
-static void
-paste_activated (GtkWidget *widget, const char *name, GVariant *parameter)
-{
-  gtk_ghostty_terminal_paste_clipboard (FLICK_WINDOW (widget)->terminal);
-}
-
-static void
-zoom_activated (GtkWidget *widget, const char *name, GVariant *parameter)
-{
-  GtkGhosttyTerminal *terminal = FLICK_WINDOW (widget)->terminal;
-  double scale = gtk_ghostty_terminal_get_font_scale (terminal);
-
-  if (g_str_equal (name, "win.zoom-in"))
-    scale *= ZOOM_STEP;
-  else if (g_str_equal (name, "win.zoom-out"))
-    scale /= ZOOM_STEP;
-  else
-    scale = 1.0;
-  gtk_ghostty_terminal_set_font_scale (terminal, scale);
-}
-
-static void
-close_activated (GtkWidget *widget, const char *name, GVariant *parameter)
-{
-  gtk_window_close (GTK_WINDOW (widget));
-}
-
-static gboolean
-flick_window_close_request (GtkWindow *window)
-{
-  FlickWindow *self = FLICK_WINDOW (window);
-
-  /* Hang up on the program, as closing any terminal does. */
-  if (self->pty != NULL && gtk_ghostty_pty_is_running (self->pty))
-    gtk_ghostty_pty_terminate (self->pty);
-  return GTK_WINDOW_CLASS (flick_window_parent_class)->close_request (window);
-}
-
-static void
-flick_window_dispose (GObject *object)
-{
-  FlickWindow *self = FLICK_WINDOW (object);
-
-  /* Closed before the program ended: it was hung up on, 128 + SIGHUP. */
-  release_command_line (self, 129);
-  if (self->pty != NULL)
-    g_signal_handlers_disconnect_by_data (self->pty, self);
-  g_clear_object (&self->pty);
-  G_OBJECT_CLASS (flick_window_parent_class)->dispose (object);
-}
-
-static void
-flick_window_class_init (FlickWindowClass *klass)
-{
-  GObjectClass *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
-  GtkWindowClass *window_class = GTK_WINDOW_CLASS (klass);
-
-  object_class->dispose = flick_window_dispose;
-  window_class->close_request = flick_window_close_request;
-
-  gtk_widget_class_install_action (widget_class, "win.copy", NULL, copy_activated);
-  gtk_widget_class_install_action (widget_class, "win.paste", NULL, paste_activated);
-  gtk_widget_class_install_action (widget_class, "win.zoom-in", NULL, zoom_activated);
-  gtk_widget_class_install_action (widget_class, "win.zoom-out", NULL, zoom_activated);
-  gtk_widget_class_install_action (widget_class, "win.zoom-reset", NULL, zoom_activated);
-  gtk_widget_class_install_action (widget_class, "win.close", NULL, close_activated);
-}
-
-/* The widget binds no keys, and it takes every key it is given; so the
- * window's shortcuts run in the capture phase, before the terminal sees them. */
-static void
-add_shortcuts (FlickWindow *self)
-{
-  static const struct { const char *accel; const char *action; } shortcuts[] = {
-    { "<Control><Shift>c", "win.copy" },
-    { "<Control><Shift>v", "win.paste" },
-    { "<Control>plus|<Control>equal|<Control>KP_Add", "win.zoom-in" },
-    { "<Control>minus|<Control>KP_Subtract", "win.zoom-out" },
-    { "<Control>0|<Control>KP_0", "win.zoom-reset" },
-    { "<Control><Shift>n", "app.new-window" },
-    { "<Control><Shift>w", "win.close" },
-    { "<Control><Shift>q", "app.quit" },
-  };
-  GtkEventController *controller = gtk_shortcut_controller_new ();
-
-  gtk_event_controller_set_propagation_phase (controller, GTK_PHASE_CAPTURE);
-  gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller), GTK_SHORTCUT_SCOPE_MANAGED);
-  for (gsize i = 0; i < G_N_ELEMENTS (shortcuts); i++)
-    gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-      gtk_shortcut_new (gtk_shortcut_trigger_parse_string (shortcuts[i].accel),
-                        gtk_named_action_new (shortcuts[i].action)));
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
-}
+/* GObject. */
 
 static GtkWidget *
 build_menu_button (void)
 {
   g_autoptr (GMenu) menu = g_menu_new ();
-  g_menu_append (menu, _("New Window"), "app.new-window");
-  g_menu_append (menu, _("About flickterm"), "app.about");
+  g_autoptr (GMenu) windows = g_menu_new ();
+  g_autoptr (GMenu) splits = g_menu_new ();
+  g_autoptr (GMenu) about = g_menu_new ();
+
+  g_menu_append (windows, _("New Window"), "app.new-window");
+  g_menu_append (windows, _("New Tab"), "win.new-tab");
+  g_menu_append (splits, _("Split Right"), "win.split-right");
+  g_menu_append (splits, _("Split Down"), "win.split-down");
+  g_menu_append (splits, _("Equalize Splits"), "win.equalize");
+  g_menu_append (about, _("About flickterm"), "app.about");
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (about));
 
   GtkWidget *button = gtk_menu_button_new ();
   gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "open-menu-symbolic");
@@ -234,68 +543,81 @@ build_menu_button (void)
 }
 
 static void
+flick_window_dispose (GObject *object)
+{
+  FlickWindow *self = FLICK_WINDOW (object);
+  g_clear_pointer (&self->title_binding, g_binding_unbind);
+  G_OBJECT_CLASS (flick_window_parent_class)->dispose (object);
+}
+
+static void
+flick_window_finalize (GObject *object)
+{
+  FlickWindow *self = FLICK_WINDOW (object);
+  g_strfreev (self->env);
+  g_free (self->cwd);
+  G_OBJECT_CLASS (flick_window_parent_class)->finalize (object);
+}
+
+static void
+flick_window_class_init (FlickWindowClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+  GtkWindowClass *window_class = GTK_WINDOW_CLASS (klass);
+
+  object_class->dispose = flick_window_dispose;
+  object_class->finalize = flick_window_finalize;
+  window_class->close_request = flick_window_close_request;
+}
+
+static void
 flick_window_init (FlickWindow *self)
 {
   gtk_window_set_title (GTK_WINDOW (self), "flickterm");
   gtk_window_set_default_size (GTK_WINDOW (self), 900, 560);
+  g_action_map_add_action_entries (G_ACTION_MAP (self), window_actions,
+                                   G_N_ELEMENTS (window_actions), self);
+
+  GtkWidget *new_tab = gtk_button_new_from_icon_name ("tab-new-symbolic");
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (new_tab), "win.new-tab");
+  gtk_widget_set_tooltip_text (new_tab, _("New Tab"));
 
   GtkWidget *header = adw_header_bar_new ();
+  adw_header_bar_pack_start (ADW_HEADER_BAR (header), new_tab);
   adw_header_bar_pack_end (ADW_HEADER_BAR (header), build_menu_button ());
 
-  self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
-  g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
+  self->view = ADW_TAB_VIEW (adw_tab_view_new ());
+  /* The shortcuts are flickterm's (flick-shortcuts.c), not AdwTabView's. */
+  adw_tab_view_set_shortcuts (self->view, ADW_TAB_VIEW_SHORTCUT_NONE);
+  g_signal_connect (self->view, "close-page", G_CALLBACK (on_close_page), self);
+  g_signal_connect (self->view, "notify::selected-page", G_CALLBACK (on_selected_page), self);
+  g_signal_connect (self->view, "notify::n-pages", G_CALLBACK (on_n_pages), self);
+  g_signal_connect (self->view, "create-window", G_CALLBACK (on_create_window), self);
+  g_signal_connect (self->view, "page-attached", G_CALLBACK (on_page_attached), self);
+  g_signal_connect (self->view, "page-detached", G_CALLBACK (on_page_detached), self);
 
-  /* GtkGhosttyTerminal is a GtkScrollable: the scrollbar follows the history. */
-  GtkWidget *scrolled = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), GTK_WIDGET (self->terminal));
+  AdwTabBar *bar = adw_tab_bar_new ();
+  adw_tab_bar_set_view (bar, self->view);
+  adw_tab_bar_set_autohide (bar, TRUE);
 
-  GtkWidget *view = adw_toolbar_view_new ();
-  adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (view), header);
-  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (view), scrolled);
-  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), view);
-  gtk_window_set_focus (GTK_WINDOW (self), GTK_WIDGET (self->terminal));
+  GtkWidget *toolbar = adw_toolbar_view_new ();
+  adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
+  adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (bar));
+  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->view));
+  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
-  add_shortcuts (self);
+  gtk_widget_add_controller (GTK_WIDGET (self), flick_shortcuts_new_controller ());
   g_signal_connect (self, "realize", G_CALLBACK (on_realize), NULL);
 }
 
 FlickWindow *
 flick_window_new (FlickApplication   *app,
-                  const char * const *command,
                   const char * const *envp,
                   const char         *cwd)
 {
   FlickWindow *self = g_object_new (FLICK_TYPE_WINDOW, "application", app, NULL);
-  g_autofree char *shell = NULL;
-  g_auto (GStrv) env = child_environment (envp);
-  const char *shell_argv[2] = { NULL, NULL };
-  g_autoptr (GError) error = NULL;
 
-  if (command == NULL || command[0] == NULL)
-    {
-      shell = user_shell (envp);
-      shell_argv[0] = shell;
-      command = shell_argv;
-    }
-  if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
-    cwd = g_get_home_dir ();
-
-  /* Start the program now, before the window is even mapped: the shell loads
-   * its rc files while GTK builds and paints the first frame. attach() resizes
-   * it to the real grid once the widget has its size. */
-  self->pty = gtk_ghostty_pty_spawn (command, (const char * const *) env, cwd,
-                                     gtk_ghostty_terminal_get_columns (self->terminal),
-                                     gtk_ghostty_terminal_get_rows (self->terminal),
-                                     &error);
-  if (self->pty == NULL)
-    {
-      g_autofree char *message = g_strdup_printf ("flickterm: cannot run %s: %s\r\n",
-                                                  command[0], error->message);
-      gtk_ghostty_terminal_feed_data (self->terminal, (const guint8 *) message, strlen (message));
-      return self;
-    }
-
-  gtk_ghostty_pty_attach (self->pty, self->terminal);
-  g_signal_connect (self->pty, "exited", G_CALLBACK (on_exited), self);
+  self->env = g_strdupv ((char **) envp);
+  self->cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
   return self;
 }

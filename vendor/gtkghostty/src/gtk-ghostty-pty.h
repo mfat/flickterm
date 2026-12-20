@@ -45,6 +45,8 @@ void           gtk_ghostty_pty_terminate   (GtkGhosttyPty      *self);
 GTK_GHOSTTY_API
 int            gtk_ghostty_pty_get_pid     (GtkGhosttyPty      *self);
 GTK_GHOSTTY_API
+int            gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self);
+GTK_GHOSTTY_API
 gboolean       gtk_ghostty_pty_is_running  (GtkGhosttyPty      *self);
 
 GTK_GHOSTTY_API

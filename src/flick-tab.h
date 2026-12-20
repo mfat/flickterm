@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+
+#include <adwaita.h>
+
+#include "flick-pane.h"
+
+G_BEGIN_DECLS
+
+#define FLICK_TYPE_TAB (flick_tab_get_type ())
+G_DECLARE_FINAL_TYPE (FlickTab, flick_tab, FLICK, TAB, AdwBin)
+
+typedef enum {
+  FLICK_SPLIT_RIGHT,   /* side by side */
+  FLICK_SPLIT_DOWN,    /* one above the other */
+  FLICK_SPLIT_AUTO,    /* along the active pane's longer side */
+} FlickSplit;
+
+/* A tab: panes in a binary tree of GtkPaned, the widget tree being the split
+ * tree. A pane whose program exits is removed; the tab emits "empty" when
+ * its last pane is gone. Property "title": the active pane's title. */
+FlickTab   *flick_tab_new              (FlickPane       *first);
+
+FlickPane  *flick_tab_get_active       (FlickTab        *self);
+const char *flick_tab_get_title        (FlickTab        *self);
+GList      *flick_tab_get_panes        (FlickTab        *self);   /* (transfer container) */
+
+/* Put @pane next to the active one, and make it active. */
+void        flick_tab_split            (FlickTab        *self,
+                                        FlickPane       *pane,
+                                        FlickSplit       split);
+/* Take @pane out of the tree (its program is hung up on when it goes). */
+void        flick_tab_remove_pane      (FlickTab        *self,
+                                        FlickPane       *pane);
+
+void        flick_tab_focus_direction  (FlickTab        *self,
+                                        GtkDirectionType direction);
+void        flick_tab_resize           (FlickTab        *self,
+                                        GtkDirectionType direction);
+void        flick_tab_equalize         (FlickTab        *self);
+/* Show the active pane alone, or every pane again. */
+void        flick_tab_toggle_zoom      (FlickTab        *self);
+gboolean    flick_tab_get_zoomed       (FlickTab        *self);
+
+G_END_DECLS

@@ -4,21 +4,24 @@
 #include <adwaita.h>
 
 #include "flick-application.h"
+#include "flick-pane.h"
 
 G_BEGIN_DECLS
 
 #define FLICK_TYPE_WINDOW (flick_window_get_type ())
 G_DECLARE_FINAL_TYPE (FlickWindow, flick_window, FLICK, WINDOW, AdwApplicationWindow)
 
-/* A window running @command (NULL: the user's shell) in @cwd with @envp. */
-FlickWindow *flick_window_new (FlickApplication   *app,
-                               const char * const *command,
-                               const char * const *envp,
-                               const char         *cwd);
+/* A window without tabs. Its terminals get @envp, and start in @cwd unless
+ * they open next to another terminal (then they take its directory). The
+ * window closes with its last tab. */
+FlickWindow *flick_window_new     (FlickApplication   *app,
+                                   const char * const *envp,
+                                   const char         *cwd);
 
-/* Keep @cmdline open until the window's program exits, and hand back its
- * exit status: the launching process waits for the command. */
-void         flick_window_hold_command_line (FlickWindow             *self,
-                                             GApplicationCommandLine *cmdline);
+/* Open a tab running @command (NULL: the user's shell) in @cwd (NULL: the
+ * window's), and select it. */
+FlickPane   *flick_window_new_tab (FlickWindow        *self,
+                                   const char * const *command,
+                                   const char         *cwd);
 
 G_END_DECLS

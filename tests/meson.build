@@ -23,3 +23,12 @@ test('smoke', python,
   timeout: 240,
   is_parallel: false,
 )
+
+# Linux: drives tabs and splits through the window's D-Bus actions.
+test('layout', python,
+  args: [files('layout.py'), flickterm_exe],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

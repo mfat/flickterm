@@ -7,5 +7,10 @@
       <summary>Run each window in its own process</summary>
       <description>When off (the default), new windows open in the running flickterm, which is what makes them instant. When on, every window is a separate process: a crash in one cannot take the others down, at the cost of a full startup for each.</description>
     </key>
+    <key name="confirm-close-running" type="b">
+      <default>true</default>
+      <summary>Ask before closing a terminal with a program running in it</summary>
+      <description>When on, closing a terminal, tab or window asks first if a program other than the idle shell is still running there.</description>
+    </key>
   </schema>
 </schemalist>

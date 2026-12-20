@@ -42,7 +42,9 @@ update this file when one is made.
 ## Window
 
 - libadwaita header bar (as now).
-- **Tabs and splits** (horizontal and vertical splits inside a tab).
+- **Tabs and splits** (horizontal and vertical splits inside a tab). Split
+  shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
+  table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.
 - Closing a tab or window with a program running in it (other than the idle
   shell) **asks first**, naming the program.
 - **Session restore**, optional: layout and each terminal's folder (scrollback

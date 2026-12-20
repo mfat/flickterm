@@ -1,0 +1,46 @@
+# Notes from Kwi
+
+[Kwi](https://invent.kde.org/utilities/kwi) is KDE's terminal on libghostty-vt
+(Qt, Kirigami, KPty): the closest relative flickterm has. What it does, and
+what we take from it. Paths are in Kwi's tree; read 2026-12-21.
+
+## Taken
+
+- **Busy check before closing** (`libs/kwi-terminal/src/process/NativeProcessInfo.cpp`):
+  the PTY's foreground process group (`tcgetpgrp` on the master) is not the
+  shell's own. No list of ignored programs; a "Do not ask again" checkbox
+  turns the setting off. flickterm: `gtk_ghostty_pty_get_foreground_pid()`
+  (gtkghostty) and `src/flick-process.c`; on Windows, a child of the shell.
+- **Splits as a binary tree** (`src/PaneNode.*`, `src/TerminalTab.cpp`):
+  directional focus by geometry (nearest centre on that side that overlaps
+  across), resize moves the nearest divider of that orientation, equalize
+  weights by pane count, auto-split along the longer side. flickterm keeps
+  the tree in the widgets themselves (nested `GtkPaned`), `src/flick-tab.c`.
+
+## To take later
+
+- **Flatpak host shell** (`libs/kwi-terminal/src/process/HostProcess*.cpp`):
+  call `org.freedesktop.Flatpak.Development.HostCommand` directly (no
+  `flatpak-spawn` process), open the PTY in the sandbox and pass the slave
+  as fds 0–2; resize stays local. Avoid its three serial host queries
+  before the shell starts (systemd-run check, systemctl, shell lookup):
+  cache them or run them in parallel. Needs a gtkghostty Pty built from an
+  existing PTY fd.
+- **Prompt marks** (`libs/ghostty-qt/src/Terminal.cpp`): OSC 133 from
+  libghostty-vt's semantic-prompt data gives jump-to-prompt and copy last
+  output; OSC 9/777 notifications come through a libghostty-vt option.
+- **ssh tab titles** (`SshMetadataResolver.cpp`): with `ssh` in the
+  foreground, `ssh -G <its args>` resolves `user@host:port`.
+- **Scripting**: each shell gets `KWI_SESSION_ID`; `--split <dir> --target
+  <id>` splits a given pane from the command line.
+
+## Not taken
+
+- systemd scope per shell with the child waiting (up to 5 s) for the scope
+  job before `exec`: start the shell first, move it into a scope afterwards.
+- Single instance without forwarding the caller's environment, and `-e`
+  that does not wait: flickterm does both (docs/DECISIONS.md).
+- Konsole `.colorscheme` themes: flickterm reads Ghostty themes. (Kwi's 13
+  Konsole schemes are GPL-2.0-or-later, usable by GPL-3.0 flickterm.)
+- Kwi needs libghostty-vt 1.1; the only 1.1 identifier it uses that 1.0
+  lacks is `GHOSTTY_TERMINAL_DATA_MOUSE_SHIFT_CAPTURE`.
