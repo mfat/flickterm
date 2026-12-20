@@ -3520,6 +3520,11 @@ static void
 gtk_ghostty_terminal_unrealize (GtkWidget *widget)
 {
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  /* Focus out first: GTK's Windows IME context removes its message filter
+   * on focus out, not when it loses its client widget, so a terminal closed
+   * while focused left the filter pointing at a freed context, and the
+   * process crashed (0xC000041D) on a later window message. */
+  gtk_im_context_focus_out (self->im);
   gtk_im_context_set_client_widget (self->im, NULL);
   GTK_WIDGET_CLASS (gtk_ghostty_terminal_parent_class)->unrealize (widget);
 }

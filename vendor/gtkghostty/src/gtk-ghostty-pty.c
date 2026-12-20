@@ -86,6 +86,8 @@ struct _GtkGhosttyPty
 
 G_DEFINE_FINAL_TYPE (GtkGhosttyPty, gtk_ghostty_pty, G_TYPE_OBJECT)
 
+#ifndef G_OS_WIN32
+/* POSIX only: the Windows reader thread hands its output over as GBytes. */
 static void
 emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
 {
@@ -93,6 +95,7 @@ emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
   g_signal_emit (self, signals[SIGNAL_OUTPUT], 0, bytes);
   g_bytes_unref (bytes);
 }
+#endif
 
 static void
 maybe_emit_exited (GtkGhosttyPty *self)
@@ -239,6 +242,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   char *slave_name;
   pid_t pid;
   char **child_argv, **child_envp;
+  int ready[2];
 
   master = posix_openpt (O_RDWR | O_NOCTTY);
   if (master < 0 || grantpt (master) != 0 || unlockpt (master) != 0)
@@ -271,12 +275,29 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   child_argv = g_strdupv ((char **) argv);
   child_envp = envp != NULL ? g_strdupv ((char **) envp) : NULL;
 
+  /* The child says when it leads its own session: until then its process
+   * group does not exist, and terminate()'s SIGHUP to it would be lost.
+   * One byte rather than EOF on exec, so a copy of the write end that
+   * another thread's fork inherited cannot keep the parent waiting. */
+  if (pipe (ready) != 0)
+    ready[0] = ready[1] = -1;
+  else
+    {
+      fcntl (ready[0], F_SETFD, FD_CLOEXEC);
+      fcntl (ready[1], F_SETFD, FD_CLOEXEC);
+    }
+
   pid = fork ();
   if (pid < 0)
     {
       int saved = errno;
       close (master);
       close (slave);
+      if (ready[0] >= 0)
+        {
+          close (ready[0]);
+          close (ready[1]);
+        }
       g_strfreev (child_argv);
       g_strfreev (child_envp);
       g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved), "fork failed: %s", g_strerror (saved));
@@ -285,6 +306,12 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   if (pid == 0)
     {
       setsid ();
+      if (ready[1] >= 0)
+        {
+          (void) !write (ready[1], "", 1);
+          close (ready[1]);
+          close (ready[0]);
+        }
       if (ioctl (slave, TIOCSCTTY, 0) != 0)  /* make it the session's terminal */
         _exit (127);
       dup2 (slave, 0);
@@ -305,6 +332,14 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
     }
 
   close (slave);
+  if (ready[0] >= 0)
+    {
+      char byte;
+      close (ready[1]);
+      while (read (ready[0], &byte, 1) < 0 && errno == EINTR)
+        ;
+      close (ready[0]);
+    }
   g_strfreev (child_argv);
   g_strfreev (child_envp);
   fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
