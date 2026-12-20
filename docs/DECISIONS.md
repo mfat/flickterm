@@ -1,0 +1,70 @@
+# flickterm: product decisions
+
+From the design interview of 2026-12-20. Changes to these are decisions too:
+update this file when one is made.
+
+## Platform and stack
+
+- C, GTK 4, libadwaita, on gtkghostty (vendored, compiled in) and the prebuilt
+  libghostty-vt from gtkghostty's releases, pinned by SHA-256.
+- **Linux, Windows and macOS from v0.1.** Every release ships on all three.
+- Packages: Flatpak (Flathub), deb and rpm (CI), Arch (AUR), AppImage, Windows,
+  macOS.
+- What gtkghostty lacks is added **upstream in gtkghostty** (own tests and
+  release), then re-vendored here, as sshPilot does.
+
+## Startup ("Your terminal, in an instant")
+
+- Single instance: every launch after the first opens its window in the running
+  process.
+- A **resident background instance** started at login makes even the first
+  window instant. It is **opt-in** (a preferences switch), so without it the
+  first launch after login pays the full startup cost: cold start stays worth
+  optimizing.
+- Nothing optional may load at startup: plugins, Python, themes list,
+  preferences UI all load on first use.
+
+## Window
+
+- libadwaita header bar (as now).
+- **Tabs and splits** (horizontal and vertical splits inside a tab).
+- Closing a tab or window with a program running in it (other than the idle
+  shell) **asks first**, naming the program.
+- **Session restore**, optional: layout and each terminal's folder (scrollback
+  optionally).
+
+## Settings
+
+- A **preferences window** (GSettings).
+- **Ghostty themes**: flickterm reads Ghostty's theme file format.
+- **Profiles**: named sets of settings (font, colors, command) for new tabs.
+- **Rebindable shortcuts**, in preferences.
+
+## Features
+
+- Search in scrollback.
+- Dropdown (Quake) mode on a global hotkey.
+- Desktop notification when a long command finishes in an unseen tab (shell
+  integration).
+- **Plugins** through libpeas, in **C and Python**. Plugins can add GTK widgets
+  (a file manager, a text editor, ...) as **side panels, bottom panels or
+  tabs**.
+
+## v0.1 scope
+
+**Everything above**, on all three platforms, in v0.1.
+
+## Open questions to settle while building
+
+- Single instance and start-at-login on Windows and macOS: GApplication's
+  uniqueness goes through D-Bus; check what GLib offers there and fill the gap
+  behind a small platform interface.
+- Global hotkey for the dropdown on Wayland (GlobalShortcuts portal), Windows,
+  macOS.
+- Flatpak: run the shell on the host (flatpak-spawn or a helper) without
+  losing startup speed.
+- Python plugins on Windows and macOS mean bundling Python and PyGObject.
+- Which Ghostty themes to bundle, and their licences.
+- gtkghostty additions needed: foreground process of the PTY (close
+  confirmation), shell-integration marks (notifications), and whatever else
+  turns up.
