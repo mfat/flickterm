@@ -1,0 +1,18 @@
+[Desktop Entry]
+Name=flickterm
+GenericName=Terminal
+Comment=Your terminal, in an instant
+Keywords=terminal;shell;command;prompt;console;cli;
+Exec=@BINDIR@/flickterm
+Icon=@APP_ID@
+Terminal=false
+Type=Application
+Categories=System;TerminalEmulator;GTK;
+StartupNotify=true
+DBusActivatable=true
+X-ExecArg=-e
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=@BINDIR@/flickterm

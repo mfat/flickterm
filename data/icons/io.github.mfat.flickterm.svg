@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Placeholder icon -->
+  <rect x="8" y="16" width="112" height="96" rx="14" fill="#1e1e2e"/>
+  <path d="M30 46 L50 64 L30 82" fill="none" stroke="#f9e2af" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M60 82 H92" stroke="#cdd6f4" stroke-width="9" stroke-linecap="round"/>
+  <path d="M84 30 L72 54 H84 L76 74" fill="none" stroke="#f9e2af" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

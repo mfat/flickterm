@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+option('bundle_libghostty_vt', type: 'boolean', value: true,
+       description: 'Install a private copy of libghostty-vt in <libdir>/flickterm (off for distributions that package it)')

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+project('flickterm', 'c',
+  version: '0.1.0',
+  license: 'GPL-3.0-or-later',
+  license_files: ['COPYING'],
+  meson_version: '>= 1.1',
+  default_options: ['c_std=c11', 'warning_level=2', 'buildtype=debugoptimized', 'b_ndebug=if-release'],
+)
+
+app_id = 'io.github.mfat.flickterm'
+prefix = get_option('prefix')
+bindir = prefix / get_option('bindir')
+# libghostty-vt is not packaged by distributions yet: flickterm ships its own
+# copy here, private to the app, and finds it through its RUNPATH.
+private_libdir = get_option('libdir') / 'flickterm'
+
+gnome = import('gnome')
+i18n = import('i18n')
+cc = meson.get_compiler('c')
+
+gtk = dependency('gtk4', version: '>= 4.14')
+adw = dependency('libadwaita-1', version: '>= 1.5')
+libghostty_vt = dependency('libghostty-vt', version: '>= 1.0.0')
+
+add_project_arguments(
+  cc.get_supported_arguments('-Wno-unused-parameter', '-Wno-missing-field-initializers'),
+  language: 'c',
+)
+
+subdir('vendor')
+subdir('src')
+subdir('data')
+
+if get_option('bundle_libghostty_vt')
+  # Under its soname, the name the binary's DT_NEEDED asks for.
+  install_data(libghostty_vt.get_variable(pkgconfig: 'libdir') / 'libghostty-vt.so.' + libghostty_vt.version(),
+    rename: 'libghostty-vt.so.1',
+    install_dir: private_libdir,
+  )
+  licences = libghostty_vt.get_variable(pkgconfig: 'prefix') / 'share' / 'licenses' / 'libghostty-vt'
+  foreach licence : ['LICENSE', 'third-party.json']
+    if import('fs').is_file(licences / licence)
+      install_data(licences / licence, install_dir: private_libdir / 'licenses' / 'libghostty-vt')
+    endif
+  endforeach
+endif
+
+summary({'prefix': prefix,
+         'libghostty-vt': libghostty_vt.version(),
+         'bundled libghostty-vt': get_option('bundle_libghostty_vt') ? private_libdir : 'no',
+         'gtkghostty': 'v0.5.0 (vendored, linked statically)'},
+  section: 'flickterm')
+
+gnome.post_install(gtk_update_icon_cache: true, update_desktop_database: true)

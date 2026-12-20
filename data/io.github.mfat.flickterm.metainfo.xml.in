@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>@APP_ID@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>flickterm</name>
+  <summary>Your terminal, in an instant</summary>
+  <description>
+    <p>
+      flickterm is a fast-starting terminal built on Ghostty's terminal core.
+      New windows open in the running instance, so they appear at once.
+    </p>
+  </description>
+  <developer id="io.github.mfat">
+    <name>mFat</name>
+  </developer>
+  <url type="homepage">https://github.com/mfat/flickterm</url>
+  <launchable type="desktop-id">@APP_ID@.desktop</launchable>
+  <provides>
+    <binary>flickterm</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>TerminalEmulator</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-20"/>
+  </releases>
+</component>
