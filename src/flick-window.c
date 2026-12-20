@@ -1,9 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
-#include <pwd.h>
+#include <glib.h>
 #include <string.h>
-#include <unistd.h>
+
+#ifdef G_OS_UNIX
+# include <pwd.h>
+# include <unistd.h>
+#endif
 
 #include <glib/gi18n.h>
 #include <gtkghostty.h>
@@ -27,6 +31,10 @@ G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 static char *
 user_shell (const char * const *envp)
 {
+#ifdef G_OS_WIN32
+  const char *comspec = g_environ_getenv ((char **) envp, "ComSpec");
+  return g_strdup (comspec != NULL && *comspec != '\0' ? comspec : "cmd.exe");
+#else
   const char *shell = g_environ_getenv ((char **) envp, "SHELL");
   if (shell != NULL && *shell != '\0')
     return g_strdup (shell);
@@ -36,6 +44,7 @@ user_shell (const char * const *envp)
     return g_strdup (pw->pw_shell);
 
   return g_strdup ("/bin/sh");
+#endif
 }
 
 static char **

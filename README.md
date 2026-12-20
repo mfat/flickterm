@@ -20,6 +20,14 @@ meson install -C build                         # ships a private copy in <libdir
 
 Needs GTK ≥ 4.14, libadwaita ≥ 1.5, Meson ≥ 1.1.
 
+`meson test -C build` validates the data files and runs a smoke test that
+opens real windows (needs a display; skip it with `--no-suite gui`).
+
+CI builds and tests on Linux (x86_64, aarch64), macOS and Windows (MSYS2
+UCRT64). On macOS and Windows, libghostty-vt is built with gtkghostty's
+pinned Zig script (`packaging/windows/build-libghostty-vt.py` in gtkghostty,
+at the commit in `vendor/gtkghostty/VENDORED`).
+
 ## Use
 
 Running from the build tree: `meson devenv -C build ./src/flickterm`.

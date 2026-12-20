@@ -126,7 +126,8 @@ flick_application_get_exit_status (FlickApplication *self)
 static gboolean
 spawn_new_process (void)
 {
-  g_autofree char *self_exe = g_file_read_link ("/proc/self/exe", NULL);  /* TODO: Windows, macOS */
+  /* TODO: the running program's path on Windows and macOS. */
+  g_autofree char *self_exe = g_file_read_link ("/proc/self/exe", NULL);
   g_autofree char *program = self_exe != NULL ? g_steal_pointer (&self_exe)
                                               : g_find_program_in_path ("flickterm");
   g_autoptr (GError) error = NULL;
@@ -257,6 +258,8 @@ flick_application_new (void)
 {
   return g_object_new (FLICK_TYPE_APPLICATION,
                        "application-id", APP_ID,
-                       "flags", G_APPLICATION_HANDLES_COMMAND_LINE,
+                       /* CAN_OVERRIDE_APP_ID: --gapplication-app-id, so tests
+                        * (and side-by-side builds) never reach a running flickterm. */
+                       "flags", G_APPLICATION_HANDLES_COMMAND_LINE | G_APPLICATION_CAN_OVERRIDE_APP_ID,
                        NULL);
 }

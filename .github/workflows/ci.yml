@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
+  # from the same release as vendor/gtkghostty (see its VENDORED file).
+  GTKGHOSTTY_COMMIT: 43d428f550903f5f18ab4392ef5d98041be29fff
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # Ubuntu 24.04 has exactly the minimums: GTK 4.14, libadwaita 1.5.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
+            desktop-file-utils appstream python3 xvfb xauth dbus
+
+      - name: libghostty-vt (prebuilt, pinned)
+        run: scripts/fetch-libghostty-vt.sh
+
+      - name: Build
+        run: |
+          export PKG_CONFIG_PATH=$PWD/_deps/libghostty-vt/lib/pkgconfig
+          meson setup build --prefix=/usr --werror
+          meson compile -C build
+
+      - name: Test
+        run: xvfb-run -a dbus-run-session -- meson test -C build --print-errorlogs
+
+      - name: Install
+        run: |
+          DESTDIR=$PWD/dist meson install -C build
+          # The installed binary must load the private copy, not a system one.
+          ldd dist/usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => $PWD/dist/usr/bin/../lib/.*/flickterm/"
+          tar -C dist -czf flickterm-linux-${{ matrix.arch }}.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flickterm-linux-${{ matrix.arch }}
+          path: flickterm-linux-${{ matrix.arch }}.tar.gz
+
+  macos:
+    # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
+    # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/deps/ghostty-vt
+          key: ghostty-vt-macos-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        run: python3 _gtkghostty/packaging/windows/build-libghostty-vt.py --target native --prefix ~/deps/ghostty-vt
+
+      - name: Build
+        run: |
+          export PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
+          meson setup build --werror
+          meson compile -C build
+
+      - name: Test
+        run: meson test -C build --print-errorlogs
+
+  windows:
+    # MSYS2 UCRT64 (GCC: flickterm uses g_autoptr, which MSVC lacks), with
+    # libghostty-vt built for the MinGW ABI by gtkghostty's pinned Zig script.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: _deps/ghostty-vt
+          key: ghostty-vt-windows-gnu-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: python _gtkghostty/packaging/windows/build-libghostty-vt.py --prefix "$PWD\_deps\ghostty-vt"
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p
+
+      - name: Build
+        run: |
+          export PKG_CONFIG_PATH="$(cygpath -m "$PWD/_deps/ghostty-vt/lib/pkgconfig")"
+          ls -R _deps/ghostty-vt/lib _deps/ghostty-vt/bin
+          cat _deps/ghostty-vt/lib/pkgconfig/libghostty-vt.pc
+          meson setup build --werror
+          meson compile -C build
+
+      - name: Test
+        run: meson test -C build --print-errorlogs

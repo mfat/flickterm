@@ -4,13 +4,13 @@ config_h.set_quoted('APP_ID', app_id)
 config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
 configure_file(output: 'config.h', configuration: config_h)
 
-executable('flickterm',
+flickterm_exe = executable('flickterm',
   'main.c',
   'flick-application.c',
   'flick-window.c',
   dependencies: [gtk, adw, gtkghostty_dep],
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],
   # The private libghostty-vt copy (see the top-level meson.build).
-  install_rpath: get_option('bundle_libghostty_vt') ? '$ORIGIN' / '..' / private_libdir : '',
+  install_rpath: bundle_libghostty_vt ? '$ORIGIN' / '..' / private_libdir : '',
   install: true,
 )

@@ -13,6 +13,9 @@ bindir = prefix / get_option('bindir')
 # libghostty-vt is not packaged by distributions yet: flickterm ships its own
 # copy here, private to the app, and finds it through its RUNPATH.
 private_libdir = get_option('libdir') / 'flickterm'
+# The private copy and its RUNPATH are the Linux layout; the Windows and
+# macOS bundles (next to the .exe, inside the .app) are their packaging's job.
+bundle_libghostty_vt = get_option('bundle_libghostty_vt') and host_machine.system() == 'linux'
 
 gnome = import('gnome')
 i18n = import('i18n')
@@ -30,8 +33,9 @@ add_project_arguments(
 subdir('vendor')
 subdir('src')
 subdir('data')
+subdir('tests')
 
-if get_option('bundle_libghostty_vt')
+if bundle_libghostty_vt
   # Under its soname, the name the binary's DT_NEEDED asks for.
   install_data(libghostty_vt.get_variable(pkgconfig: 'libdir') / 'libghostty-vt.so.' + libghostty_vt.version(),
     rename: 'libghostty-vt.so.1',
@@ -47,7 +51,7 @@ endif
 
 summary({'prefix': prefix,
          'libghostty-vt': libghostty_vt.version(),
-         'bundled libghostty-vt': get_option('bundle_libghostty_vt') ? private_libdir : 'no',
+         'bundled libghostty-vt': bundle_libghostty_vt ? private_libdir : 'no',
          'gtkghostty': 'v0.5.0 (vendored, linked statically)'},
   section: 'flickterm')
 

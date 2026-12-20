@@ -20,6 +20,10 @@ gtkghostty_lib = static_library('gtkghostty',
 
 gtkghostty_dep = declare_dependency(
   link_with: gtkghostty_lib,
+  # On Windows the headers mark the API dllimport unless they are compiling
+  # gtkghostty itself; linked statically, flickterm must see it that way too.
+  # TODO: a GTK_GHOSTTY_STATIC switch upstream in gtk-ghostty-visibility.h.
+  compile_args: host_machine.system() == 'windows' ? ['-DGTK_GHOSTTY_COMPILATION'] : [],
   include_directories: include_directories('gtkghostty/src'),
   dependencies: [gtk, libghostty_vt],
 )

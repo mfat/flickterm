@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Starts real windows: needs a display (CI: xvfb on Linux) and, for the
+# single-instance cases, a D-Bus session bus. Skip with --no-suite gui.
+python = find_program('python3', 'python', required: false)
+if not python.found()
+  subdir_done()
+endif
+
+env = environment()
+env.set('FLICKTERM_STARTUP_TIME', '1')
+env.set('GSETTINGS_BACKEND', 'memory')   # never the user's settings
+vt_prefix = libghostty_vt.get_variable(pkgconfig: 'prefix')
+if host_machine.system() == 'windows'
+  env.prepend('PATH', vt_prefix / 'bin')
+elif host_machine.system() == 'darwin'
+  env.prepend('DYLD_LIBRARY_PATH', libghostty_vt.get_variable(pkgconfig: 'libdir'))
+endif
+
+test('smoke', python,
+  args: [files('smoke.py'), flickterm_exe],
+  env: env,
+  suite: 'gui',
+  timeout: 240,
+  is_parallel: false,
+)
