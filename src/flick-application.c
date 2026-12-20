@@ -2,8 +2,10 @@
 #include "config.h"
 
 #include <glib/gi18n.h>
+#include <gtkghostty.h>
 
 #include "flick-application.h"
+#include "flick-autostart.h"
 #include "flick-instance.h"
 #include "flick-window.h"
 
@@ -15,6 +17,10 @@ struct _FlickApplication
   int exit_status;          /* of this process's own command, see main() */
   char **arguments;         /* this launch's, for the socket handoff */
   GSocketService *instance; /* listening for launches (no-D-Bus single instance) */
+  gboolean held;            /* running with no window: background mode */
+  FlickWindow *spare;       /* background mode: built, realized, not shown (weak) */
+  guint spare_source;
+  gboolean quitting;        /* app.quit: leave once the windows are gone */
 };
 
 G_DEFINE_FINAL_TYPE (FlickApplication, flick_application, ADW_TYPE_APPLICATION)
@@ -31,6 +37,17 @@ gint64
 flick_startup_elapsed (void)
 {
   return g_get_monotonic_time () - startup_time;
+}
+
+void
+flick_startup_step (const char *step)
+{
+  static int enabled = -1;
+
+  if (enabled < 0)
+    enabled = g_getenv ("FLICKTERM_STARTUP_TIME") != NULL;
+  if (enabled)
+    g_printerr ("flickterm: %6.1f ms  %s\n", flick_startup_elapsed () / 1000.0, step);
 }
 
 /* The settings, or NULL when the schema is not installed (an uninstalled
@@ -83,8 +100,49 @@ flick_application_local_command_line (GApplication   *app,
 
 static int flick_application_command_line (GApplication *app, GApplicationCommandLine *cmdline);
 
+/* Background mode: hold the application, so it outlives its windows. */
+static void schedule_spare (FlickApplication *self, guint delay_ms);
+static void drop_spare (FlickApplication *self);
+
+static void
+set_held (FlickApplication *self, gboolean held)
+{
+  if (held == self->held || (held && self->quitting))
+    return;
+  self->held = held;
+  if (held)
+    {
+      g_application_hold (G_APPLICATION (self));
+      schedule_spare (self, 0);
+    }
+  else
+    {
+      drop_spare (self);
+      g_application_release (G_APPLICATION (self));
+    }
+}
+
+static gboolean
+run_in_background (FlickApplication *self)
+{
+  return self->settings != NULL && g_settings_get_boolean (self->settings, "run-in-background");
+}
+
+/* The setting changed (in this instance, or with gsettings): follow it,
+ * and make the login item match. */
+static void
+on_background_changed (GSettings *settings, const char *key, FlickApplication *self)
+{
+  g_autoptr (GError) error = NULL;
+  gboolean enabled = run_in_background (self);
+
+  set_held (self, enabled);
+  if (!flick_autostart_set (g_application_get_application_id (G_APPLICATION (self)), enabled, &error))
+    g_warning ("start at login: %s", error->message);
+}
+
 /* flickterm's own options, as handle_local_options() sees them. */
-static const char * const option_names[] = { "working-directory", "new-process", G_OPTION_REMAINING };
+static const char * const option_names[] = { "working-directory", "new-process", "background", G_OPTION_REMAINING };
 
 /* The launch as a GApplicationCommandLine would carry it over D-Bus. The
  * options are copied entry by entry: g_variant_dict_end() would leave the
@@ -125,6 +183,7 @@ static int
 flick_application_handle_local_options (GApplication *app,
                                         GVariantDict *options)
 {
+  flick_startup_step ("options parsed");
   FlickApplication *self = FLICK_APPLICATION (app);
   GApplicationFlags flags = g_application_get_flags (app);
 
@@ -154,6 +213,113 @@ flick_application_handle_local_options (GApplication *app,
   return -1;
 }
 
+/* Background mode keeps a spare window: built, realized (renderer and fonts
+ * set up), its shell started in the home directory, but not shown. A
+ * desktop launch or New Window shows it, and another is made a moment
+ * later. Launches with their own directory or command (from a shell) get a
+ * new window: a running shell cannot change directory. */
+/* The first frame a renderer draws pays for compiling its shaders and
+ * filling its glyph cache. The spare's renderer draws a small scene with
+ * what a window is made of (colour, monospace and interface text, rounded
+ * clips, shadows, borders) into a texture nobody sees, so the window it
+ * belongs to is shown without that delay. */
+static void
+warm_renderer (FlickWindow *window)
+{
+  GskRenderer *renderer = gtk_native_get_renderer (GTK_NATIVE (window));
+  GtkSnapshot *snapshot = gtk_snapshot_new ();
+  graphene_rect_t bounds = GRAPHENE_RECT_INIT (0, 0, 256, 128);
+  GskRoundedRect rounded;
+  GdkRGBA black = { 0, 0, 0, 1 }, white = { 1, 1, 1, 1 }, shade = { 0, 0, 0, 0.3f };
+
+  if (renderer == NULL)
+    return;
+  gtk_snapshot_append_color (snapshot, &white, &bounds);
+  gsk_rounded_rect_init_from_rect (&rounded, &GRAPHENE_RECT_INIT (8, 8, 240, 112), 12);
+  gtk_snapshot_append_outset_shadow (snapshot, &rounded, &shade, 0, 2, 1, 8);
+  gtk_snapshot_push_rounded_clip (snapshot, &rounded);
+  gtk_snapshot_append_color (snapshot, &black, &bounds);
+  gtk_snapshot_append_border (snapshot, &rounded, (float[4]) { 1, 1, 1, 1 },
+                              (GdkRGBA[4]) { shade, shade, shade, shade });
+  for (int i = 0; i < 2; i++)
+    {
+      PangoLayout *layout = gtk_widget_create_pango_layout (GTK_WIDGET (window), NULL);
+      if (i == 0)
+        {
+          PangoFontDescription *mono = pango_font_description_from_string ("Monospace 11");
+          pango_layout_set_font_description (layout, mono);
+          pango_font_description_free (mono);
+        }
+      pango_layout_set_text (layout, "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 ~/$#>_-|", -1);
+      gtk_snapshot_save (snapshot);
+      gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (16, 16 + 24 * i));
+      gtk_snapshot_append_layout (snapshot, layout, &white);
+      gtk_snapshot_restore (snapshot);
+      g_object_unref (layout);
+    }
+  gtk_snapshot_pop (snapshot);
+
+  GskRenderNode *node = gtk_snapshot_free_to_node (snapshot);
+  if (node != NULL)
+    {
+      GdkTexture *texture = gsk_renderer_render_texture (renderer, node, &bounds);
+      g_clear_object (&texture);
+      gsk_render_node_unref (node);
+    }
+}
+
+static void
+make_spare (gpointer data)
+{
+  FlickApplication *self = data;
+  g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
+  gint64 start = g_get_monotonic_time ();
+
+  self->spare_source = 0;
+  if (!self->held || self->spare != NULL)
+    return;
+  FlickWindow *window = flick_window_new (self, (const char * const *) env, g_get_home_dir ());
+  flick_window_new_tab (window, NULL, NULL);
+  gtk_widget_realize (GTK_WIDGET (window));
+  warm_renderer (window);
+  g_set_weak_pointer (&self->spare, window);
+  if (g_getenv ("FLICKTERM_STARTUP_TIME") != NULL)
+    g_printerr ("flickterm: spare window ready in %.1f ms\n", (g_get_monotonic_time () - start) / 1000.0);
+}
+
+static void
+schedule_spare (FlickApplication *self, guint delay_ms)
+{
+  if (self->held && self->spare == NULL && self->spare_source == 0)
+    self->spare_source = g_timeout_add_once (delay_ms, make_spare, self);
+}
+
+static void
+drop_spare (FlickApplication *self)
+{
+  g_clear_handle_id (&self->spare_source, g_source_remove);
+  if (self->spare != NULL)
+    {
+      FlickWindow *spare = self->spare;
+      g_clear_weak_pointer (&self->spare);
+      gtk_window_destroy (GTK_WINDOW (spare));
+    }
+}
+
+/* The spare, shown; NULL if there is none. */
+static FlickWindow *
+take_spare (FlickApplication *self)
+{
+  FlickWindow *spare = self->spare;
+
+  if (spare == NULL)
+    return NULL;
+  g_clear_weak_pointer (&self->spare);
+  flick_window_note_request (spare);
+  schedule_spare (self, 1000);   /* after this window has painted */
+  return spare;
+}
+
 /* Every launch after the first is forwarded over D-Bus to the running
  * instance, which opens the window: no second GTK startup, so new windows
  * appear at once. The caller's directory and environment come along, so the
@@ -171,6 +337,14 @@ flick_application_command_line (GApplication            *app,
   g_variant_dict_lookup (options, "working-directory", "^&ay", &working_directory);
   g_variant_dict_lookup (options, G_OPTION_REMAINING, "^aay", &command);
 
+  /* --background (the login item): run, without a window. A running
+   * instance has nothing to do for it. */
+  if (g_variant_dict_contains (options, "background"))
+    {
+      set_held (FLICK_APPLICATION (app), TRUE);
+      return 0;
+    }
+
   if (working_directory != NULL && *working_directory != '\0')
     {
       g_autoptr (GFile) base = g_file_new_for_path (cwd != NULL ? cwd : g_get_home_dir ());
@@ -179,10 +353,13 @@ flick_application_command_line (GApplication            *app,
       cwd = resolved;
     }
 
+  flick_startup_step ("command line handled");
   FlickWindow *window = flick_window_new (FLICK_APPLICATION (app),
                                           g_application_command_line_get_environ (cmdline),
                                           cwd);
+  flick_startup_step ("window built");
   FlickPane *pane = flick_window_new_tab (window, (const char * const *) command, NULL);
+  flick_startup_step ("tab built, shell started");
   /* With a command (-e, --), the launch waits for it and exits with its
    * status, as x-terminal-emulator callers (git, file managers, scripts)
    * expect, even though the window opened in the running instance. */
@@ -251,11 +428,13 @@ flick_application_activate (GApplication *app)
       separate_processes (self) && spawn_new_process ())
     return;
 
-  g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
-  FlickWindow *window = flick_window_new (FLICK_APPLICATION (app),
-                                          (const char * const *) env,
-                                          g_get_home_dir ());
-  flick_window_new_tab (window, NULL, NULL);
+  FlickWindow *window = take_spare (self);
+  if (window == NULL)
+    {
+      g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
+      window = flick_window_new (self, (const char * const *) env, g_get_home_dir ());
+      flick_window_new_tab (window, NULL, NULL);
+    }
   gtk_window_present (GTK_WINDOW (window));
 }
 
@@ -288,7 +467,15 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 static void
 quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
+  /* Quit means quit, background mode or not: let go of the hold (and the
+   * spare window, before the list of windows is taken), so the application
+   * ends with its last window. */
+  set_held (FLICK_APPLICATION (app), FALSE);
+  FLICK_APPLICATION (app)->quitting = TRUE;
+
   GList *windows = g_list_copy (gtk_application_get_windows (app));
+  if (windows == NULL)
+    g_application_quit (G_APPLICATION (app));
 
   for (GList *l = windows; l != NULL; l = l->next)
     gtk_window_close (l->data);
@@ -323,7 +510,9 @@ static const char css[] =
 static void
 flick_application_startup (GApplication *app)
 {
+  flick_startup_step ("startup: GTK and libadwaita init begin");
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
+  flick_startup_step ("startup: GTK and libadwaita ready");
 
   g_autoptr (GtkCssProvider) provider = gtk_css_provider_new ();
   gtk_css_provider_load_from_string (provider, css);
@@ -338,6 +527,18 @@ flick_application_startup (GApplication *app)
                 : (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
                 : "single instance");
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
+
+  /* Background mode, from the setting. The login item is written when the
+   * setting changes (on_background_changed), so a normal start touches no
+   * files. */
+  FlickApplication *self = FLICK_APPLICATION (app);
+  GSettings *settings = flick_application_get_settings (self);
+  if (settings != NULL)
+    {
+      g_signal_connect (settings, "changed::run-in-background", G_CALLBACK (on_background_changed), self);
+      if (run_in_background (self))
+        set_held (self, TRUE);
+    }
 }
 
 static void
@@ -379,6 +580,8 @@ flick_application_class_init (FlickApplicationClass *klass)
 static const GOptionEntry options[] = {
   { "new-process", 0, 0, G_OPTION_ARG_NONE, NULL,
     N_("Run in a new process instead of the running instance"), NULL },
+  { "background", 0, 0, G_OPTION_ARG_NONE, NULL,
+    N_("Start without a window and keep running, so windows open at once"), NULL },
   { "working-directory", 'w', 0, G_OPTION_ARG_FILENAME, NULL,
     N_("Start the shell in DIR"), N_("DIR") },
   { G_OPTION_REMAINING, 0, 0, G_OPTION_ARG_FILENAME_ARRAY, NULL,

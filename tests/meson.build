@@ -46,3 +46,12 @@ test('layout', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux: background mode and the login item, with throwaway settings.
+test('background', python,
+  args: [files('background.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

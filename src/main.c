@@ -9,6 +9,7 @@ main (int argc, char *argv[])
   flick_startup_mark ();
 
   g_autoptr (FlickApplication) app = flick_application_new ();
+  flick_startup_step ("application object created");
   int status = g_application_run (G_APPLICATION (app), argc, argv);
   return status != 0 ? status : flick_application_get_exit_status (app);
 }

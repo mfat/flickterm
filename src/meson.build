@@ -2,6 +2,7 @@
 config_h = configuration_data()
 config_h.set_quoted('APP_ID', app_id)
 config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
+config_h.set_quoted('BINDIR', bindir)
 configure_file(output: 'config.h', configuration: config_h)
 
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
@@ -10,6 +11,7 @@ platform_deps = host_machine.system() == 'windows' ? [] : [dependency('gio-unix-
 flickterm_exe = executable('flickterm',
   'main.c',
   'flick-application.c',
+  'flick-autostart.c',
   'flick-instance.c',
   'flick-pane.c',
   'flick-process.c',

@@ -37,9 +37,13 @@ update this file when one is made.
   cannot start), even when its window opened in the running instance, as
   `x-terminal-emulator -e` callers expect.
 - A **resident background instance** started at login makes even the first
-  window instant. It is **opt-in** (a preferences switch), so without it the
-  first launch after login pays the full startup cost: cold start stays worth
-  optimizing.
+  window instant. It is **opt-in**: the `run-in-background` setting (the
+  preferences window will show it) keeps the instance after its last window
+  and adds a login item (XDG autostart, the Windows Run key, a macOS
+  LaunchAgent) that runs `flickterm --background`. That instance keeps a
+  spare window ready (built, realized, shell started, renderer warmed), so a
+  desktop launch shows in ~25 ms. Quit still quits. Without it the first
+  launch after login pays the full startup cost (docs/notes/startup.md).
 - Nothing optional may load at startup: plugins, Python, themes list,
   preferences UI all load on first use.
 

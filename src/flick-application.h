@@ -24,5 +24,7 @@ int  flick_application_get_exit_status (FlickApplication *self);
  * set, the first window prints how long it took to its first painted frame. */
 void    flick_startup_mark    (void);
 gint64  flick_startup_elapsed (void);
+/* With FLICKTERM_STARTUP_TIME set: print the time since main() and @step. */
+void    flick_startup_step    (const char *step);
 
 G_END_DECLS

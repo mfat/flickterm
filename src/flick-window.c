@@ -24,6 +24,7 @@ struct _FlickWindow
   /* Full screen, as Ptyxis does it: the bars hide, and come back while the
    * pointer is at the top edge, for a moment after entering full screen or
    * switching tabs, or while something in them has focus. */
+  gint64 created;              /* for FLICKTERM_STARTUP_TIME */
   gboolean fullscreen;
   double pointer_y;
   guint forced_reveal_id;      /* bars shown for a moment */
@@ -732,18 +733,28 @@ static const GActionEntry window_actions[] = {
 static void
 on_first_frame (GdkFrameClock *clock, gpointer data)
 {
+  FlickWindow *self = data;
+  static gboolean reported;
+
   g_signal_handlers_disconnect_by_func (clock, on_first_frame, data);
-  g_printerr ("flickterm: first frame after %.1f ms\n", flick_startup_elapsed () / 1000.0);
+  if (!reported)
+    {
+      reported = TRUE;
+      flick_startup_step ("first frame painted");
+      g_printerr ("flickterm: first frame after %.1f ms\n", flick_startup_elapsed () / 1000.0);
+    }
+  /* Every window: how long from being asked for to being seen. In a running
+   * instance this is what a launch costs. */
+  g_printerr ("flickterm: window shown %.1f ms after it was asked for\n",
+              (g_get_monotonic_time () - self->created) / 1000.0);
 }
 
 static void
 on_realize (GtkWidget *widget, gpointer data)
 {
-  static gboolean reported;
-
-  if (reported || g_getenv ("FLICKTERM_STARTUP_TIME") == NULL)
+  if (g_getenv ("FLICKTERM_STARTUP_TIME") == NULL)
     return;
-  reported = TRUE;
+  flick_startup_step ("window realized");
   g_signal_connect (gtk_widget_get_frame_clock (widget), "after-paint",
                     G_CALLBACK (on_first_frame), widget);
 }
@@ -818,6 +829,7 @@ flick_window_class_init (FlickWindowClass *klass)
 static void
 flick_window_init (FlickWindow *self)
 {
+  self->created = g_get_monotonic_time ();
   gtk_window_set_title (GTK_WINDOW (self), "flickterm");
   gtk_window_set_default_size (GTK_WINDOW (self), 900, 560);
   g_action_map_add_action_entries (G_ACTION_MAP (self), window_actions,
@@ -900,4 +912,10 @@ flick_window_new (FlickApplication   *app,
   self->env = g_strdupv ((char **) envp);
   self->cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
   return self;
+}
+
+void
+flick_window_note_request (FlickWindow *self)
+{
+  self->created = g_get_monotonic_time ();
 }

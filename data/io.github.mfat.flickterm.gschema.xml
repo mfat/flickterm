@@ -12,5 +12,10 @@
       <summary>Ask before closing a terminal with a program running in it</summary>
       <description>When on, closing a terminal, tab or window asks first if a program other than the idle shell is still running there.</description>
     </key>
+    <key name="run-in-background" type="b">
+      <default>false</default>
+      <summary>Keep running in the background and start at login</summary>
+      <description>When on, flickterm keeps running after its last window closes and starts at login without a window, so every window opens at once, the first after login included. Quit still quits.</description>
+    </key>
   </schema>
 </schemalist>

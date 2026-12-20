@@ -24,6 +24,10 @@ FlickPane   *flick_window_new_tab (FlickWindow        *self,
                                    const char * const *command,
                                    const char         *cwd);
 
+/* A window made ahead of time (background mode's spare) is being asked for
+ * now: FLICKTERM_STARTUP_TIME measures from here. */
+void         flick_window_note_request (FlickWindow *self);
+
 /* For a pane's own header buttons. */
 void         flick_window_close_pane (FlickWindow *self,
                                       FlickPane   *pane);
