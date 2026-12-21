@@ -117,18 +117,29 @@ on_exited (GtkGhosttyPty *pty, int status, FlickPane *self)
   g_signal_emit (self, signals[SIGNAL_EXITED], 0, status);
 }
 
-/* An OSC 7 URI's path, when it names this machine. */
+/* An OSC 7 URI's path, when it names this machine. The host is taken off
+ * here: g_filename_from_uri() refuses names it finds invalid, which machines
+ * have all the same ("my_pc", and with older GLib "3com"). */
 static char *
 local_path_from_uri (const char *uri)
 {
-  g_autofree char *hostname = NULL;
-  char *path = uri != NULL ? g_filename_from_uri (uri, &hostname, NULL) : NULL;
+  static const char scheme[] = "file://";
 
-  if (path != NULL && hostname != NULL && *hostname != '\0'
+  if (uri == NULL || g_ascii_strncasecmp (uri, scheme, strlen (scheme)) != 0)
+    return NULL;
+  const char *host = uri + strlen (scheme);
+  const char *path = strchr (host, '/');
+  if (path == NULL)
+    return NULL;
+
+  g_autofree char *hostname = g_strndup (host, path - host);
+  if (*hostname != '\0'
       && g_ascii_strcasecmp (hostname, "localhost") != 0
       && g_ascii_strcasecmp (hostname, g_get_host_name ()) != 0)
-    g_clear_pointer (&path, g_free);   /* a remote shell's directory (ssh) */
-  return path;
+    return NULL;   /* a remote shell's directory (ssh) */
+
+  g_autofree char *local = g_strconcat (scheme, path, NULL);
+  return g_filename_from_uri (local, NULL, NULL);
 }
 
 /* The title until a program sets one, as many shells' prompts never do: the
