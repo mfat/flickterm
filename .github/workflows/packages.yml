@@ -162,7 +162,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev libgtk4-layer-shell-dev \
+            meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev libwayland-dev wayland-protocols \
             gobject-introspection libgirepository1.0-dev libx11-dev libfontconfig-dev patchelf \
             librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
             libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus
@@ -171,6 +171,17 @@ jobs:
             https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.arch }}.AppImage
           echo "${{ matrix.appimagetool_sha256 }}  appimagetool" | sha256sum -c
           chmod +x appimagetool && sudo mv appimagetool /usr/local/bin/
+
+      - name: gtk4-layer-shell (not in Ubuntu 24.04; bundled for KDE, Sway, Hyprland)
+        run: |
+          set -eu
+          curl -fsSL -o gls.tar.gz https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz
+          echo "1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192  gls.tar.gz" | sha256sum -c
+          tar -xzf gls.tar.gz
+          meson setup gls-build gtk4-layer-shell-1.3.0 --prefix=/usr/local --buildtype=release \
+            -Dintrospection=false -Dvapi=false -Dexamples=false -Ddocs=false -Dtests=false -Dsmoke-tests=false
+          sudo meson install -C gls-build
+          sudo ldconfig
 
       - name: Build
         run: packaging/appimage/build-appimage.sh dist
@@ -185,6 +196,7 @@ jobs:
           ldd "$ROOT/usr/bin/flickterm" | tee /dev/stderr | grep -q "libgtk-4.so.1 => $ROOT/"
           ldd "$ROOT/usr/bin/flickterm" | grep -q "libadwaita-1.so.0 => $ROOT/"
           ldd "$ROOT/usr/bin/flickterm" | grep -q "libghostty-vt.so.1 => $ROOT/"
+          ldd "$ROOT/usr/bin/flickterm" | grep -q "libgtk4-layer-shell.so.0 => $ROOT/"
           ! ldd "$ROOT/usr/bin/flickterm" | grep -q "not found"
           # It starts, and a terminal runs a command with the user's environment.
           OUT=$RUNNER_TEMP/ran

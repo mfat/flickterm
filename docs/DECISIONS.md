@@ -95,8 +95,9 @@ update this file when one is made.
   registering the app ID; a copy that was not installed adds its desktop
   file), an X key grab on X11, RegisterHotKey on Windows and
   RegisterEventHotKey on macOS. Placed along the top on X11, Windows, macOS
-  and Wayland compositors with layer-shell (gtk4-layer-shell, in every
-  build). GNOME on Wayland lets no app place a window: there it is a
+  and Wayland compositors with layer-shell (gtk4-layer-shell: in the rpm,
+  Arch, AppImage and Flatpak builds; Ubuntu 24.04 has no package of it, so
+  not in the deb). GNOME on Wayland lets no app place a window: there it is a
   see-through full-screen overlay (covers the top bar while shown) or, as a
   setting, an XWayland window below the top bar.
 - Desktop notification when a long command finishes in an unseen tab (shell
