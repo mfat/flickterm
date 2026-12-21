@@ -70,7 +70,9 @@ update this file when one is made.
 
 ## Settings
 
-- A **preferences window** (GSettings).
+- A **preferences window** (GSettings), its pages in a sidebar as in sshPilot, not
+  in AdwPreferencesDialog's bar; so the search over the settings is our own
+  (src/flick-preferences-sidebar.c).
 - **Ghostty themes**: flickterm reads Ghostty's theme file format. The 907
   of Ghostty's own collection are bundled (compiled in, one file); user
   themes in ~/.config/flickterm/themes or ~/.config/ghostty/themes come

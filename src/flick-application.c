@@ -697,7 +697,7 @@ preferences_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   g_object_add_weak_pointer (G_OBJECT (open), (gpointer *) &open);
   /* In a window of its own: a dialog inside the terminal's window is only as
    * big as that window, and beside it the changes show as they are made. */
-  adw_dialog_set_content_width (open, 720);
+  adw_dialog_set_content_width (open, 900);
   adw_dialog_set_content_height (open, 800);
   adw_dialog_present (open, NULL);
 }
@@ -756,6 +756,8 @@ static const char css[] =
   "  min-width: 12px; min-height: 12px; padding: 2px; transform: translate(27px, 14px); }"
   ".style-switcher checkbutton radio:checked { -gtk-icon-source: -gtk-icontheme('object-select-symbolic');"
   "  background-color: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 9999px; }"
+  /* The setting a search in Preferences led to. */
+  ".found-setting { background-color: alpha(var(--accent-bg-color), 0.25); transition: background-color 300ms; }"
   /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
   "window.dropdown-overlay, window.dropdown-overlay.background { background: none; box-shadow: none; }"
   /* The dropdown placed by its X11 window (X11, XWayland): no shadow around

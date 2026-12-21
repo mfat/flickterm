@@ -392,18 +392,14 @@ behaviour_page (GSettings *settings)
 AdwDialog *
 flick_preferences_new (GSettings *settings)
 {
-  AdwDialog *dialog = adw_preferences_dialog_new ();
+  FlickPreferences *dialog = g_object_new (FLICK_TYPE_PREFERENCES, NULL);
 
-  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (appearance_page (settings)));
-  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (behaviour_page (settings)));
-  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog),
-                              ADW_PREFERENCES_PAGE (flick_preferences_profiles_page (settings)));
-  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog),
-                              ADW_PREFERENCES_PAGE (flick_preferences_shortcuts_page (settings,
-                                                                                      ADW_PREFERENCES_DIALOG (dialog))));
+  flick_preferences_add_page (dialog, appearance_page (settings));
+  flick_preferences_add_page (dialog, behaviour_page (settings));
+  flick_preferences_add_page (dialog, flick_preferences_profiles_page (settings));
+  flick_preferences_add_page (dialog, flick_preferences_shortcuts_page (settings, dialog));
   GtkWidget *plugins = flick_plugins_preferences_page (FLICK_APPLICATION (g_application_get_default ()));
   if (plugins != NULL)
-    adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (plugins));
-  adw_preferences_dialog_set_search_enabled (ADW_PREFERENCES_DIALOG (dialog), TRUE);
-  return dialog;
+    flick_preferences_add_page (dialog, plugins);
+  return ADW_DIALOG (dialog);
 }

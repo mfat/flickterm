@@ -8,7 +8,7 @@
 
 typedef struct {
   GSettings *settings;
-  AdwPreferencesDialog *dialog;
+  FlickPreferences *dialog;
   GPtrArray *rows;      /* AdwActionRow, in table order */
 } Page;
 
@@ -90,7 +90,7 @@ on_record_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
   if (displaced != NULL)
     {
       g_autofree char *message = g_strdup_printf (_("“%s” no longer has a shortcut"), _(displaced));
-      adw_preferences_dialog_add_toast (recording->page->dialog, adw_toast_new (message));
+      flick_preferences_add_toast (recording->page->dialog, adw_toast_new (message));
     }
   adw_dialog_close (recording->dialog);
   return GDK_EVENT_STOP;
@@ -140,8 +140,8 @@ page_free (Page *page)
 }
 
 GtkWidget *
-flick_preferences_shortcuts_page (GSettings            *settings,
-                                  AdwPreferencesDialog *dialog)
+flick_preferences_shortcuts_page (GSettings        *settings,
+                                  FlickPreferences *dialog)
 {
   static const char * const order[] = { N_("Terminal"), N_("Tabs"), N_("Splits"), N_("Application"), NULL };
   GtkWidget *prefs_page = adw_preferences_page_new ();
