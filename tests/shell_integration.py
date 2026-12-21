@@ -81,12 +81,17 @@ def run_shell(flickterm: str, shell: str, check) -> None:
         flick = subprocess.Popen([flickterm, f"--gapplication-app-id={app}"], env=env, stdout=out, stderr=out,
                                  cwd=home)
     try:
-        check(f"{name}: the user's startup file still runs",
-              wait_for(lambda: os.path.exists(os.path.join(home, "rc-ran"))))
+        ok = wait_for(lambda: os.path.exists(os.path.join(home, "rc-ran")))
+        if not ok:
+            print(f"     {name}: home holds {sorted(os.listdir(home))}; shell: "
+                  f"{[open(f'/proc/{p}/cmdline').read().replace(chr(0), ' ') for p in children(flick.pid)]}")
+        check(f"{name}: the user's startup file still runs", ok)
         time.sleep(0.5)
         type_line("sleep 0.3; false")
-        check(f"{name}: the command line comes back",
-              wait_for(lambda: 'command started: "sleep 0.3; false"' in logged()))
+        ok = wait_for(lambda: 'command started: "sleep 0.3; false"' in logged())
+        if not ok:
+            print(f"     {name}: logged: {[l for l in logged().splitlines() if 'command' in l][-4:]}")
+        check(f"{name}: the command line comes back", ok)
         check(f"{name}: and its exit status", wait_for(lambda: "command finished: exit 1" in logged()))
 
         type_line(f"cd {tempfile.gettempdir()}; sleep 1.5; true")
