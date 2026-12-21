@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.1
+Version:        0.1.2
 Release:        1%{?dist}
 Summary:        Terminal emulator with tabs, splits and plugins
 
@@ -76,6 +76,10 @@ rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Mon Dec 21 2026 Mehdi <mah.fat@gmail.com> - 0.1.2-1
+- Scrolling, bell and Backspace/Delete settings; clearer Preferences text;
+  image fixes (temporary files, macOS)
+
 * Mon Dec 21 2026 Mehdi <mah.fat@gmail.com> - 0.1.1-1
 - Context menu and links, images (Kitty graphics), padding, window size options,
   style switcher, theme previews, dropdown fixes; GTK 4.18 and libadwaita 1.7 or newer

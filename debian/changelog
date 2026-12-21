@@ -1,3 +1,11 @@
+flickterm (0.1.2) unstable; urgency=medium
+
+  * Scrolling, bell and Backspace/Delete settings.
+  * Clearer text in Preferences.
+  * Images sent through temporary files work; fixes a crash on macOS.
+
+ -- Mehdi <mah.fat@gmail.com>  Mon, 21 Dec 2026 22:30:29 +0330
+
 flickterm (0.1.1) unstable; urgency=medium
 
   * Context menu and links, images (Kitty graphics), padding, window size
