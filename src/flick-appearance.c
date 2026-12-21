@@ -14,6 +14,7 @@ struct _FlickAppearance
   FlickTheme *theme;              /* for the current style; NULL: gtkghostty's colours */
   PangoFontDescription *font;     /* NULL: gtkghostty's default */
   GtkGhosttyCursorShape cursor_shape;
+  GtkCssProvider *window_css;     /* the window in the theme's colours */
   gboolean cursor_blink;
   guint scrollback_lines;
 };
@@ -35,6 +36,8 @@ get_string (FlickAppearance *self, const char *key, const char *fallback)
     }
   return value;
 }
+
+static void update_window_css (FlickAppearance *self);
 
 /* Follow the settings (and the style: light or dark). */
 static void
@@ -68,6 +71,50 @@ reload (FlickAppearance *self)
   self->cursor_blink = self->settings == NULL || g_settings_get_boolean (self->settings, "cursor-blink");
   self->scrollback_lines = self->settings != NULL ? g_settings_get_uint (self->settings, "scrollback-lines")
                                                   : 10000;
+  update_window_css (self);
+}
+
+static char *
+css_color (const GdkRGBA *color)
+{
+  return g_strdup_printf ("rgb(%d,%d,%d)", (int) (color->red * 255 + 0.5),
+                          (int) (color->green * 255 + 0.5), (int) (color->blue * 255 + 0.5));
+}
+
+/* The window's bars in the theme's colours (as Ptyxis does): the
+ * background a shade off the terminal's, towards its text, so bars and
+ * terminal read as one surface but still part. */
+static void
+update_window_css (FlickAppearance *self)
+{
+  gboolean follow = self->settings == NULL || g_settings_get_boolean (self->settings, "window-follows-theme");
+  const FlickTheme *theme = self->theme;
+  g_autofree char *css = NULL;
+
+  if (self->window_css == NULL)
+    {
+      self->window_css = gtk_css_provider_new ();
+      gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (self->window_css),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+  if (follow && theme != NULL && theme->has_background && theme->has_foreground)
+    {
+      GdkRGBA bar = theme->background;
+      double shade = flick_theme_is_dark (theme) ? 0.07 : 0.05;
+      bar.red += (theme->foreground.red - bar.red) * shade;
+      bar.green += (theme->foreground.green - bar.green) * shade;
+      bar.blue += (theme->foreground.blue - bar.blue) * shade;
+      g_autofree char *bg = css_color (&bar);
+      g_autofree char *term = css_color (&theme->background);
+      g_autofree char *fg = css_color (&theme->foreground);
+      css = g_strdup_printf (
+        "window.flick-window headerbar, window.flick-window tabbar .box,"
+        " window.flick-window .pane-header { background-color: %s; color: %s; box-shadow: none; }"
+        " window.flick-window toolbarview, window.flick-window tabview { background-color: %s; }"
+        " window.flick-window headerbar:backdrop, window.flick-window tabbar .box:backdrop { color: alpha(%s, 0.6); }",
+        bg, fg, term, fg);
+    }
+  gtk_css_provider_load_from_string (self->window_css, css != NULL ? css : "");
 }
 
 static void
@@ -82,7 +129,7 @@ on_setting_changed (GSettings *settings, const char *key, FlickAppearance *self)
 {
   static const char * const keys[] = {
     "color-scheme", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
-    "scrollback-lines", NULL
+    "scrollback-lines", "window-follows-theme", NULL
   };
   if (g_strv_contains (keys, key))
     on_changed (self);

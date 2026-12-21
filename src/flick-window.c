@@ -943,6 +943,7 @@ static void
 flick_window_init (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
+  gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "flickterm");
   gtk_window_set_default_size (GTK_WINDOW (self), 900, 560);
   g_action_map_add_action_entries (G_ACTION_MAP (self), window_actions,
@@ -1031,4 +1032,5 @@ void
 flick_window_note_request (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
+  gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
 }

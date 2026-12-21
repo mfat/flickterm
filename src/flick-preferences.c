@@ -168,7 +168,10 @@ appearance_page (GSettings *settings)
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "applications-graphics-symbolic");
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Colors"),
     choice_row (settings, "color-scheme", _("Style"), schemes, scheme_labels, FALSE),
-    light, dark, NULL)));
+    light, dark,
+    switch_row (settings, "window-follows-theme", _("Color the Window to Match"),
+                _("The header bar and tabs take the theme's colors")),
+    NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Text"),
     font_row (settings),
     choice_row (settings, "cursor-shape", _("Cursor Shape"), shapes, shape_labels, FALSE),

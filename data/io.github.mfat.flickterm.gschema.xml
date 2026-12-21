@@ -22,6 +22,11 @@
       <summary>Theme in the dark style</summary>
       <description>A Ghostty theme's name, as for theme-light.</description>
     </key>
+    <key name="window-follows-theme" type="b">
+      <default>true</default>
+      <summary>Color the window to match the theme</summary>
+      <description>The header bar, tab bar and pane headers take the terminal theme's colors.</description>
+    </key>
     <key name="font" type="s">
       <default>""</default>
       <summary>Font</summary>
