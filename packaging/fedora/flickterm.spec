@@ -40,16 +40,14 @@ Recommends:     python3-gobject
 %global _missing_build_ids_terminate_build 0
 
 %description
-flickterm is a fast, modern terminal. New windows open instantly, so a shell
-is always a keystroke away.
+flickterm is a fast, modern terminal.
 
 - Tabs and split views, all driven from the keyboard
 - A dropdown terminal that slides in with a single key
 - A notification when a long command finishes in the background
 - Profiles with their own command, folder, font and colors
 - Hundreds of color themes for light and dark styles
-- Pictures right in the terminal, for tools that show them
-- Plugins that add panels, such as a list of files
+- Extensible with plugins
 
 %prep
 %autosetup

@@ -8,8 +8,7 @@
   <summary>Your terminal, in an instant</summary>
   <description>
     <p>
-      flickterm is a fast, modern terminal. New windows open instantly, so a
-      shell is always a keystroke away.
+      flickterm is a fast, modern terminal.
     </p>
     <ul>
       <li>Tabs and split views, all driven from the keyboard</li>
@@ -17,8 +16,7 @@
       <li>A notification when a long command finishes in the background</li>
       <li>Profiles with their own command, folder, font and colors</li>
       <li>Hundreds of color themes for light and dark styles</li>
-      <li>Pictures right in the terminal, for tools that show them</li>
-      <li>Plugins that add panels, such as a list of files</li>
+      <li>Extensible with plugins</li>
     </ul>
   </description>
   <developer id="io.github.mfat">
