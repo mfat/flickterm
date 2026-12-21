@@ -33,7 +33,7 @@ Depends: ${shlibs:Depends},
 Recommends: python3-gi,
             gir1.2-gtk-4.0
 Description: fast, modern terminal
- flickterm is a fast, modern terminal.
+ flickterm is a fast, modern terminal for Linux, Windows and macOS.
  .
   * Tabs and split views, all driven from the keyboard
   * A dropdown terminal that slides in with a single key
