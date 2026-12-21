@@ -5,8 +5,10 @@ config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
 config_h.set_quoted('BINDIR', bindir)
 # Older Pango (no pango_font_map_add_font_file) loads the bundled font
 # through fontconfig (flick-fonts.c).
+# pango_fc_font_map_config_changed() is pangoft2's.
 fontconfig = dependency('fontconfig', required: false)
-config_h.set('HAVE_FONTCONFIG', fontconfig.found())
+pangoft2 = dependency('pangoft2', required: false)
+config_h.set('HAVE_FONTCONFIG', fontconfig.found() and pangoft2.found())
 # Dropdown placement: layer-shell on Wayland (optional), Xlib on X11.
 layer_shell = dependency('gtk4-layer-shell-0', required: false)
 config_h.set('HAVE_GTK4_LAYER_SHELL', layer_shell.found())
@@ -63,7 +65,7 @@ flickterm_exe = executable('flickterm',
   'flick-tab.c',
   'flick-theme.c',
   'flick-window.c',
-  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, x11, plugin_api_dep, peas],
+  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, pangoft2, x11, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],

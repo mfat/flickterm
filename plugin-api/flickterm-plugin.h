@@ -88,12 +88,13 @@ void        flickterm_window_send_text    (GtkWindow              *window,
 /*< private >*/
 /* flickterm itself supplies what the functions above do. */
 typedef struct {
-  void       (* add_panel)            (GtkWindow *, GtkWidget *, const char *, const char *, FlicktermPanelPosition);
-  void       (* remove_panel)         (GtkWindow *, GtkWidget *);
-  void       (* add_tab)              (GtkWindow *, GtkWidget *, const char *);
-  char      *(* get_active_directory) (GtkWindow *);
-  GtkWidget *(* get_active_terminal)  (GtkWindow *);
-  void       (* send_text)            (GtkWindow *, const char *);
+  void       (* add_panel)            (GtkWindow *window, GtkWidget *widget, const char *title,
+                                       const char *icon_name, FlicktermPanelPosition position);
+  void       (* remove_panel)         (GtkWindow *window, GtkWidget *widget);
+  void       (* add_tab)              (GtkWindow *window, GtkWidget *widget, const char *title);
+  char      *(* get_active_directory) (GtkWindow *window);
+  GtkWidget *(* get_active_terminal)  (GtkWindow *window);
+  void       (* send_text)            (GtkWindow *window, const char *text);
 } FlicktermPluginHost;
 
 FLICKTERM_PLUGIN_API
