@@ -184,6 +184,31 @@ on_mapped (GtkWidget *widget, gpointer data)
 }
 #endif
 
+/* The hotkey's own key never reaches the dropdown's terminals: the desktop
+ * takes it everywhere anyway, and XWayland can miss its release when the
+ * dropdown takes the focus mid-press and then repeat it ("~~~~"). */
+static gboolean
+on_key (GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer data)
+{
+  GSettings *settings = app_settings ();
+  g_autofree char *accel = NULL;
+  guint hot_keyval = 0;
+  GdkModifierType hot_mods = 0;
+
+  if (settings == NULL || !g_settings_get_boolean (settings, "dropdown-hotkey"))
+    return GDK_EVENT_PROPAGATE;
+  accel = g_settings_get_string (settings, "dropdown-shortcut");
+  if (!gtk_accelerator_parse (accel, &hot_keyval, &hot_mods) || hot_keyval == 0)
+    return GDK_EVENT_PROPAGATE;
+  if (gdk_keyval_to_lower (keyval) == gdk_keyval_to_lower (hot_keyval)
+      && (state & gtk_accelerator_get_default_mod_mask ()) == hot_mods)
+    {
+      g_debug ("dropdown: its hotkey's key ignored");
+      return GDK_EVENT_STOP;
+    }
+  return GDK_EVENT_PROPAGATE;
+}
+
 static FlickWindow *
 create (FlickApplication *app)
 {
@@ -225,6 +250,12 @@ create (FlickApplication *app)
 #ifdef GDK_WINDOWING_X11
   g_signal_connect (window, "map", G_CALLBACK (on_mapped), NULL);
 #endif
+  {
+    GtkEventController *keys = gtk_event_controller_key_new ();
+    gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
+    g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key), NULL);
+    gtk_widget_add_controller (GTK_WIDGET (window), keys);
+  }
   flick_window_new_tab (window, NULL, NULL);
   g_set_weak_pointer (&dropdown, window);
   return window;
