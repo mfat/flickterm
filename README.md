@@ -114,4 +114,4 @@ active terminal's directory in a side panel. To write one, see
 - `plugin-api/` — `libflickterm-plugin-1`, the plugin API (GObject introspection: `Flickterm` 1); `plugins/` — plugins that ship with flickterm
 - `vendor/gtkghostty/` — vendored gtkghostty (see `VENDORED`), compiled statically into the binary
 - `scripts/fetch-libghostty-vt.sh` — the pinned prebuilt libghostty-vt
-- `data/` — desktop file, D-Bus service, metainfo, icon (placeholder)
+- `data/` — desktop file, D-Bus service, metainfo, icons
