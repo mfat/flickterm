@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <glib/gi18n.h>
+
+#include "flick-appearance.h"
+#include "flick-preferences.h"
+#include "flick-theme.h"
+
+/* A combo row over a string setting with fixed choices. */
+typedef struct {
+  GSettings *settings;
+  const char *key;
+  const char * const *values;
+} Choice;
+
+static void
+on_choice_selected (AdwComboRow *row, GParamSpec *pspec, Choice *choice)
+{
+  guint selected = adw_combo_row_get_selected (row);
+  if (selected != GTK_INVALID_LIST_POSITION && choice->values[selected] != NULL)
+    g_settings_set_string (choice->settings, choice->key, choice->values[selected]);
+}
+
+static void
+select_value (AdwComboRow *row, Choice *choice)
+{
+  g_autofree char *value = g_settings_get_string (choice->settings, choice->key);
+  for (guint i = 0; choice->values[i] != NULL; i++)
+    if (g_str_equal (choice->values[i], value))
+      adw_combo_row_set_selected (row, i);
+}
+
+static void
+on_choice_setting (GSettings *settings, const char *key, AdwComboRow *row)
+{
+  Choice *choice = g_object_get_data (G_OBJECT (row), "flick-choice");
+  g_signal_handlers_block_by_func (row, on_choice_selected, choice);
+  select_value (row, choice);
+  g_signal_handlers_unblock_by_func (row, on_choice_selected, choice);
+}
+
+static GtkWidget *
+choice_row (GSettings *settings, const char *key, const char *title,
+            const char * const *values, const char * const *labels, gboolean search)
+{
+  GtkWidget *row = adw_combo_row_new ();
+  Choice *choice = g_new0 (Choice, 1);
+  g_autofree char *signal = g_strconcat ("changed::", key, NULL);
+
+  choice->settings = settings;
+  choice->key = key;
+  choice->values = values;
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), title);
+  adw_combo_row_set_model (ADW_COMBO_ROW (row), G_LIST_MODEL (gtk_string_list_new (labels)));
+  adw_combo_row_set_enable_search (ADW_COMBO_ROW (row), search);
+  if (search)
+    adw_combo_row_set_expression (ADW_COMBO_ROW (row),
+                                  gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string"));
+  g_object_set_data_full (G_OBJECT (row), "flick-choice", choice, g_free);
+  select_value (ADW_COMBO_ROW (row), choice);
+  g_signal_connect (row, "notify::selected", G_CALLBACK (on_choice_selected), choice);
+  g_signal_connect_object (settings, signal, G_CALLBACK (on_choice_setting), row, 0);
+  return row;
+}
+
+/* The font: a Pango description string, "" for the platform's default. */
+
+static gboolean
+font_to_button (GValue *value, GVariant *variant, gpointer data)
+{
+  const char *text = g_variant_get_string (variant, NULL);
+  PangoFontDescription *desc = pango_font_description_from_string (*text != '\0' ? text : "Monospace 11");
+  g_value_take_boxed (value, desc);
+  return TRUE;
+}
+
+static GVariant *
+font_from_button (const GValue *value, const GVariantType *type, gpointer data)
+{
+  const PangoFontDescription *desc = g_value_get_boxed (value);
+  g_autofree char *text = desc != NULL ? pango_font_description_to_string (desc) : g_strdup ("");
+  return g_variant_new_string (text);
+}
+
+/* Monospace only. The dialog passes families and faces. */
+static gboolean
+is_monospace (gpointer item, gpointer data)
+{
+  if (PANGO_IS_FONT_FACE (item))
+    item = pango_font_face_get_family (PANGO_FONT_FACE (item));
+  return PANGO_IS_FONT_FAMILY (item) && pango_font_family_is_monospace (PANGO_FONT_FAMILY (item));
+}
+
+static void
+on_font_reset (GtkButton *button, GSettings *settings)
+{
+  g_settings_reset (settings, "font");
+}
+
+static GtkWidget *
+font_row (GSettings *settings)
+{
+  GtkWidget *row = adw_action_row_new ();
+  GtkFontDialog *dialog = gtk_font_dialog_new ();
+  GtkWidget *button = gtk_font_dialog_button_new (dialog);
+  GtkWidget *reset = gtk_button_new_from_icon_name ("edit-undo-symbolic");
+
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("Font"));
+  gtk_font_dialog_set_title (dialog, _("Terminal Font"));
+  gtk_font_dialog_set_filter (dialog, GTK_FILTER (gtk_custom_filter_new (is_monospace, NULL, NULL)));
+  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
+  g_settings_bind_with_mapping (settings, "font", button, "font-desc", G_SETTINGS_BIND_DEFAULT,
+                                font_to_button, font_from_button, NULL, NULL);
+
+  gtk_widget_set_tooltip_text (reset, _("Use the Default Font"));
+  gtk_widget_set_valign (reset, GTK_ALIGN_CENTER);
+  gtk_widget_add_css_class (reset, "flat");
+  g_signal_connect (reset, "clicked", G_CALLBACK (on_font_reset), settings);
+  adw_action_row_add_suffix (ADW_ACTION_ROW (row), reset);
+  adw_action_row_add_suffix (ADW_ACTION_ROW (row), button);
+  return row;
+}
+
+static GtkWidget *
+switch_row (GSettings *settings, const char *key, const char *title, const char *subtitle)
+{
+  GtkWidget *row = adw_switch_row_new ();
+
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), title);
+  if (subtitle != NULL)
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), subtitle);
+  g_settings_bind (settings, key, row, "active", G_SETTINGS_BIND_DEFAULT);
+  return row;
+}
+
+static GtkWidget *
+group (const char *title, ...)
+{
+  GtkWidget *group = adw_preferences_group_new ();
+  va_list rows;
+
+  adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (group), title);
+  va_start (rows, title);
+  for (GtkWidget *row = va_arg (rows, GtkWidget *); row != NULL; row = va_arg (rows, GtkWidget *))
+    adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), row);
+  va_end (rows);
+  return group;
+}
+
+static GtkWidget *
+appearance_page (GSettings *settings)
+{
+  static const char * const schemes[] = { "default", "light", "dark", NULL };
+  const char *scheme_labels[] = { _("Follow System"), _("Light"), _("Dark"), NULL };
+  static const char * const shapes[] = { "block", "ibeam", "underline", NULL };
+  const char *shape_labels[] = { _("Block"), _("I-Beam"), _("Underline"), NULL };
+  /* The list of names is both the values and the labels; kept alive by
+   * the rows (their Choice points into it). */
+  GStrv themes = flick_theme_list ();
+  GtkWidget *page = adw_preferences_page_new ();
+  GtkWidget *light = choice_row (settings, "theme-light", _("Light Theme"),
+                                 (const char * const *) themes, (const char * const *) themes, TRUE);
+  GtkWidget *dark = choice_row (settings, "theme-dark", _("Dark Theme"),
+                                (const char * const *) themes, (const char * const *) themes, TRUE);
+
+  g_object_set_data_full (G_OBJECT (page), "flick-themes", themes, (GDestroyNotify) g_strfreev);
+  adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Appearance"));
+  adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "applications-graphics-symbolic");
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Colors"),
+    choice_row (settings, "color-scheme", _("Style"), schemes, scheme_labels, FALSE),
+    light, dark, NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Text"),
+    font_row (settings),
+    choice_row (settings, "cursor-shape", _("Cursor Shape"), shapes, shape_labels, FALSE),
+    switch_row (settings, "cursor-blink", _("Blinking Cursor"), NULL),
+    NULL)));
+  return page;
+}
+
+static GtkWidget *
+behaviour_page (GSettings *settings)
+{
+  GtkWidget *page = adw_preferences_page_new ();
+  GtkWidget *scrollback = adw_spin_row_new_with_range (0, 1000000, 1000);
+
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (scrollback), _("Lines of Scrollback"));
+  g_settings_bind (settings, "scrollback-lines", scrollback, "value", G_SETTINGS_BIND_DEFAULT);
+
+  adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Behavior"));
+  adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "preferences-system-symbolic");
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Terminals"),
+    switch_row (settings, "confirm-close-running", _("Ask Before Closing"),
+                _("When a program other than the shell is still running")),
+    scrollback, NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
+    switch_row (settings, "run-in-background", _("Run in Background"),
+                _("Start at login and keep running, so windows open at once")),
+    switch_row (settings, "separate-processes", _("Separate Process for Each Window"),
+                _("A crash in one window cannot close the others, but each window starts more slowly")),
+    NULL)));
+  return page;
+}
+
+AdwDialog *
+flick_preferences_new (GSettings *settings)
+{
+  AdwDialog *dialog = adw_preferences_dialog_new ();
+
+  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (appearance_page (settings)));
+  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (behaviour_page (settings)));
+  adw_preferences_dialog_set_search_enabled (ADW_PREFERENCES_DIALOG (dialog), TRUE);
+  return dialog;
+}

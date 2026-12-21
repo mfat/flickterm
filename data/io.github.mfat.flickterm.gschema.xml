@@ -2,6 +2,50 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <schemalist gettext-domain="flickterm">
   <schema id="io.github.mfat.flickterm" path="/io/github/mfat/flickterm/">
+    <key name="color-scheme" type="s">
+      <choices>
+        <choice value="default"/>
+        <choice value="light"/>
+        <choice value="dark"/>
+      </choices>
+      <default>"default"</default>
+      <summary>Style</summary>
+      <description>"default" follows the system's light or dark style; "light" and "dark" choose one. The terminal uses the light or the dark theme to match.</description>
+    </key>
+    <key name="theme-light" type="s">
+      <default>"Adwaita"</default>
+      <summary>Theme in the light style</summary>
+      <description>A Ghostty theme's name: one of the bundled themes, or a file in ~/.config/flickterm/themes or ~/.config/ghostty/themes.</description>
+    </key>
+    <key name="theme-dark" type="s">
+      <default>"Adwaita Dark"</default>
+      <summary>Theme in the dark style</summary>
+      <description>A Ghostty theme's name, as for theme-light.</description>
+    </key>
+    <key name="font" type="s">
+      <default>""</default>
+      <summary>Font</summary>
+      <description>A Pango font description, such as "Monospace 12". Empty: the platform's monospace font.</description>
+    </key>
+    <key name="cursor-shape" type="s">
+      <choices>
+        <choice value="block"/>
+        <choice value="ibeam"/>
+        <choice value="underline"/>
+      </choices>
+      <default>"block"</default>
+      <summary>Cursor shape</summary>
+    </key>
+    <key name="cursor-blink" type="b">
+      <default>true</default>
+      <summary>Blinking cursor</summary>
+    </key>
+    <key name="scrollback-lines" type="u">
+      <range min="0" max="1000000"/>
+      <default>10000</default>
+      <summary>Lines of scrollback</summary>
+      <description>How many lines a terminal keeps above what is on the screen.</description>
+    </key>
     <key name="separate-processes" type="b">
       <default>false</default>
       <summary>Run each window in its own process</summary>

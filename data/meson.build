@@ -35,3 +35,7 @@ glib_compile_schemas = find_program('glib-compile-schemas', required: false)
 if glib_compile_schemas.found()
   test('validate-schema', glib_compile_schemas, args: ['--strict', '--dry-run', meson.current_source_dir()])
 endif
+
+# The bundled themes' licence (iTerm2-Color-Schemes, MIT).
+install_data('themes' / 'LICENSE', rename: 'themes-LICENSE',
+  install_dir: get_option('datadir') / 'licenses' / 'flickterm')

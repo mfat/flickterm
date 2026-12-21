@@ -64,6 +64,7 @@ gsettings set io.github.mfat.flickterm run-in-background true    # stay running,
 | Move terminal to a new tab / window | Ctrl+Alt+Shift+T / Ctrl+Alt+Shift+N |
 | Close terminal (asks if a program runs) | Ctrl+Shift+W |
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
+| Preferences | Ctrl+, |
 | Fullscreen (bars come back at the top edge) | F11 |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 
@@ -71,6 +72,15 @@ All defaults live in `src/flick-shortcuts.c`. In a split, each terminal has a
 header with its title, a maximize button (its menu moves the terminal to a new
 tab or window) and a close button; a tab's context menu moves, detaches and
 closes tabs.
+
+## Themes
+
+flickterm reads Ghostty themes. 907 come with it (iTerm2-Color-Schemes, MIT,
+`data/themes/`, refreshed by `scripts/update-themes.py`); your own go in
+`~/.config/flickterm/themes` (or Ghostty's `~/.config/ghostty/themes`) and win
+over a bundled one of the same name. Preferences picks one theme for the light
+style and one for the dark, and the style follows the system unless you pick
+one.
 
 ## Layout
 

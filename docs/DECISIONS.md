@@ -65,7 +65,11 @@ update this file when one is made.
 ## Settings
 
 - A **preferences window** (GSettings).
-- **Ghostty themes**: flickterm reads Ghostty's theme file format.
+- **Ghostty themes**: flickterm reads Ghostty's theme file format. The 907
+  of Ghostty's own collection are bundled (compiled in, one file); user
+  themes in ~/.config/flickterm/themes or ~/.config/ghostty/themes come
+  first. A light and a dark theme; the style follows the system unless set.
+  Selection colours wait for gtkghostty to take them.
 - **Profiles**: named sets of settings (font, colors, command) for new tabs.
 - **Rebindable shortcuts**, in preferences.
 

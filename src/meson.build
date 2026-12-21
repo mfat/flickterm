@@ -8,16 +8,29 @@ configure_file(output: 'config.h', configuration: config_h)
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
 platform_deps = host_machine.system() == 'windows' ? [] : [dependency('gio-unix-2.0')]
 
+resources = gnome.compile_resources('flickterm-resources',
+  meson.project_source_root() / 'data' / 'flickterm.gresource.xml',
+  source_dir: meson.project_source_root() / 'data',
+  c_name: 'flickterm',
+  # Registered on first use (flick-theme.c): no work at program load, and
+  # it survives a static link, which drops unreferenced constructors.
+  extra_args: ['--manual-register'],
+)
+
 flickterm_exe = executable('flickterm',
+  resources,
   'main.c',
+  'flick-appearance.c',
   'flick-application.c',
   'flick-autostart.c',
   'flick-host.c',
   'flick-instance.c',
   'flick-pane.c',
+  'flick-preferences.c',
   'flick-process.c',
   'flick-shortcuts.c',
   'flick-tab.c',
+  'flick-theme.c',
   'flick-window.c',
   dependencies: [gtk, adw, gtkghostty_dep, platform_deps],
   # Windows: a GUI program, so starting it opens no console window.
@@ -26,4 +39,9 @@ flickterm_exe = executable('flickterm',
   # The private libghostty-vt copy (see the top-level meson.build).
   install_rpath: bundle_libghostty_vt ? '$ORIGIN' / '..' / private_libdir : '',
   install: true,
+)
+
+# The theme code alone, for tests/test-theme.c.
+flick_theme_lib = static_library('flick-theme', 'flick-theme.c', resources,
+  dependencies: [gtk],
 )

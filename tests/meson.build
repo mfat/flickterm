@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Starts real windows: needs a display (CI: xvfb on Linux) and, for the
 # single-instance cases, a D-Bus session bus. Skip with --no-suite gui.
+# Unit tests: no display needed.
+test('theme', executable('test-theme', 'test-theme.c',
+  include_directories: include_directories('../src'),
+  link_with: flick_theme_lib,
+  dependencies: [gtk],
+))
+
 python = find_program('python3', 'python', required: false)
 if not python.found()
   subdir_done()

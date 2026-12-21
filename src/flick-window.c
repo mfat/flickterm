@@ -783,6 +783,7 @@ build_menu_button (void)
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
+  g_menu_append (about, _("_Preferences"), "app.preferences");
   g_menu_append (about, _("About flickterm"), "app.about");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));

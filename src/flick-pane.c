@@ -11,6 +11,7 @@
 
 #include <glib/gi18n.h>
 
+#include "flick-appearance.h"
 #include "flick-host.h"
 #include "flick-pane.h"
 #include "flick-process.h"
@@ -178,9 +179,17 @@ on_focus_enter (GtkEventControllerFocus *controller, FlickPane *self)
 }
 
 static void
+on_appearance_changed (FlickAppearance *appearance, FlickPane *self)
+{
+  flick_appearance_apply (appearance, self->terminal);
+}
+
+static void
 flick_pane_dispose (GObject *object)
 {
   FlickPane *self = FLICK_PANE (object);
+
+  g_signal_handlers_disconnect_by_func (flick_appearance_get_default (), on_appearance_changed, self);
 
   /* Gone before the program ended: it was hung up on, 128 + SIGHUP. */
   release_command_line (self, 129);
@@ -250,6 +259,8 @@ static void
 flick_pane_init (FlickPane *self)
 {
   self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
+  flick_appearance_apply (flick_appearance_get_default (), self->terminal);
+  g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
   GtkEventController *keys = gtk_event_controller_key_new ();
   gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);

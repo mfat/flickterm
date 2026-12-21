@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<gresources>
+  <gresource prefix="/io/github/mfat/flickterm">
+    <!-- Uncompressed: a theme is looked up at every start, and mapped
+         data needs no unpacking. -->
+    <file alias="themes.txt">themes/themes.txt</file>
+  </gresource>
+</gresources>

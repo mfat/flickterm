@@ -7,6 +7,7 @@
 #include "flick-application.h"
 #include "flick-autostart.h"
 #include "flick-instance.h"
+#include "flick-preferences.h"
 #include "flick-window.h"
 
 struct _FlickApplication
@@ -458,12 +459,25 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
                                       GTK_LICENSE_LGPL_2_1, NULL);
   adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), "libghostty-vt", NULL,
                                       GTK_LICENSE_MIT_X11, NULL);
+  adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), _("Themes"),
+                                      "iTerm2-Color-Schemes, © 2011 to present Mark Badolato",
+                                      GTK_LICENSE_MIT_X11, NULL);
   adw_dialog_present (dialog, GTK_WIDGET (gtk_application_get_active_window (app)));
 }
 
 /* Close every window, as if one by one, rather than stopping the main loop
  * under them: each program is hung up on and each waiting launch gets its
  * status. The application ends with its last window. */
+static void
+preferences_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  GSettings *settings = flick_application_get_settings (FLICK_APPLICATION (app));
+
+  if (settings != NULL)   /* without the schema there is nothing to set */
+    adw_dialog_present (flick_preferences_new (settings),
+                        GTK_WIDGET (gtk_application_get_active_window (app)));
+}
+
 static void
 quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
@@ -485,6 +499,7 @@ quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
+  { .name = "preferences", .activate = preferences_activated },
   { .name = "quit", .activate = quit_activated },
 };
 
