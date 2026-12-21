@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.2
+Version:        0.1.3
 Release:        1%{?dist}
 Summary:        Fast, modern terminal
 
@@ -79,6 +79,9 @@ rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Mon Dec 21 2026 Mehdi <mah.fat@gmail.com> - 0.1.3-1
+- New app description; the name is shown as Flickterm
+
 * Mon Dec 21 2026 Mehdi <mah.fat@gmail.com> - 0.1.2-1
 - Scrolling, bell and Backspace/Delete settings; clearer Preferences text;
   image fixes (temporary files, macOS)

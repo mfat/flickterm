@@ -1,4 +1,4 @@
-# flickterm
+# Flickterm
 
 Your terminal, in an instant.
 
@@ -41,7 +41,7 @@ the Linux packages; the Windows and macOS builds take C plugins.
 
 ## Build
 
-libghostty-vt 1.0 is not packaged by distributions yet, so flickterm uses the
+libghostty-vt 1.0 is not packaged by distributions yet, so Flickterm uses the
 prebuilt one from gtkghostty's releases, pinned by SHA-256:
 
 ```sh
@@ -114,7 +114,7 @@ closes tabs.
 
 ## Shell integration
 
-bash, zsh and fish started by flickterm mark their prompts and report each
+bash, zsh and fish started by Flickterm mark their prompts and report each
 command, its exit status and the working directory (OSC 133, OSC 7), through
 scripts in `data/shell-integration/` that still read your own startup files.
 That gives notifications when a long command (10 s or more) finishes in a
@@ -125,7 +125,7 @@ Turn it off in Preferences > Behavior. Programs' own notification requests
 
 ## Themes
 
-flickterm reads Ghostty themes. 907 come with it (iTerm2-Color-Schemes, MIT,
+Flickterm reads Ghostty themes. 907 come with it (iTerm2-Color-Schemes, MIT,
 `data/themes/`, refreshed by `scripts/update-themes.py`); your own go in
 `~/.config/flickterm/themes` (or Ghostty's `~/.config/ghostty/themes`) and win
 over a bundled one of the same name. Preferences picks one theme for the light
@@ -137,7 +137,7 @@ one.
 Programs can show images with the Kitty graphics protocol, as in Ghostty and
 Kitty: `kitten icat`, `chafa -f kitty`, `timg`, and file managers and editors
 with image previews (yazi, ranger). Images may come inline, through a
-temporary file or shared memory; a program cannot make flickterm read any
+temporary file or shared memory; a program cannot make Flickterm read any
 other file. Sixel is not supported (Ghostty does not support it either).
 
 ## Dropdown terminal
@@ -154,7 +154,7 @@ the top bar.
 ## Plugins
 
 Plugins in Python or C (libpeas 2) add side panels, bottom panels and tabs;
-switch them on in Preferences > Plugins. flickterm comes with one, Files: the
+switch them on in Preferences > Plugins. Flickterm comes with one, Files: the
 active terminal's directory in a side panel. To write one, see
 [docs/PLUGINS.md](docs/PLUGINS.md). Building without libpeas
 (`-Dplugins=disabled`) leaves plugins out.
@@ -164,7 +164,7 @@ active terminal's directory in a side panel. To write one, see
 - `src/` — the app: single-instance `FlickApplication`; `FlickWindow` (tabs),
   `FlickTab` (a tree of splits), `FlickPane` (one terminal); `flick-process.c`
   (is a program running, per platform)
-- `plugin-api/` — `libflickterm-plugin-1`, the plugin API (GObject introspection: `Flickterm` 1); `plugins/` — plugins that ship with flickterm
+- `plugin-api/` — `libflickterm-plugin-1`, the plugin API (GObject introspection: `Flickterm` 1); `plugins/` — plugins that ship with Flickterm
 - `vendor/gtkghostty/` — vendored gtkghostty (see `VENDORED`), compiled statically into the binary
 - `scripts/fetch-libghostty-vt.sh` — the pinned prebuilt libghostty-vt
 - `data/` — desktop file, D-Bus service, metainfo, icons
