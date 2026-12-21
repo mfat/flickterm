@@ -15,4 +15,8 @@ gboolean flick_hotkey_start (FlickApplication *app,
                              const char       *accelerator);
 void     flick_hotkey_stop  (void);
 
+/* Remove the desktop file an uninstalled copy added to the user's
+ * applications once it would hide an installed one, or its program is gone. */
+void     flick_hotkey_tidy_desktop_file (void);
+
 G_END_DECLS

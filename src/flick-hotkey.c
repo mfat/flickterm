@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
+#include <glib/gstdio.h>
 #include <gtk/gtk.h>
 
 #include "flick-dropdown.h"
@@ -183,10 +184,63 @@ create_session (void)
   call_with_request ("CreateSession", g_variant_new ("(@a{sv})", g_variant_builder_end (&options)), token, on_session);
 }
 
+/* Marks the desktop file add_desktop_file() writes, so it can be removed
+ * again. Copies older than the mark are known by their Comment. */
+#define ADDED_KEY "X-Flickterm-Added"
+
+static gboolean
+installed_desktop_file_exists (void)
+{
+  const char *const *dirs = g_get_system_data_dirs ();
+
+  for (; *dirs != NULL; dirs++)
+    {
+      g_autofree char *path = g_build_filename (*dirs, "applications", APP_ID ".desktop", NULL);
+      if (g_file_test (path, G_FILE_TEST_EXISTS))
+        return TRUE;
+    }
+  return FALSE;
+}
+
+void
+flick_hotkey_tidy_desktop_file (void)
+{
+#ifdef __linux__
+  g_autofree char *desktop = g_build_filename (g_get_user_data_dir (), "applications", APP_ID ".desktop", NULL);
+  g_autoptr (GKeyFile) file = NULL;
+  g_autofree char *comment = NULL;
+  g_auto (GStrv) argv = NULL;
+  g_autofree char *exec = NULL;
+  gboolean ours;
+
+  if (!g_file_test (desktop, G_FILE_TEST_EXISTS))
+    return;
+  file = g_key_file_new ();
+  if (!g_key_file_load_from_file (file, desktop, G_KEY_FILE_NONE, NULL))
+    return;
+  comment = g_key_file_get_string (file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_COMMENT, NULL);
+  ours = g_key_file_get_boolean (file, G_KEY_FILE_DESKTOP_GROUP, ADDED_KEY, NULL)
+         || g_strcmp0 (comment, "Terminal (not installed: for its dropdown hotkey)") == 0
+         || g_strcmp0 (comment, "Terminal (AppImage)") == 0;
+  if (!ours)
+    return;   /* the user's own */
+  /* A package's entry is hidden behind this one (it may say NoDisplay), and
+   * an entry for a program that is gone only gets in the way. */
+  exec = g_key_file_get_string (file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_EXEC, NULL);
+  if (!installed_desktop_file_exists ()
+      && (exec == NULL || !g_shell_parse_argv (exec, NULL, &argv, NULL) || g_file_test (argv[0], G_FILE_TEST_IS_EXECUTABLE)))
+    return;
+  if (g_remove (desktop) == 0)
+    g_message ("removed %s, which hid the installed flickterm", desktop);
+#endif
+}
+
 /* The desktop knows apps by their desktop file, which a package installs.
  * A copy that was not installed (an AppImage, a build tree) adds one to the
  * user's applications when the hotkey needs it: for an AppImage a real
- * entry that starts the image, otherwise a hidden one. */
+ * entry that starts the image, otherwise a hidden one. It must not shadow
+ * a package's entry, so none is added when one is installed, and
+ * flick_hotkey_tidy_desktop_file() removes it once one is. */
 static gboolean
 add_desktop_file (void)
 {
@@ -203,7 +257,8 @@ add_desktop_file (void)
 #ifdef __linux__
   exe = appimage ? g_strdup (image) : g_file_read_link ("/proc/self/exe", NULL);
 #endif
-  if (exe == NULL || g_file_test (desktop, G_FILE_TEST_EXISTS) || g_mkdir_with_parents (apps, 0755) != 0)
+  if (exe == NULL || g_file_test (desktop, G_FILE_TEST_EXISTS) || installed_desktop_file_exists ()
+      || g_mkdir_with_parents (apps, 0755) != 0)
     return FALSE;
   if (appimage)
     {
@@ -225,6 +280,7 @@ add_desktop_file (void)
                               "Terminal=false\n"
                               "Categories=System;TerminalEmulator;\n"
                               "StartupWMClass=" APP_ID "\n"
+                              ADDED_KEY "=true\n"
                               "%s",
                               appimage ? "Terminal (AppImage)" : "Terminal (not installed: for its dropdown hotkey)",
                               quoted, appimage ? "" : "NoDisplay=true\n");

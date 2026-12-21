@@ -789,6 +789,10 @@ flick_application_startup (GApplication *app)
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
   flick_startup_step ("startup: GTK and libadwaita ready");
 
+  /* A build tree run may have left an entry that hides the installed app
+   * from the desktop's app search. One stat when there is none. */
+  flick_hotkey_tidy_desktop_file ();
+
   app_css = gtk_css_provider_new ();
   gtk_css_provider_load_from_string (app_css, css);
   gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (app_css),
