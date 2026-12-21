@@ -4,6 +4,7 @@
 #include <gtk/gtk.h>
 
 #include "flick-dropdown.h"
+#include "flick-host.h"
 #include "flick-hotkey.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -81,7 +82,19 @@ on_response (GDBusConnection *bus, const char *sender, const char *path, const c
   if (response == 0)
     ((ResponseFunc) data) (results);
   else
-    g_debug ("hotkey: the portal answered %u", response);
+    g_warning ("dropdown hotkey: the desktop answered %u (1: you declined, 2: it failed)", response);
+}
+
+/* The portal refuses at once (rather than through a Response) for an app
+ * it does not know: say so, or the hotkey just never works. */
+static void
+on_call_done (GObject *source, GAsyncResult *result, gpointer method)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GVariant) reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
+
+  if (reply == NULL)
+    g_warning ("dropdown hotkey: the desktop refused %s: %s", (const char *) method, error->message);
 }
 
 static void
@@ -95,7 +108,8 @@ call_with_request (const char *method, GVariant *parameters, const char *token, 
                                                       on_response, (gpointer) done, NULL);
   g_object_set_data_full (G_OBJECT (portal_bus), path, subscription, g_free);
   g_dbus_connection_call (portal_bus, PORTAL_BUS, PORTAL_PATH, PORTAL_IFACE, method, parameters,
-                          G_VARIANT_TYPE ("(o)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
+                          G_VARIANT_TYPE ("(o)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, on_call_done,
+                          (gpointer) method);
 }
 
 static void
@@ -112,7 +126,7 @@ on_activated (GDBusConnection *bus, const char *sender, const char *path, const 
 static void
 on_bound (GVariant *results)
 {
-  g_debug ("hotkey: bound through the portal");
+  g_message ("dropdown hotkey: the desktop has the shortcut");
 }
 
 static void
@@ -143,20 +157,146 @@ on_session (GVariant *results)
                      token, on_bound);
 }
 
-static gboolean
-portal_start (void)
+static void
+create_session (void)
 {
   g_autofree char *token = g_strdup_printf ("flickterm_session_%u", g_random_int ());
   g_autofree char *session_token = g_strdup_printf ("flickterm_%u", g_random_int ());
   GVariantBuilder options;
 
-  portal_bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
-  if (portal_bus == NULL)
-    return FALSE;
   g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
   g_variant_builder_add (&options, "{sv}", "handle_token", g_variant_new_string (token));
   g_variant_builder_add (&options, "{sv}", "session_handle_token", g_variant_new_string (session_token));
   call_with_request ("CreateSession", g_variant_new ("(@a{sv})", g_variant_builder_end (&options)), token, on_session);
+}
+
+/* An AppImage installs nothing, but the desktop knows apps by their
+ * desktop file: put one in the user's applications (pointing at the image)
+ * when the hotkey needs it. */
+static gboolean
+integrate_appimage (void)
+{
+  const char *image = g_getenv ("APPIMAGE");
+  const char *appdir = g_getenv ("APPDIR");
+  g_autofree char *apps = g_build_filename (g_get_user_data_dir (), "applications", NULL);
+  g_autofree char *icons = g_build_filename (g_get_user_data_dir (), "icons", "hicolor", "scalable", "apps", NULL);
+  g_autofree char *desktop = g_build_filename (apps, APP_ID ".desktop", NULL);
+  g_autofree char *icon = g_build_filename (icons, APP_ID ".svg", NULL);
+  g_autofree char *quoted = NULL;
+  g_autofree char *contents = NULL;
+  g_autoptr (GError) error = NULL;
+
+  if (image == NULL || appdir == NULL || !g_path_is_absolute (image))
+    return FALSE;
+  if (g_mkdir_with_parents (apps, 0755) != 0 || g_mkdir_with_parents (icons, 0755) != 0)
+    return FALSE;
+  {
+    g_autofree char *bundled = g_build_filename (appdir, APP_ID ".svg", NULL);
+    g_autofree char *svg = NULL;
+    gsize length;
+    if (g_file_get_contents (bundled, &svg, &length, NULL))
+      g_file_set_contents (icon, svg, length, NULL);
+  }
+  quoted = g_shell_quote (image);
+  contents = g_strdup_printf ("[Desktop Entry]\n"
+                              "Type=Application\n"
+                              "Name=flickterm\n"
+                              "Comment=Terminal (AppImage)\n"
+                              "Exec=%s\n"
+                              "Icon=" APP_ID "\n"
+                              "Terminal=false\n"
+                              "Categories=System;TerminalEmulator;\n"
+                              "StartupWMClass=" APP_ID "\n"
+                              "X-AppImage-Path=%s\n",
+                              quoted, image);
+  if (!g_file_set_contents (desktop, contents, -1, &error))
+    {
+      g_warning ("dropdown hotkey: %s", error->message);
+      return FALSE;
+    }
+  g_message ("dropdown hotkey: added %s, so the desktop knows flickterm", desktop);
+  return TRUE;
+}
+
+static void register_app (gboolean retry);
+
+static void
+register_again (gpointer data)
+{
+  if (portal_bus != NULL)
+    register_app (FALSE);
+}
+
+static void
+on_registered (GObject *source, GAsyncResult *result, gpointer retry)
+{
+  g_autoptr (GError) error = NULL;
+  g_autoptr (GVariant) reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
+
+  if (portal_bus == NULL)
+    return;   /* stopped meanwhile */
+  if (reply == NULL && GPOINTER_TO_INT (retry) && integrate_appimage ())
+    {
+      /* Give the desktop a moment to notice the new file. */
+      g_timeout_add_seconds_once (2, register_again, NULL);
+      return;
+    }
+  if (reply == NULL && !g_dbus_error_is_remote_error (error))
+    {
+      g_warning ("dropdown hotkey: %s", error->message);
+      return;
+    }
+  if (reply == NULL)
+    {
+      /* No registry (older portals): try anyway. */
+      g_autofree char *remote = g_dbus_error_get_remote_error (error);
+      if (g_strcmp0 (remote, "org.freedesktop.DBus.Error.UnknownMethod") != 0
+          && g_strcmp0 (remote, "org.freedesktop.DBus.Error.UnknownInterface") != 0)
+        {
+          g_warning ("dropdown hotkey: the desktop does not know flickterm (%s); install it as a package, or bind "
+                     "“flickterm --dropdown” in the system's shortcut settings", error->message);
+          return;
+        }
+    }
+  g_debug ("hotkey: registered as " APP_ID);
+  create_session ();
+}
+
+/* A program the desktop did not start from a sandbox says which app it is
+ * (its desktop file) before its first portal call on the connection. */
+static void
+register_app (gboolean retry)
+{
+  GVariantBuilder options;
+
+  g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
+  g_dbus_connection_call (portal_bus, PORTAL_BUS, PORTAL_PATH, "org.freedesktop.host.portal.Registry", "Register",
+                          g_variant_new ("(s@a{sv})", APP_ID, g_variant_builder_end (&options)), NULL,
+                          G_DBUS_CALL_FLAGS_NONE, -1, NULL, on_registered, GINT_TO_POINTER (retry));
+}
+
+static gboolean
+portal_start (void)
+{
+  g_autofree char *address = g_dbus_address_get_for_bus_sync (G_BUS_TYPE_SESSION, NULL, NULL);
+  g_autoptr (GError) error = NULL;
+
+  /* A connection of our own: the app ID must be registered before any
+   * other portal call on it, and GTK has used the shared one already. */
+  if (address != NULL)
+    portal_bus = g_dbus_connection_new_for_address_sync (address,
+                                                         G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
+                                                         | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,
+                                                         NULL, NULL, &error);
+  if (portal_bus == NULL)
+    {
+      g_warning ("dropdown hotkey: no session bus: %s", error != NULL ? error->message : "no address");
+      return FALSE;
+    }
+  if (flick_host_is_sandboxed ())
+    create_session ();   /* a Flatpak's app ID is known */
+  else
+    register_app (TRUE);
   return TRUE;
 }
 
