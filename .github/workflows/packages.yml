@@ -49,9 +49,47 @@ jobs:
           name: deb-${{ runner.arch }}
           path: dist/*.deb
 
+  rpm:
+    # Fedora, from packaging/fedora/flickterm.spec; installed to check.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: registry.fedoraproject.org/fedora:43
+    steps:
+      - name: Tools
+        run: dnf -y install git tar rpm-build dnf-plugins-core
+
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          set -eu
+          git config --global --add safe.directory "$PWD"
+          VERSION=$(sed -n 's/^Version: *//p' packaging/fedora/flickterm.spec)
+          mkdir -p dist
+          git archive --prefix=flickterm-$VERSION/ -o dist/flickterm-$VERSION.tar.gz HEAD
+          dnf -y builddep packaging/fedora/flickterm.spec
+          rpmbuild -ba packaging/fedora/flickterm.spec --define "_sourcedir $PWD/dist" --define "_topdir $PWD/rpmbuild"
+
+      - name: Check
+        run: |
+          set -eu
+          RPM=$(ls rpmbuild/RPMS/*/flickterm-[0-9]*.rpm)
+          dnf -y install "$RPM"
+          ldd /usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/"
+          ! ldd /usr/bin/flickterm | grep -q "not found"
+          mkdir -p out && cp "$RPM" out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ runner.arch }}
+          path: out/*.rpm
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [deb]
+    needs: [deb, rpm]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

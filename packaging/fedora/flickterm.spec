@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Built by the Packages workflow from `git archive` of the checkout:
+#   rpmbuild -ba packaging/fedora/flickterm.spec --define "_sourcedir $PWD/dist"
+# libghostty-vt is the pinned archive in packaging/libghostty-vt (no network
+# needed), installed privately in <libdir>/flickterm.
+
+Name:           flickterm
+Version:        0.1.0
+Release:        1%{?dist}
+Summary:        Terminal emulator with tabs, splits and plugins
+
+License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT AND OFL-1.1
+URL:            https://github.com/mfat/flickterm
+Source0:        %{name}-%{version}.tar.gz
+
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  gcc
+BuildRequires:  meson >= 1.1
+BuildRequires:  pkgconfig(glib-2.0) >= 2.80
+BuildRequires:  pkgconfig(gtk4) >= 4.14
+BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
+BuildRequires:  pkgconfig(fontconfig)
+BuildRequires:  pkgconfig(pangoft2)
+BuildRequires:  pkgconfig(x11)
+BuildRequires:  pkgconfig(libpeas-2)
+BuildRequires:  pkgconfig(gobject-introspection-1.0)
+BuildRequires:  desktop-file-utils
+BuildRequires:  libappstream-glib
+BuildRequires:  appstream
+BuildRequires:  python3
+BuildRequires:  /usr/bin/sha256sum
+
+Recommends:     python3-gobject
+
+# The private libraries are flickterm's own: neither provided nor required.
+%global __provides_exclude_from ^%{_libdir}/%{name}/.*$
+%global __requires_exclude ^lib(ghostty-vt|flickterm-plugin-1)\\.so.*$
+# The prebuilt libghostty-vt (Zig) carries no build ID.
+%global _missing_build_ids_terminate_build 0
+
+%description
+flickterm is a GTK 4 terminal built on Ghostty's terminal engine
+(libghostty-vt): tabs, splits, profiles, session restore, a dropdown terminal
+on a global hotkey, shell integration for bash, zsh and fish, hundreds of
+themes, and plugins in C or Python that add side panels, bottom panels and
+tabs.
+
+%prep
+%autosetup
+
+%build
+sh scripts/fetch-libghostty-vt.sh %{_builddir}/ghostty-vt
+export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
+%meson -Dplugins=enabled
+%meson_build
+
+%install
+%meson_install
+rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
+
+%check
+%meson_test --no-suite gui
+
+%files
+%license COPYING
+%doc README.md docs/PLUGINS.md
+%{_bindir}/%{name}
+%{_libdir}/%{name}/
+%{_datadir}/applications/io.github.mfat.flickterm.desktop
+%{_datadir}/dbus-1/services/io.github.mfat.flickterm.service
+%{_datadir}/glib-2.0/schemas/io.github.mfat.flickterm.gschema.xml
+%{_datadir}/icons/hicolor/scalable/apps/io.github.mfat.flickterm.svg
+%{_datadir}/icons/hicolor/symbolic/apps/io.github.mfat.flickterm-symbolic.svg
+%{_datadir}/licenses/%{name}/
+%{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
+
+%changelog
+* Mon Dec 21 2026 Mehdi <mah.fat@gmail.com> - 0.1.0-1
+- First release
