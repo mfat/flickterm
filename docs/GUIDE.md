@@ -1,0 +1,76 @@
+# User guide
+
+## Command line
+
+```sh
+flickterm                    # open a window
+flickterm -w ~/src           # start in a folder
+flickterm -e htop            # run a command; waits for it and returns its exit status
+flickterm --profile Work     # use a profile
+flickterm --dropdown         # show or hide the dropdown terminal
+flickterm --new-process      # run separately from the windows already open
+flickterm --background       # start without a window
+```
+
+All windows normally belong to one process. To give each its own, turn on
+Preferences > Behavior > Separate Process for Each Window.
+
+## Selecting, copying and pasting
+
+- On Linux, a middle click pastes the last text you selected.
+- Ctrl+click opens a link.
+- Preferences > Behavior has settings to copy text as you select it, and to
+  paste with a right click. Shift+right click then opens the menu.
+- In programs that use the mouse, such as htop, hold Shift to select. Output
+  is held back until you release the button.
+- Flickterm asks before pasting text with line breaks into a program that
+  would run each line at once. bash and zsh do not do that at their prompts,
+  so you will not be asked there. Preferences > Behavior turns this off.
+
+## Shell integration
+
+With bash, zsh and fish, Flickterm knows when a command starts and ends and
+which folder the shell is in. It uses this to:
+
+- notify you when a command that took 10 seconds or more finishes in a
+  terminal you are not looking at
+- open new tabs and splits in the same folder
+- jump between prompts with Ctrl+Shift+Up and Ctrl+Shift+Down
+
+Your own shell startup files are still read. The bash that comes with macOS
+is not supported. Preferences > Behavior turns shell integration off.
+
+## Login shells
+
+On macOS shells start as login shells, as in other terminals there. On Linux
+they do not, unless the profile has Use Login Shell turned on.
+
+## Themes
+
+Preferences > Appearance sets one theme for the light style and one for the
+dark style. To add your own, put Ghostty theme files in
+`~/.config/flickterm/themes`. Themes in `~/.config/ghostty/themes` are found
+too. A theme of yours replaces an included one with the same name.
+
+## Images
+
+Programs can show images with the Kitty graphics protocol, for example
+`kitten icat`, `chafa -f kitty`, `timg` and yazi. Sixel is not supported.
+
+## Dropdown terminal
+
+Turn on Preferences > Behavior > Global Hotkey (F12 by default), or bind
+`flickterm --dropdown` to a key in your desktop's settings. On Wayland the
+desktop may ask you to confirm the hotkey.
+
+The terminal opens along the top of the screen on Windows, macOS, X11, and
+Wayland desktops that allow it, such as KDE, Sway and Hyprland. GNOME on
+Wayland does not let apps position their windows, so Flickterm uses a
+transparent maximized window there instead; clicks below the terminal go
+through it. Preferences has an alternative that uses XWayland.
+
+## Plugins
+
+Turn plugins on in Preferences > Plugins. The included one, Files, shows the
+terminal's current folder in a side panel. Python plugins work on Linux only
+and need Python and PyGObject installed. See [Writing plugins](PLUGINS.md).

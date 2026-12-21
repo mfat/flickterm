@@ -1,0 +1,80 @@
+# Building and development
+
+## Build
+
+Needs GTK 4.18, libadwaita 1.7, GLib 2.84, Pango 1.56 and Meson 1.1, or newer
+(the versions in Debian 13). libpeas 2 is needed for plugins;
+`-Dplugins=disabled` builds without them.
+
+libghostty-vt is not packaged by distributions yet. This script fetches a
+prebuilt copy for Linux, pinned by SHA-256:
+
+```sh
+scripts/fetch-libghostty-vt.sh                 # into _deps/libghostty-vt
+PKG_CONFIG_PATH=$PWD/_deps/libghostty-vt/lib/pkgconfig meson setup build
+ninja -C build
+meson install -C build                         # with a private copy in <libdir>/flickterm
+```
+
+To run it without installing:
+
+```sh
+meson devenv -C build ./src/flickterm --gapplication-app-id=io.github.mfat.flickterm.Test
+```
+
+The separate application ID matters if Flickterm is already running: without
+it, the running one opens the window.
+
+On Windows (MSYS2 UCRT64) and macOS (Homebrew), libghostty-vt is built with
+gtkghostty's Zig script; `.github/workflows/ci.yml` has the steps.
+
+Flatpak, whose terminals run the shell on the host. There is no published
+Flatpak yet:
+
+```sh
+flatpak-builder --force-clean build-flatpak io.github.mfat.flickterm.yaml
+```
+
+## Test
+
+```sh
+tests/run-headless.sh                          # everything, on a hidden display (Xvfb)
+meson test -C build --no-suite gui             # only the tests without windows
+```
+
+`FLICKTERM_STARTUP_TIME=1` prints the time to the first frame, and
+`G_MESSAGES_DEBUG=flickterm` prints debug messages.
+
+## Packages
+
+The Packages workflow builds these on each push to `main`, and installs and
+starts each one. A `v*` tag attaches them to a GitHub release.
+
+| Package | Source |
+|---|---|
+| `.deb` | `debian/` |
+| `.rpm` | `packaging/fedora/flickterm.spec` |
+| Arch package, and files for the AUR | `packaging/arch/PKGBUILD` |
+| AppImage | `packaging/appimage/` |
+| Windows installer | `packaging/windows/` |
+| macOS `.dmg` | `packaging/macos/` |
+
+The CI workflow builds the Flatpak. The macOS app is signed ad hoc, not
+notarized.
+
+The download links in the README name a version. Once a new release has its
+files, update them: `sed -i 's/OLD/NEW/g' README.md`.
+
+## Source
+
+| Path | Contents |
+|---|---|
+| `src/` | The app: `FlickApplication`, `FlickWindow` (tabs), `FlickTab` (splits), `FlickPane` (one terminal) |
+| `plugin-api/` | `libflickterm-plugin-1`, the plugin API (`Flickterm` 1 in GObject introspection) |
+| `plugins/` | Included plugins |
+| `data/` | Desktop file, settings schema, icons, fonts, themes, shell integration scripts |
+| `vendor/gtkghostty/` | [gtkghostty](https://github.com/mfat/gtkghostty), the terminal widget, linked statically; `VENDORED` names the commit |
+| `scripts/` | Fetching libghostty-vt, updating themes and fonts |
+
+Default shortcuts are in `src/flick-shortcuts.c`. Design decisions and the
+reasons for them are in [DECISIONS.md](DECISIONS.md).
