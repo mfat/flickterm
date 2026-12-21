@@ -201,6 +201,16 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "notify-command-finished", _("Notify When a Long Command Finishes"),
                 _("After 10 seconds or more, in a terminal you are not looking at")),
     NULL)));
+  GtkWidget *height = adw_spin_row_new_with_range (20, 100, 5);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (height), _("Height (% of the Screen)"));
+  g_settings_bind (settings, "dropdown-height", height, "value", G_SETTINGS_BIND_DEFAULT);
+  GtkWidget *keys = adw_entry_row_new ();
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (keys), _("Hotkey, such as F12 or <Control>grave"));
+  g_settings_bind (settings, "dropdown-shortcut", keys, "text", G_SETTINGS_BIND_DEFAULT);
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Dropdown Terminal"),
+    switch_row (settings, "dropdown-hotkey", _("Global Hotkey"),
+                _("Shows and hides a terminal along the top of the screen. Or bind “flickterm --dropdown” yourself")),
+    keys, height, NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
     switch_row (settings, "restore-session", _("Restore Windows and Tabs"),
                 _("Reopen where you left off, each terminal in its directory")),

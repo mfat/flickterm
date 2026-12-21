@@ -6,6 +6,8 @@
 
 #include "flick-application.h"
 #include "flick-autostart.h"
+#include "flick-dropdown.h"
+#include "flick-hotkey.h"
 #include "flick-instance.h"
 #include "flick-preferences.h"
 #include "flick-profile.h"
@@ -147,7 +149,8 @@ on_background_changed (GSettings *settings, const char *key, FlickApplication *s
 }
 
 /* flickterm's own options, as handle_local_options() sees them. */
-static const char * const option_names[] = { "working-directory", "new-process", "background", "profile", G_OPTION_REMAINING };
+static const char * const option_names[] = { "working-directory", "new-process", "background", "profile",
+                                             "dropdown", G_OPTION_REMAINING };
 
 /* The launch as a GApplicationCommandLine would carry it over D-Bus. The
  * options are copied entry by entry: g_variant_dict_end() would leave the
@@ -342,6 +345,14 @@ flick_application_command_line (GApplication            *app,
   g_variant_dict_lookup (options, "working-directory", "^&ay", &working_directory);
   g_variant_dict_lookup (options, G_OPTION_REMAINING, "^aay", &command);
 
+  /* --dropdown: show or hide the dropdown terminal (bind it to a key in
+   * the desktop's settings where flickterm's own hotkey cannot be). */
+  if (g_variant_dict_contains (options, "dropdown"))
+    {
+      flick_dropdown_toggle (FLICK_APPLICATION (app));
+      return 0;
+    }
+
   /* --background (the login item): run, without a window. A running
    * instance has nothing to do for it. */
   if (g_variant_dict_contains (options, "background"))
@@ -526,7 +537,7 @@ session_save (FlickApplication *self, GList *windows)
 
   g_variant_builder_init (&builder, G_VARIANT_TYPE ("av"));
   for (GList *l = windows; l != NULL; l = l->next)
-    if (FLICK_IS_WINDOW (l->data) && l->data != self->spare)
+    if (FLICK_IS_WINDOW (l->data) && l->data != self->spare && l->data != flick_dropdown_get_window ())
       g_variant_builder_add (&builder, "v", flick_window_save (l->data));
   g_autofree char *text = g_variant_print (g_variant_builder_end (&builder), TRUE);
   if (g_mkdir_with_parents (dir, 0700) != 0 || !g_file_set_contents (path, text, -1, NULL))
@@ -539,10 +550,11 @@ void
 flick_application_window_closing (FlickApplication *self,
                                   FlickWindow      *window)
 {
-  if (!restore_enabled (self) || self->quitting)
+  if (!restore_enabled (self) || self->quitting || window == flick_dropdown_get_window ())
     return;
   for (GList *l = gtk_application_get_windows (GTK_APPLICATION (self)); l != NULL; l = l->next)
-    if (l->data != window && l->data != self->spare && FLICK_IS_WINDOW (l->data))
+    if (l->data != window && l->data != self->spare && l->data != flick_dropdown_get_window ()
+        && FLICK_IS_WINDOW (l->data))
       return;   /* not the last: the others stay open */
   GList one = { .data = window };
   session_save (self, &one);
@@ -630,6 +642,29 @@ show_terminal_activated (GSimpleAction *action, GVariant *parameter, gpointer ap
 }
 
 static void
+update_hotkey (FlickApplication *self)
+{
+  GSettings *settings = flick_application_get_settings (self);
+  g_autofree char *keys = NULL;
+
+  /* The instance that owns windows only: a launch handed on has none. */
+  if (settings == NULL || !g_settings_get_boolean (settings, "dropdown-hotkey"))
+    {
+      flick_hotkey_stop ();
+      return;
+    }
+  keys = g_settings_get_string (settings, "dropdown-shortcut");
+  if (!flick_hotkey_start (self, keys))
+    g_message ("the dropdown hotkey is not available here: bind “flickterm --dropdown” in the system's settings");
+}
+
+static void
+dropdown_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  flick_dropdown_toggle (FLICK_APPLICATION (app));
+}
+
+static void
 preferences_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
   GSettings *settings = flick_application_get_settings (FLICK_APPLICATION (app));
@@ -663,6 +698,7 @@ static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
   { .name = "preferences", .activate = preferences_activated },
+  { .name = "toggle-dropdown", .activate = dropdown_activated },
   { .name = "show-terminal", .activate = show_terminal_activated, .parameter_type = "s" },
   { .name = "quit", .activate = quit_activated },
 };
@@ -716,6 +752,10 @@ flick_application_startup (GApplication *app)
   GSettings *settings = flick_application_get_settings (self);
   if (settings != NULL)
     {
+      /* The dropdown terminal's hotkey, when turned on (and as it changes). */
+      g_signal_connect_swapped (settings, "changed::dropdown-hotkey", G_CALLBACK (update_hotkey), self);
+      g_signal_connect_swapped (settings, "changed::dropdown-shortcut", G_CALLBACK (update_hotkey), self);
+      update_hotkey (self);
       g_signal_connect (settings, "changed::run-in-background", G_CALLBACK (on_background_changed), self);
       if (run_in_background (self))
         set_held (self, TRUE);
@@ -764,6 +804,8 @@ static const GOptionEntry options[] = {
     N_("Run in a new process instead of the running instance"), NULL },
   { "profile", 'p', 0, G_OPTION_ARG_STRING, NULL,
     N_("Open the terminal with the profile NAME"), N_("NAME") },
+  { "dropdown", 0, 0, G_OPTION_ARG_NONE, NULL,
+    N_("Show or hide the dropdown terminal"), NULL },
   { "background", 0, 0, G_OPTION_ARG_NONE, NULL,
     N_("Start without a window and keep running, so windows open at once"), NULL },
   { "working-directory", 'w', 0, G_OPTION_ARG_FILENAME, NULL,

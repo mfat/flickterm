@@ -7,6 +7,10 @@ config_h.set_quoted('BINDIR', bindir)
 # through fontconfig (flick-fonts.c).
 fontconfig = dependency('fontconfig', required: false)
 config_h.set('HAVE_FONTCONFIG', fontconfig.found())
+# Dropdown placement: layer-shell on Wayland (optional), Xlib on X11.
+layer_shell = dependency('gtk4-layer-shell-0', required: false)
+config_h.set('HAVE_GTK4_LAYER_SHELL', layer_shell.found())
+x11 = dependency('gtk4-x11', required: false).found() ? dependency('x11', required: false) : dependency('', required: false)
 configure_file(output: 'config.h', configuration: config_h)
 
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
@@ -27,6 +31,8 @@ flickterm_exe = executable('flickterm',
   'flick-appearance.c',
   'flick-application.c',
   'flick-autostart.c',
+  'flick-dropdown.c',
+  'flick-hotkey.c',
   'flick-fonts.c',
   'flick-host.c',
   'flick-instance.c',
@@ -42,7 +48,7 @@ flickterm_exe = executable('flickterm',
   'flick-tab.c',
   'flick-theme.c',
   'flick-window.c',
-  dependencies: [gtk, adw, gtkghostty_dep, platform_deps, fontconfig],
+  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, x11],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],

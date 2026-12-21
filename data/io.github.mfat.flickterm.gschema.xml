@@ -76,6 +76,22 @@
       <summary>Changed keyboard shortcuts</summary>
       <description>Action name to keys (GTK trigger syntax, "|" between alternatives; "" for none), over flickterm's defaults. Edited in Preferences > Shortcuts.</description>
     </key>
+    <key name="dropdown-hotkey" type="b">
+      <default>false</default>
+      <summary>Dropdown terminal hotkey</summary>
+      <description>A global hotkey (dropdown-shortcut) shows and hides the dropdown terminal: through the GlobalShortcuts portal on Wayland (the desktop asks to confirm it), a key grab on X11, RegisterHotKey on Windows. Elsewhere, bind "flickterm --dropdown" in the system's shortcut settings.</description>
+    </key>
+    <key name="dropdown-shortcut" type="s">
+      <default>"F12"</default>
+      <summary>Dropdown terminal hotkey keys</summary>
+      <description>In GTK accelerator syntax, such as "F12" or "&lt;Control&gt;grave".</description>
+    </key>
+    <key name="dropdown-height" type="u">
+      <range min="20" max="100"/>
+      <default>45</default>
+      <summary>Dropdown terminal height</summary>
+      <description>Percent of the screen's height.</description>
+    </key>
     <key name="restore-session" type="b">
       <default>false</default>
       <summary>Restore windows and tabs</summary>

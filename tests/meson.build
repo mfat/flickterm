@@ -99,3 +99,12 @@ test('shortcuts', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, on its own X display: the dropdown terminal.
+test('dropdown', python,
+  args: [files('dropdown.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)
