@@ -44,4 +44,8 @@ void    flick_startup_step    (const char *step);
 /* A second display (the dropdown through XWayland) gets flickterm's styles. */
 void flick_application_style_display (GdkDisplay *display);
 
+/* Stop the dropdown's global hotkey while one is recorded; FALSE restarts it. */
+void flick_application_pause_hotkey (FlickApplication *self,
+                                     gboolean          paused);
+
 G_END_DECLS

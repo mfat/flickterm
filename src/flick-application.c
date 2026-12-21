@@ -660,6 +660,17 @@ update_hotkey (FlickApplication *self)
     g_message ("the dropdown hotkey is not available here: bind “flickterm --dropdown” in the system's settings");
 }
 
+/* While Preferences records a new hotkey, the old one must not take the keys. */
+void
+flick_application_pause_hotkey (FlickApplication *self,
+                                gboolean          paused)
+{
+  if (paused)
+    flick_hotkey_stop ();
+  else
+    update_hotkey (self);
+}
+
 static void
 dropdown_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {

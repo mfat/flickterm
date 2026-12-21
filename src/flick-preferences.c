@@ -5,6 +5,7 @@
 #include "flick-fonts.h"
 #include "flick-plugins.h"
 #include "flick-preferences.h"
+#include "flick-shortcuts.h"
 #include "flick-theme.h"
 #include "flick-theme-preview.h"
 
@@ -149,6 +150,104 @@ group (const char *title, ...)
   return group;
 }
 
+/* The dropdown's hotkey: shown as keys, recorded by pressing them (as on
+ * the Shortcuts page), with a way back to F12. */
+typedef struct {
+  GSettings *settings;
+  GtkWidget *row;
+  AdwDialog *dialog;
+} HotkeyRecording;
+
+static void
+update_hotkey_row (GSettings *settings, const char *key, GtkWidget *row)
+{
+  g_autofree char *accel = g_settings_get_string (settings, "dropdown-shortcut");
+  g_autoptr (GVariant) fallback = g_settings_get_default_value (settings, "dropdown-shortcut");
+
+  gtk_shortcut_label_set_accelerator (g_object_get_data (G_OBJECT (row), "flick-label"), accel);
+  gtk_widget_set_visible (g_object_get_data (G_OBJECT (row), "flick-reset"),
+                          g_strcmp0 (accel, g_variant_get_string (fallback, NULL)) != 0);
+}
+
+static void
+on_hotkey_recording_closed (AdwDialog *dialog, HotkeyRecording *recording)
+{
+  flick_shortcuts_set_paused (FALSE);
+  flick_application_pause_hotkey (FLICK_APPLICATION (g_application_get_default ()), FALSE);
+  g_free (recording);
+}
+
+static gboolean
+on_hotkey_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
+               GdkModifierType state, HotkeyRecording *recording)
+{
+  GdkModifierType mods = state & gtk_accelerator_get_default_mod_mask ();
+  GdkEvent *event = gtk_event_controller_get_current_event (GTK_EVENT_CONTROLLER (controller));
+
+  if (event != NULL && gdk_key_event_is_modifier (event))
+    return GDK_EVENT_STOP;   /* wait for the key that comes with them */
+  if (!(keyval == GDK_KEY_Escape && mods == 0))
+    {
+      g_autofree char *accel = gtk_accelerator_name (gdk_keyval_to_lower (keyval), mods);
+      g_settings_set_string (recording->settings, "dropdown-shortcut", accel);
+      g_debug ("dropdown hotkey recorded: %s", accel);
+    }
+  adw_dialog_close (recording->dialog);
+  return GDK_EVENT_STOP;
+}
+
+static void
+on_hotkey_record (GtkWidget *widget, GSettings *settings)
+{
+  HotkeyRecording *recording = g_new0 (HotkeyRecording, 1);
+  AdwDialog *dialog = adw_alert_dialog_new (_("New Dropdown Hotkey"),
+                                            _("Press the keys. Escape: cancel. On Wayland the desktop asks to confirm it."));
+  GtkEventController *keys = gtk_event_controller_key_new ();
+
+  recording->settings = settings;
+  recording->dialog = dialog;
+  adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "cancel", _("_Cancel"));
+  gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
+  g_signal_connect (keys, "key-pressed", G_CALLBACK (on_hotkey_key), recording);
+  gtk_widget_add_controller (GTK_WIDGET (dialog), keys);
+  g_signal_connect (dialog, "closed", G_CALLBACK (on_hotkey_recording_closed), recording);
+  /* Neither flickterm's shortcuts nor the old hotkey may take the keys. */
+  flick_shortcuts_set_paused (TRUE);
+  flick_application_pause_hotkey (FLICK_APPLICATION (g_application_get_default ()), TRUE);
+  adw_dialog_present (dialog, widget);
+}
+
+static void
+on_hotkey_reset (GtkButton *button, GSettings *settings)
+{
+  g_settings_reset (settings, "dropdown-shortcut");
+}
+
+static GtkWidget *
+hotkey_row (GSettings *settings)
+{
+  GtkWidget *row = adw_action_row_new ();
+  GtkWidget *label = gtk_shortcut_label_new ("");
+  GtkWidget *reset = gtk_button_new_from_icon_name ("edit-undo-symbolic");
+
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("Hotkey"));
+  gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
+  gtk_widget_set_tooltip_text (row, _("Click, then press the new keys"));
+  gtk_widget_set_valign (reset, GTK_ALIGN_CENTER);
+  gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
+  gtk_widget_add_css_class (reset, "flat");
+  gtk_widget_set_tooltip_text (reset, _("Back to F12"));
+  adw_action_row_add_suffix (ADW_ACTION_ROW (row), label);
+  adw_action_row_add_suffix (ADW_ACTION_ROW (row), reset);
+  g_object_set_data (G_OBJECT (row), "flick-label", label);
+  g_object_set_data (G_OBJECT (row), "flick-reset", reset);
+  g_signal_connect (row, "activated", G_CALLBACK (on_hotkey_record), settings);
+  g_signal_connect (reset, "clicked", G_CALLBACK (on_hotkey_reset), settings);
+  g_signal_connect_object (settings, "changed::dropdown-shortcut", G_CALLBACK (update_hotkey_row), row, 0);
+  update_hotkey_row (settings, "dropdown-shortcut", row);
+  return row;
+}
+
 /* One theme for both styles: one row, called just "Theme". */
 static void
 on_theme_same (GSettings *settings, const char *key, GtkWidget *light)
@@ -253,10 +352,7 @@ behaviour_page (GSettings *settings)
   GtkWidget *height = adw_spin_row_new_with_range (20, 100, 5);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (height), _("Height (% of the Screen)"));
   g_settings_bind (settings, "dropdown-height", height, "value", G_SETTINGS_BIND_DEFAULT);
-  GtkWidget *keys = adw_entry_row_new ();
-  adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (keys), FALSE);   /* the title has "<Control>" */
-  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (keys), _("Hotkey, such as F12 or <Control>grave"));
-  g_settings_bind (settings, "dropdown-shortcut", keys, "text", G_SETTINGS_BIND_DEFAULT);
+  GtkWidget *keys = hotkey_row (settings);
   static const char * const placement_values[] = { "overlay", "xwayland", NULL };
   const char * const placement_labels[] = { _("See-Through Overlay"), _("XWayland Window"), NULL };
   GtkWidget *placement = choice_row (settings, "dropdown-wayland-placement", _("Placement on GNOME (Wayland)"),
