@@ -104,17 +104,27 @@ bundled (void)
   return bytes;
 }
 
-/* "[name]\n...": the section's text in the bundled file, or NULL. */
+/* "[name]\n...": the section's text in the bundled file, or NULL. Lines may
+ * end in "\r\n" (a Windows checkout): the parser strips the "\r". */
 static const char *
 find_section (const char *data, gsize size, const char *name, gsize *length)
 {
-  g_autofree char *header = g_strdup_printf ("\n[%s]\n", name);
-  const char *found = g_strstr_len (data, size, header);
+  g_autofree char *header = g_strdup_printf ("\n[%s]", name);
+  const char *found = data;
   const char *end;
 
-  if (found == NULL)
-    return NULL;
-  found += strlen (header);
+  for (;;)
+    {
+      found = g_strstr_len (found, size - (found - data), header);
+      if (found == NULL)
+        return NULL;
+      found += strlen (header);
+      if (*found == '\r')
+        found++;
+      if (*found == '\n')
+        break;   /* else a longer name that starts with this one */
+    }
+  found++;
   end = g_strstr_len (found, size - (found - data), "\n[");
   *length = (end != NULL ? end : data + size) - found;
   return found;
@@ -175,6 +185,8 @@ flick_theme_list (void)
         {
           const char *line_end = memchr (p, '\n', data + size - p);
           gsize line_length = (line_end != NULL ? line_end : data + size) - p;
+          if (line_length > 0 && p[line_length - 1] == '\r')
+            line_length--;
           if (line_length > 2 && p[0] == '[' && p[line_length - 1] == ']')
             {
               char *name = g_strndup (p + 1, line_length - 2);

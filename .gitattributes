@@ -1,0 +1,3 @@
+# The bundled themes are compiled in as they are: no line-ending conversion
+# (Windows checkouts would turn them into CRLF).
+data/themes/themes.txt -text

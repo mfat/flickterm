@@ -48,6 +48,17 @@ test_bundled (void)
 }
 
 static void
+test_crlf (void)
+{
+  /* A theme file saved on Windows. */
+  g_autoptr (FlickTheme) theme = flick_theme_parse ("Crlf", "background = #102030\r\npalette = 2=#00ff00\r\n", -1);
+  g_assert_true (theme->has_background);
+  g_assert_cmpfloat_with_epsilon (theme->background.blue, 0x30 / 255.0, 1e-6);
+  g_assert_cmpuint (theme->palette_size, ==, 3);
+  g_assert_cmpfloat (theme->palette[2].green, ==, 1.0);
+}
+
+static void
 test_user_themes_come_first (void)
 {
   g_autofree char *dir = g_build_filename (g_get_user_config_dir (), "flickterm", "themes", NULL);
@@ -70,6 +81,7 @@ main (int argc, char *argv[])
   g_test_init (&argc, &argv, NULL);
   g_test_add_func ("/theme/parse", test_parse);
   g_test_add_func ("/theme/bundled", test_bundled);
+  g_test_add_func ("/theme/crlf", test_crlf);
   g_test_add_func ("/theme/user-themes-come-first", test_user_themes_come_first);
   return g_test_run ();
 }
