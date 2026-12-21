@@ -8,10 +8,6 @@
 #endif
 
 #include <pango/pangocairo.h>
-#if !PANGO_VERSION_CHECK (1, 56, 0) && defined(HAVE_FONTCONFIG)
-# include <fontconfig/fontconfig.h>
-# include <pango/pangofc-fontmap.h>
-#endif
 
 static const char * const fonts[] = { "JetBrainsMono.ttf", "JetBrainsMono-Italic.ttf", NULL };
 
@@ -37,23 +33,14 @@ flick_fonts_ensure (void)
       (void) map;
       if (!flick_macos_register_font (path))
         return FALSE;
-#elif PANGO_VERSION_CHECK (1, 56, 0)
-      /* fontconfig, DirectWrite. */
+#else
+      /* fontconfig, DirectWrite (Pango 1.56, which every platform has). */
       g_autoptr (GError) error = NULL;
       if (!pango_font_map_add_font_file (map, path, &error))
         {
           g_warning ("%s: %s", path, error->message);
           return FALSE;
         }
-#elif defined(HAVE_FONTCONFIG)
-      /* Older Pango (Ubuntu 24.04): fontconfig's application fonts. */
-      if (!FcConfigAppFontAddFile (NULL, (const FcChar8 *) path))
-        return FALSE;
-      if (PANGO_IS_FC_FONT_MAP (map))
-        pango_fc_font_map_config_changed (PANGO_FC_FONT_MAP (map));
-#else
-      (void) map;
-      return FALSE;
 #endif
     }
   done = TRUE;

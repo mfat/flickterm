@@ -21,10 +21,11 @@ gnome = import('gnome')
 i18n = import('i18n')
 cc = meson.get_compiler('c')
 
-# 2.80: GApplicationCommandLine's done() and get_exit_status() (flick-instance.c)
-glib = dependency('glib-2.0', version: '>= 2.80')
-gtk = dependency('gtk4', version: '>= 4.14')
-adw = dependency('libadwaita-1', version: '>= 1.5')
+# Debian 13's: GLib 2.84, GTK 4.18, libadwaita 1.7 (Ubuntu 24.04 is left to
+# the Flatpak, which brings its own).
+glib = dependency('glib-2.0', version: '>= 2.84')
+gtk = dependency('gtk4', version: '>= 4.18')
+adw = dependency('libadwaita-1', version: '>= 1.7')
 libghostty_vt = dependency('libghostty-vt', version: '>= 1.0.0')
 
 add_project_arguments(

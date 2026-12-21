@@ -12,10 +12,10 @@ Download from the [latest release](https://github.com/mfat/flickterm/releases/la
 
 | Platform | Package |
 |---|---|
-| Ubuntu 24.04 or newer | `.deb` (amd64, arm64) |
+| Debian 13, Ubuntu 25.04 or newer | `.deb` (amd64, arm64) |
 | Fedora 43 | `.rpm` (x86_64, aarch64) |
 | Arch | `.pkg.tar.zst` (x86_64) |
-| Other Linux (glibc 2.39+) | AppImage (x86_64, aarch64) |
+| Other Linux (glibc 2.41+) | AppImage (x86_64, aarch64) |
 | Windows | setup `.exe` (per user, no administrator rights) |
 | macOS, Apple Silicon | `.dmg` |
 
@@ -26,11 +26,11 @@ artifacts), and a `v*` tag attaches them to its GitHub release:
 
 | Platform | Package | Built from |
 |---|---|---|
-| Debian, Ubuntu 24.04+ | `.deb` (amd64, arm64) | `debian/` |
+| Debian 13, Ubuntu 25.04+ | `.deb` (amd64, arm64) | `debian/` |
 | Fedora | `.rpm` (x86_64, aarch64) | `packaging/fedora/flickterm.spec` |
 | Arch | `.pkg.tar.zst`, and PKGBUILD + .SRCINFO for the AUR | `packaging/arch/PKGBUILD` |
-| Any Linux (glibc 2.39+) | AppImage (x86_64, aarch64) | `packaging/appimage/build-appimage.sh` |
-| Any Linux | Flatpak | `io.github.mfat.flickterm.yaml` |
+| Any Linux (glibc 2.41+) | AppImage (x86_64, aarch64) | `packaging/appimage/build-appimage.sh` |
+| Any Linux, Ubuntu 24.04 included | Flatpak | `io.github.mfat.flickterm.yaml` |
 | Windows 10+ | installer, per user, no administrator rights | `packaging/windows/` |
 | macOS (Apple Silicon) | `.dmg` | `packaging/macos/build-app.sh` |
 
@@ -51,7 +51,8 @@ ninja -C build
 meson install -C build                         # ships a private copy in <libdir>/flickterm
 ```
 
-Needs GTK ≥ 4.14, libadwaita ≥ 1.5, GLib ≥ 2.80, Meson ≥ 1.1.
+Needs GTK ≥ 4.18, libadwaita ≥ 1.7, GLib ≥ 2.84, Pango ≥ 1.56, Meson ≥ 1.1 (Debian 13's;
+older systems, such as Ubuntu 24.04, can use the Flatpak).
 
 Flatpak (terminals run your shell on the host):
 
@@ -145,8 +146,7 @@ other file. Sixel is not supported (Ghostty does not support it either).
 bind it to a key in your desktop's settings, or turn on Preferences > Behavior
 > Global Hotkey (F12 by default; on Wayland the desktop asks you to confirm
 it). It sits at the top on X11, Windows, macOS and Wayland desktops with
-layer-shell (KDE, Sway, Hyprland; not with the .deb, as Ubuntu 24.04 has no
-gtk4-layer-shell). GNOME on Wayland lets no app place its
+layer-shell (KDE, Sway, Hyprland). GNOME on Wayland lets no app place its
 windows, so there it is a see-through maximized window whose lower part lets
 clicks through, or, if you pick it in Preferences, an XWayland window below
 the top bar.

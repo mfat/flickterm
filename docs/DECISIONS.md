@@ -88,6 +88,11 @@ update this file when one is made.
 
 ## Features
 
+- Minimum versions: Debian 13's (GLib 2.84, GTK 4.18, libadwaita 1.7, Pango
+  1.56), raised from Ubuntu 24.04's on 2026-12-21: older GTK cost
+  workarounds (no CSS variables before 4.16, a different menu layout, Pango
+  without font files) for releases nobody here uses. The deb and AppImage
+  are built on Debian 13; Ubuntu 24.04 has the Flatpak.
 - Search in scrollback.
 - Images: the Kitty graphics protocol, drawn by gtkghostty from
   libghostty-vt's image list (PNG decoded by GTK). Inline, temporary file and
@@ -99,9 +104,8 @@ update this file when one is made.
   registering the app ID; a copy that was not installed adds its desktop
   file), an X key grab on X11, RegisterHotKey on Windows and
   RegisterEventHotKey on macOS. Placed along the top on X11, Windows, macOS
-  and Wayland compositors with layer-shell (gtk4-layer-shell: in the rpm,
-  Arch, AppImage and Flatpak builds; Ubuntu 24.04 has no package of it, so
-  not in the deb). GNOME on Wayland lets no app place a window: there it is a
+  and Wayland compositors with layer-shell (gtk4-layer-shell, in every
+  build). GNOME on Wayland lets no app place a window: there it is a
   see-through maximized overlay (not full screen: GNOME draws nothing
   under a full-screen window, so it would be black) or, as a setting, an
   XWayland window below the top bar.

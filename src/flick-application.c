@@ -747,14 +747,14 @@ static const char css[] =
   ".style-switcher { margin: 6px 9px; }"
   ".style-switcher checkbutton { padding: 1px; min-width: 44px; min-height: 44px; border-radius: 9999px;"
   "  background-clip: content-box; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15); }"
-  ".style-switcher checkbutton:checked { box-shadow: inset 0 0 0 2px @accent_bg_color; }"
+  ".style-switcher checkbutton:checked { box-shadow: inset 0 0 0 2px var(--accent-bg-color); }"
   ".style-switcher checkbutton.follow { background-image: linear-gradient(to bottom right, #fff 49.99%, #202020 50.01%); }"
   ".style-switcher checkbutton.light { background-color: #fff; }"
   ".style-switcher checkbutton.dark { background-color: #202020; }"
   ".style-switcher checkbutton radio { -gtk-icon-source: none; border: none; background: none; box-shadow: none;"
   "  min-width: 12px; min-height: 12px; padding: 2px; transform: translate(27px, 14px); }"
   ".style-switcher checkbutton radio:checked { -gtk-icon-source: -gtk-icontheme('object-select-symbolic');"
-  "  background-color: @accent_bg_color; color: @accent_fg_color; border-radius: 9999px; }"
+  "  background-color: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 9999px; }"
   /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
   "window.dropdown-overlay, window.dropdown-overlay.background { background: none; box-shadow: none; }"
   /* The dropdown placed by its X11 window (X11, XWayland): no shadow around

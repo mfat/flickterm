@@ -17,11 +17,10 @@ ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  gcc
 BuildRequires:  meson >= 1.1
-BuildRequires:  pkgconfig(glib-2.0) >= 2.80
-BuildRequires:  pkgconfig(gtk4) >= 4.14
-BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
-BuildRequires:  pkgconfig(fontconfig)
-BuildRequires:  pkgconfig(pangoft2)
+BuildRequires:  pkgconfig(glib-2.0) >= 2.84
+BuildRequires:  pkgconfig(gtk4) >= 4.18
+BuildRequires:  pkgconfig(libadwaita-1) >= 1.7
+BuildRequires:  pkgconfig(pango) >= 1.56
 BuildRequires:  pkgconfig(x11)
 BuildRequires:  pkgconfig(libpeas-2)
 BuildRequires:  pkgconfig(gtk4-layer-shell-0)

@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   linux:
-    # Ubuntu 24.04 has exactly the minimums: GTK 4.14, libadwaita 1.5.
+    # Debian 13 has exactly the minimums: GLib 2.84, GTK 4.18, libadwaita 1.7.
     strategy:
       fail-fast: false
       matrix:
@@ -29,17 +29,21 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
+    container: debian:13
     steps:
+      - name: Tools
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl
+
       - uses: actions/checkout@v4
 
       - name: Dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
+          apt-get install -y --no-install-recommends \
+            meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev libpango1.0-dev \
             desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
-            xdotool x11-utils imagemagick zsh fish libx11-dev \
-            libpeas-2-dev python3-gi gobject-introspection libgirepository1.0-dev
+            xdotool x11-utils imagemagick zsh fish libx11-dev procps \
+            libpeas-2-dev python3-gi gir1.2-gtk-4.0 gobject-introspection libgirepository1.0-dev \
+            libgtk4-layer-shell-dev
 
       - name: libghostty-vt (prebuilt, pinned)
         run: scripts/fetch-libghostty-vt.sh
