@@ -92,6 +92,11 @@
       <summary>Dropdown terminal height</summary>
       <description>Percent of the screen's height.</description>
     </key>
+    <key name="enabled-plugins" type="as">
+      <default>[]</default>
+      <summary>Plugins that are on</summary>
+      <description>Module names of the plugins that run (Preferences > Plugins).</description>
+    </key>
     <key name="restore-session" type="b">
       <default>false</default>
       <summary>Restore windows and tabs</summary>

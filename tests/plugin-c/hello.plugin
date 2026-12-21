@@ -1,0 +1,6 @@
+[Plugin]
+Module=hello
+Name=Hello
+Description=A test plugin in C: a bottom panel.
+Authors=mFat
+Copyright=© 2026 mFat

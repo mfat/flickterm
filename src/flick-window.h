@@ -5,6 +5,7 @@
 
 #include "flick-application.h"
 #include "flick-pane.h"
+#include "flickterm-plugin.h"
 
 G_BEGIN_DECLS
 
@@ -44,6 +45,19 @@ FlickWindow *flick_window_new_from_saved (FlickApplication   *app,
 /* Bring @pane into view: its tab selected, the window raised, focus. */
 void         flick_window_show_pane    (FlickWindow *self,
                                         FlickPane   *pane);
+
+/* For plugins (flickterm-plugin.h): panels and widget tabs. */
+void         flick_window_add_panel      (FlickWindow            *self,
+                                          GtkWidget              *widget,
+                                          const char             *title,
+                                          const char             *icon_name,
+                                          FlicktermPanelPosition  position);
+void         flick_window_remove_panel   (FlickWindow            *self,
+                                          GtkWidget              *widget);
+void         flick_window_add_widget_tab (FlickWindow            *self,
+                                          GtkWidget              *widget,
+                                          const char             *title);
+FlickPane   *flick_window_get_active_pane (FlickWindow           *self);
 
 /* For a pane's own header buttons. */
 void         flick_window_close_pane (FlickWindow *self,

@@ -3,6 +3,7 @@
 
 #include "flick-appearance.h"
 #include "flick-fonts.h"
+#include "flick-plugins.h"
 #include "flick-preferences.h"
 #include "flick-theme.h"
 
@@ -234,6 +235,9 @@ flick_preferences_new (GSettings *settings)
   adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog),
                               ADW_PREFERENCES_PAGE (flick_preferences_shortcuts_page (settings,
                                                                                       ADW_PREFERENCES_DIALOG (dialog))));
+  GtkWidget *plugins = flick_plugins_preferences_page (FLICK_APPLICATION (g_application_get_default ()));
+  if (plugins != NULL)
+    adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (plugins));
   adw_preferences_dialog_set_search_enabled (ADW_PREFERENCES_DIALOG (dialog), TRUE);
   return dialog;
 }

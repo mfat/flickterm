@@ -3,9 +3,11 @@
 
 #include <glib/gi18n.h>
 
+#include "flick-plugins.h"
 #include "flick-shortcuts.h"
 #include "flick-tab.h"
 #include "flick-window.h"
+#include "flickterm-plugin.h"
 
 struct _FlickWindow
 {
@@ -13,6 +15,17 @@ struct _FlickWindow
 
   AdwTabView *view;
   AdwToolbarView *toolbar;
+
+  /* Panels (plugins): left, right, bottom. Each a stack with a switcher,
+   * shown with a toggle in the header bar once it has a panel. */
+  struct {
+    GtkWidget *box;
+    GtkStack *stack;
+    GtkWidget *switcher;
+    GtkWidget *toggle;
+  } panels[3];
+  AdwOverlaySplitView *left_split, *right_split;
+  GtkPaned *bottom_split;
   AdwHeaderBar *header;
   GtkWidget *restore_button;   /* "Leave Fullscreen", in full screen only */
   GBinding *title_binding;     /* window title <- selected page title */
@@ -37,11 +50,18 @@ G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 
 #define ZOOM_STEP 1.1
 
+/* The terminals' tab on @page, or NULL: a plugin's widget can be a tab. */
+static FlickTab *
+tab_of (AdwTabPage *page)
+{
+  GtkWidget *child = page != NULL ? adw_tab_page_get_child (page) : NULL;
+  return FLICK_IS_TAB (child) ? FLICK_TAB (child) : NULL;
+}
+
 static FlickTab *
 selected_tab (FlickWindow *self)
 {
-  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
-  return page != NULL ? FLICK_TAB (adw_tab_page_get_child (page)) : NULL;
+  return tab_of (adw_tab_view_get_selected_page (self->view));
 }
 
 static FlickPane *
@@ -197,7 +217,7 @@ close_page_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
 static gboolean
 on_close_page (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
 {
-  g_autoptr (GList) panes = flick_tab_get_panes (FLICK_TAB (adw_tab_page_get_child (page)));
+  g_autoptr (GList) panes = tab_of (page) != NULL ? flick_tab_get_panes (tab_of (page)) : NULL;
 
   confirm_close (self, panes, _("Close Tab?"), _("this tab"),
                  close_page_confirmed, g_object_ref (page), g_object_unref);
@@ -241,7 +261,8 @@ flick_window_close_request (GtkWindow *window)
       for (guint i = 0; i < (guint) adw_tab_view_get_n_pages (self->view); i++)
         {
           AdwTabPage *page = adw_tab_view_get_nth_page (self->view, (int) i);
-          panes = g_list_concat (panes, flick_tab_get_panes (FLICK_TAB (adw_tab_page_get_child (page))));
+          if (tab_of (page) != NULL)
+            panes = g_list_concat (panes, flick_tab_get_panes (tab_of (page)));
         }
       /* The answer may come at once (nothing running): then close below. */
       confirm_close (self, panes, _("Close Window?"), _("this window"),
@@ -399,6 +420,8 @@ static void on_notify_request (FlickTab *tab, FlickPane *pane, const char *title
 static void
 on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
+  if (tab_of (page) == NULL)
+    return;   /* a plugin's widget */
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
   g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
   g_signal_connect (adw_tab_page_get_child (page), "command-done", G_CALLBACK (on_command_done), self);
@@ -518,7 +541,8 @@ flick_window_save (FlickWindow *self)
   g_variant_builder_init (&tabs, G_VARIANT_TYPE ("av"));
   for (int i = 0; i < n; i++)
     {
-      GVariant *tree = flick_tab_save (FLICK_TAB (adw_tab_page_get_child (adw_tab_view_get_nth_page (self->view, i))));
+      FlickTab *tab = tab_of (adw_tab_view_get_nth_page (self->view, i));
+      GVariant *tree = tab != NULL ? flick_tab_save (tab) : NULL;   /* plugin tabs are the plugin's */
       if (tree != NULL)
         g_variant_builder_add (&tabs, "v", tree);
     }
@@ -589,6 +613,100 @@ flick_window_new_tab (FlickWindow        *self,
                                     cwd != NULL ? cwd : self->cwd);
   add_tab (self, pane);
   return pane;
+}
+
+/* Panels. */
+
+static void
+update_panel_area (FlickWindow *self, FlicktermPanelPosition position)
+{
+  g_autoptr (GtkSelectionModel) pages = gtk_stack_get_pages (self->panels[position].stack);
+  guint n = g_list_model_get_n_items (G_LIST_MODEL (pages));
+  gboolean any = n > 0;
+  gboolean shown = any && gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (self->panels[position].toggle));
+
+  gtk_widget_set_visible (self->panels[position].toggle, any);
+  gtk_widget_set_visible (self->panels[position].switcher, n > 1);
+  switch (position)
+    {
+    case FLICKTERM_PANEL_LEFT:   adw_overlay_split_view_set_show_sidebar (self->left_split, shown); break;
+    case FLICKTERM_PANEL_RIGHT:  adw_overlay_split_view_set_show_sidebar (self->right_split, shown); break;
+    case FLICKTERM_PANEL_BOTTOM: gtk_widget_set_visible (self->panels[position].box, shown); break;
+    }
+}
+
+static void
+on_panel_toggled (GtkToggleButton *button, FlickWindow *self)
+{
+  for (int i = 0; i < 3; i++)
+    if (self->panels[i].toggle == GTK_WIDGET (button))
+      update_panel_area (self, i);
+}
+
+void
+flick_window_add_panel (FlickWindow            *self,
+                        GtkWidget              *widget,
+                        const char             *title,
+                        const char             *icon_name,
+                        FlicktermPanelPosition  position)
+{
+  GtkStackPage *page;
+
+  g_return_if_fail (position <= FLICKTERM_PANEL_BOTTOM);
+  page = gtk_stack_add_titled (self->panels[position].stack, widget, NULL, title);
+  if (icon_name != NULL)
+    gtk_stack_page_set_icon_name (page, icon_name);
+  gtk_stack_set_visible_child (self->panels[position].stack, widget);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (self->panels[position].toggle), TRUE);
+  update_panel_area (self, position);
+  g_debug ("panel added: %s", title);
+}
+
+void
+flick_window_remove_panel (FlickWindow *self,
+                           GtkWidget   *widget)
+{
+  for (int i = 0; i < 3; i++)
+    if (gtk_widget_get_parent (widget) == GTK_WIDGET (self->panels[i].stack))
+      {
+        gtk_stack_remove (self->panels[i].stack, widget);
+        update_panel_area (self, i);
+        g_debug ("panel removed");
+        return;
+      }
+}
+
+void
+flick_window_add_widget_tab (FlickWindow *self,
+                             GtkWidget   *widget,
+                             const char  *title)
+{
+  AdwTabPage *page = adw_tab_view_add_page (self->view, widget, adw_tab_view_get_selected_page (self->view));
+  adw_tab_page_set_title (page, title);
+  adw_tab_view_set_selected_page (self->view, page);
+}
+
+static GtkWidget *
+build_panel_area (FlickWindow *self, FlicktermPanelPosition position, const char *icon, const char *tooltip)
+{
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+
+  self->panels[position].stack = GTK_STACK (gtk_stack_new ());
+  gtk_widget_set_vexpand (GTK_WIDGET (self->panels[position].stack), TRUE);
+  self->panels[position].switcher = gtk_stack_switcher_new ();
+  gtk_stack_switcher_set_stack (GTK_STACK_SWITCHER (self->panels[position].switcher), self->panels[position].stack);
+  gtk_widget_set_visible (self->panels[position].switcher, FALSE);
+  gtk_box_append (GTK_BOX (box), self->panels[position].switcher);
+  gtk_box_append (GTK_BOX (box), GTK_WIDGET (self->panels[position].stack));
+  gtk_widget_add_css_class (box, "panel-area");
+  self->panels[position].box = box;
+
+  self->panels[position].toggle = gtk_toggle_button_new ();
+  gtk_button_set_icon_name (GTK_BUTTON (self->panels[position].toggle), icon);
+  gtk_widget_set_tooltip_text (self->panels[position].toggle, tooltip);
+  gtk_widget_set_visible (self->panels[position].toggle, FALSE);
+  g_signal_connect (self->panels[position].toggle, "toggled", G_CALLBACK (on_panel_toggled), self);
+  return box;
 }
 
 /* Pane operations, for the pane headers' buttons and the actions below. */
@@ -1111,6 +1229,12 @@ flick_window_init (FlickWindow *self)
   gtk_widget_set_visible (self->restore_button, FALSE);
   adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->restore_button);
   adw_header_bar_pack_end (ADW_HEADER_BAR (header), build_menu_button ());
+  GtkWidget *left = build_panel_area (self, FLICKTERM_PANEL_LEFT, "sidebar-show-symbolic", _("Left Panel"));
+  GtkWidget *right = build_panel_area (self, FLICKTERM_PANEL_RIGHT, "sidebar-show-right-symbolic", _("Right Panel"));
+  GtkWidget *bottom = build_panel_area (self, FLICKTERM_PANEL_BOTTOM, "view-dual-symbolic", _("Bottom Panel"));
+  adw_header_bar_pack_start (ADW_HEADER_BAR (header), self->panels[FLICKTERM_PANEL_LEFT].toggle);
+  adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->panels[FLICKTERM_PANEL_RIGHT].toggle);
+  adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->panels[FLICKTERM_PANEL_BOTTOM].toggle);
 
   self->view = ADW_TAB_VIEW (adw_tab_view_new ());
   /* The shortcuts are flickterm's (flick-shortcuts.c), not AdwTabView's. */
@@ -1148,7 +1272,23 @@ flick_window_init (FlickWindow *self)
   adw_toolbar_view_set_top_bar_style (self->toolbar, ADW_TOOLBAR_RAISED);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (bar));
-  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->view));
+  /* Terminals in the middle; panels left, right and under them. */
+  self->bottom_split = GTK_PANED (gtk_paned_new (GTK_ORIENTATION_VERTICAL));
+  gtk_paned_set_start_child (self->bottom_split, GTK_WIDGET (self->view));
+  gtk_paned_set_end_child (self->bottom_split, bottom);
+  gtk_paned_set_shrink_end_child (self->bottom_split, FALSE);
+  gtk_paned_set_resize_end_child (self->bottom_split, FALSE);
+  gtk_widget_set_visible (bottom, FALSE);
+  self->right_split = ADW_OVERLAY_SPLIT_VIEW (adw_overlay_split_view_new ());
+  adw_overlay_split_view_set_sidebar_position (self->right_split, GTK_PACK_END);
+  adw_overlay_split_view_set_sidebar (self->right_split, right);
+  adw_overlay_split_view_set_content (self->right_split, GTK_WIDGET (self->bottom_split));
+  adw_overlay_split_view_set_show_sidebar (self->right_split, FALSE);
+  self->left_split = ADW_OVERLAY_SPLIT_VIEW (adw_overlay_split_view_new ());
+  adw_overlay_split_view_set_sidebar (self->left_split, left);
+  adw_overlay_split_view_set_content (self->left_split, GTK_WIDGET (self->right_split));
+  adw_overlay_split_view_set_show_sidebar (self->left_split, FALSE);
+  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->left_split));
   adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
   gtk_widget_add_controller (GTK_WIDGET (self), flick_shortcuts_new_controller ());
@@ -1174,6 +1314,7 @@ flick_window_new (FlickApplication   *app,
 
   self->env = g_strdupv ((char **) envp);
   self->cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
+  flick_plugins_attach (self);
   return self;
 }
 
@@ -1182,4 +1323,10 @@ flick_window_note_request (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
+}
+
+FlickPane *
+flick_window_get_active_pane (FlickWindow *self)
+{
+  return active_pane (self);
 }

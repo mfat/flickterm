@@ -10,6 +10,11 @@ config_h.set('HAVE_FONTCONFIG', fontconfig.found())
 # Dropdown placement: layer-shell on Wayland (optional), Xlib on X11.
 layer_shell = dependency('gtk4-layer-shell-0', required: false)
 config_h.set('HAVE_GTK4_LAYER_SHELL', layer_shell.found())
+# Plugins: libpeas 2 (optional).
+peas = dependency('libpeas-2', required: get_option('plugins'))
+config_h.set('HAVE_PLUGINS', peas.found())
+config_h.set_quoted('PLUGINS_DIR', prefix / get_option('libdir') / 'flickterm' / 'plugins')
+config_h.set_quoted('PRIVATE_TYPELIB_DIR', prefix / private_libdir / 'girepository-1.0')
 x11 = dependency('gtk4-x11', required: false).found() ? dependency('x11', required: false) : dependency('', required: false)
 configure_file(output: 'config.h', configuration: config_h)
 
@@ -25,6 +30,15 @@ resources = gnome.compile_resources('flickterm-resources',
   extra_args: ['--manual-register'],
 )
 
+# The private libraries (libflickterm-plugin-1, and libghostty-vt when
+# bundled) are found through the RUNPATH; on Windows they sit beside the .exe.
+private_rpath = ''
+if host_machine.system() == 'darwin'
+  private_rpath = '@loader_path' / '..' / private_libdir
+elif host_machine.system() != 'windows'
+  private_rpath = '$ORIGIN' / '..' / private_libdir
+endif
+
 flickterm_exe = executable('flickterm',
   resources,
   'main.c',
@@ -37,6 +51,7 @@ flickterm_exe = executable('flickterm',
   'flick-host.c',
   'flick-instance.c',
   'flick-pane.c',
+  'flick-plugins.c',
   'flick-preferences.c',
   'flick-preferences-profiles.c',
   'flick-preferences-shortcuts.c',
@@ -48,12 +63,12 @@ flickterm_exe = executable('flickterm',
   'flick-tab.c',
   'flick-theme.c',
   'flick-window.c',
-  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, x11],
+  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, x11, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],
   # The private libghostty-vt copy (see the top-level meson.build).
-  install_rpath: bundle_libghostty_vt ? '$ORIGIN' / '..' / private_libdir : '',
+  install_rpath: private_rpath,
   install: true,
 )
 

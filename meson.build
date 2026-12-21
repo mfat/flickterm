@@ -33,8 +33,12 @@ add_project_arguments(
 )
 
 subdir('vendor')
+subdir('plugin-api')
 subdir('src')
 subdir('data')
+if get_option('plugins').allowed() and dependency('libpeas-2', required: false).found()
+  subdir('plugins')
+endif
 subdir('tests')
 
 if bundle_libghostty_vt

@@ -98,11 +98,20 @@ over a bundled one of the same name. Preferences picks one theme for the light
 style and one for the dark, and the style follows the system unless you pick
 one.
 
+## Plugins
+
+Plugins in Python or C (libpeas 2) add side panels, bottom panels and tabs;
+switch them on in Preferences > Plugins. flickterm comes with one, Files: the
+active terminal's directory in a side panel. To write one, see
+[docs/PLUGINS.md](docs/PLUGINS.md). Building without libpeas
+(`-Dplugins=disabled`) leaves plugins out.
+
 ## Layout
 
 - `src/` — the app: single-instance `FlickApplication`; `FlickWindow` (tabs),
   `FlickTab` (a tree of splits), `FlickPane` (one terminal); `flick-process.c`
   (is a program running, per platform)
+- `plugin-api/` — `libflickterm-plugin-1`, the plugin API (GObject introspection: `Flickterm` 1); `plugins/` — plugins that ship with flickterm
 - `vendor/gtkghostty/` — vendored gtkghostty (see `VENDORED`), compiled statically into the binary
 - `scripts/fetch-libghostty-vt.sh` — the pinned prebuilt libghostty-vt
 - `data/` — desktop file, D-Bus service, metainfo, icon (placeholder)

@@ -100,7 +100,10 @@ update this file when one is made.
   cmd on Windows.
 - **Plugins** through libpeas, in **C and Python**. Plugins can add GTK widgets
   (a file manager, a text editor, ...) as **side panels, bottom panels or
-  tabs**.
+  tabs**. Done as a small library, `libflickterm-plugin-1` (introspected as
+  `Flickterm` 1), whose `WindowAddin` is loaded per window; the engine starts
+  only when a plugin is switched on. Python plugins need PyGObject, so for
+  now they work on Linux only; C plugins work everywhere.
 
 ## v0.1 scope
 

@@ -1,0 +1,8 @@
+[Plugin]
+Module=files
+Loader=python
+Name=Files
+Description=A side panel with the files in the active terminal's directory; double-click one to type its name there.
+Authors=mFat
+Copyright=© 2026 mFat
+Website=https://github.com/mfat/flickterm

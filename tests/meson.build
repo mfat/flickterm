@@ -108,3 +108,23 @@ test('dropdown', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, with libpeas: plugins in Python and C, with throwaway settings.
+if peas.found() and host_machine.system() == 'linux'
+  hello_plugin = shared_module('hello', 'plugin-c/hello.c',
+    dependencies: [peas, plugin_api_dep],
+    install: false,
+  )
+  configure_file(input: 'plugin-c/hello.plugin', output: 'hello.plugin', copy: true)
+  plugins_env = env
+  plugins_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'plugin-api')
+  test('plugins', python,
+    args: [files('plugins.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root() / 'plugins' / 'files', meson.current_build_dir()],
+    env: plugins_env,
+    depends: hello_plugin,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
+endif

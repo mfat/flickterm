@@ -9,6 +9,7 @@
 #include "flick-dropdown.h"
 #include "flick-hotkey.h"
 #include "flick-instance.h"
+#include "flick-plugins.h"
 #include "flick-preferences.h"
 #include "flick-profile.h"
 #include "flick-window.h"
@@ -744,6 +745,8 @@ flick_application_startup (GApplication *app)
                 : (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
                 : "single instance");
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
+  flick_plugins_set_host ();
+  flick_plugins_start (FLICK_APPLICATION (app), FALSE);   /* only if one is enabled */
 
   /* Background mode, from the setting. The login item is written when the
    * setting changes (on_background_changed), so a normal start touches no
