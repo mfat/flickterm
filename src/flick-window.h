@@ -59,6 +59,11 @@ void         flick_window_add_widget_tab (FlickWindow            *self,
                                           const char             *title);
 FlickPane   *flick_window_get_active_pane (FlickWindow           *self);
 
+/* The dropdown's overlay mode: full screen, see-through, terminals in the
+ * top @height pixels, clicks below pass through (flick-dropdown.c). */
+void         flick_window_set_overlay     (FlickWindow           *self,
+                                           int                    height);
+
 /* For a pane's own header buttons. */
 void         flick_window_close_pane (FlickWindow *self,
                                       FlickPane   *pane);

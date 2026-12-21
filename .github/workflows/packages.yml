@@ -162,7 +162,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev \
+            meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev libgtk4-layer-shell-dev \
             gobject-introspection libgirepository1.0-dev libx11-dev libfontconfig-dev patchelf \
             librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
             libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus

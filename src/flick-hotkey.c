@@ -18,17 +18,26 @@
 #ifdef G_OS_WIN32
 # include <windows.h>
 #endif
+#ifdef __APPLE__
+# include "flick-macos.h"
+#endif
 
 static FlickApplication *the_app;
 static guint keyval;
 static GdkModifierType mods;
 
 static void
+fire_with_token (const char *token)
+{
+  g_debug ("hotkey: dropdown%s", token != NULL ? " (with an activation token)" : "");
+  if (the_app != NULL)
+    flick_dropdown_toggle_with_token (the_app, token);
+}
+
+static void
 fire (void)
 {
-  g_debug ("hotkey: dropdown");
-  if (the_app != NULL)
-    flick_dropdown_toggle (the_app);
+  fire_with_token (NULL);
 }
 
 /* ---------------------------------------------- Wayland: the portal */
@@ -116,11 +125,15 @@ static void
 on_activated (GDBusConnection *bus, const char *sender, const char *path, const char *iface,
               const char *signal, GVariant *parameters, gpointer data)
 {
-  const char *session = NULL, *id = NULL;
+  const char *session = NULL, *id = NULL, *token = NULL;
+  guint64 timestamp = 0;
+  g_autoptr (GVariant) options = NULL;
 
-  g_variant_get (parameters, "(&o&sta{sv})", &session, &id, NULL, NULL);
+  g_variant_get (parameters, "(&o&st@a{sv})", &session, &id, &timestamp, &options);
+  /* The desktop's permission to take the focus (newer portals). */
+  g_variant_lookup (options, "activation_token", "&s", &token);
   if (g_strcmp0 (session, portal_session) == 0 && g_str_equal (id, SHORTCUT_ID))
-    fire ();
+    fire_with_token (token);
 }
 
 static void
@@ -462,6 +475,9 @@ flick_hotkey_stop (void)
     return;
   running = FALSE;
   portal_stop ();
+#ifdef __APPLE__
+  flick_macos_hotkey_stop ();
+#endif
 #ifdef GDK_WINDOWING_X11
   x11_stop ();
 #endif
@@ -485,6 +501,11 @@ flick_hotkey_start (FlickApplication *app,
     }
 #ifdef G_OS_WIN32
   running = win32_start ();
+  return running;
+#endif
+#ifdef __APPLE__
+  (void) display;
+  running = flick_macos_hotkey_start (keyval, mods, fire);
   return running;
 #endif
 #ifdef GDK_WINDOWING_X11

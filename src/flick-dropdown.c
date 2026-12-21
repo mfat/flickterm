@@ -14,11 +14,18 @@
 # include <gdk/win32/gdkwin32.h>
 # include <windows.h>
 #endif
+#ifdef GDK_WINDOWING_WAYLAND
+# include <gdk/wayland/gdkwayland.h>
+#endif
 #ifdef HAVE_GTK4_LAYER_SHELL
 # include <gtk4-layer-shell.h>
 #endif
+#ifdef __APPLE__
+# include "flick-macos.h"
+#endif
 
 static FlickWindow *dropdown;   /* weak */
+static gboolean overlay;        /* Wayland without layer-shell: see flick_window_set_overlay() */
 
 static GSettings *
 app_settings (void)
@@ -37,9 +44,9 @@ height_percent (void)
 /* The monitor the dropdown belongs on: the one with the pointer if GDK can
  * tell (X11), else the first. */
 static GdkMonitor *
-target_monitor (void)
+target_monitor (GdkDisplay *display)
 {
-  GListModel *monitors = gdk_display_get_monitors (gdk_display_get_default ());
+  GListModel *monitors = gdk_display_get_monitors (display);
   GdkMonitor *first = g_list_model_get_n_items (monitors) > 0 ? g_list_model_get_item (monitors, 0) : NULL;
 
   if (first != NULL)
@@ -51,13 +58,24 @@ target_monitor (void)
 static void
 place (FlickWindow *window)
 {
-  GdkMonitor *monitor = target_monitor ();
+  GdkMonitor *monitor = target_monitor (gtk_widget_get_display (GTK_WIDGET (window)));
   GdkRectangle area = { 0, 0, 1280, 800 };
   int height;
 
   if (monitor != NULL)
     gdk_monitor_get_geometry (monitor, &area);
   height = area.height * height_percent () / 100;
+  g_debug ("dropdown: place at %d,%d %dx%d", area.x, area.y, area.width, height);
+  if (overlay)
+    {
+      /* Full screen on that monitor; the terminals take the top part. */
+      flick_window_set_overlay (window, height);
+      if (monitor != NULL)
+        gtk_window_fullscreen_on_monitor (GTK_WINDOW (window), monitor);
+      else
+        gtk_window_fullscreen (GTK_WINDOW (window));
+      return;
+    }
   gtk_window_set_default_size (GTK_WINDOW (window), area.width, height);
 
 #ifdef HAVE_GTK4_LAYER_SHELL
@@ -95,14 +113,99 @@ place (FlickWindow *window)
       return;
     }
 #endif
-  (void) surface;   /* Wayland without layer-shell (GNOME), macOS: where the system puts it */
+#ifdef __APPLE__
+  flick_macos_place_dropdown (surface, height_percent ());
+  return;
+#endif
+  (void) surface;
 }
+
+#if defined(GDK_WINDOWING_WAYLAND) && defined(GDK_WINDOWING_X11)
+/* XWayland, for "xwayland" placement: a second display, styled like the
+ * first. NULL when there is none. */
+static GdkDisplay *
+xwayland_display (void)
+{
+  static GdkDisplay *display;
+  static gboolean tried;
+  const char *name = g_getenv ("DISPLAY");
+
+  if (tried)
+    return display;
+  tried = TRUE;
+  if (name == NULL || *name == '\0')
+    return NULL;
+  display = gdk_display_open (name);
+  if (display != NULL && !GDK_IS_X11_DISPLAY (display))
+    {
+      gdk_display_close (display);
+      display = NULL;
+    }
+  if (display != NULL)
+    flick_application_style_display (display);
+  g_debug ("dropdown: XWayland display %s", display != NULL ? "open" : "unavailable");
+  return display;
+}
+#endif
+
+/* Wayland with nothing that lets us place a window: GNOME's. */
+static gboolean
+unplaceable_wayland (void)
+{
+#ifdef GDK_WINDOWING_WAYLAND
+  if (!GDK_IS_WAYLAND_DISPLAY (gdk_display_get_default ()))
+    return FALSE;
+# ifdef HAVE_GTK4_LAYER_SHELL
+  if (gtk_layer_is_supported ())
+    return FALSE;
+# endif
+  return TRUE;
+#else
+  return FALSE;
+#endif
+}
+
+#ifdef GDK_WINDOWING_X11
+/* A window manager (GNOME's on XWayland, any on X11) places a new window
+ * itself: move it again once it is on screen. */
+static gboolean
+replace_on_x11 (gpointer data)
+{
+  FlickWindow *window = data;
+  GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (window));
+  if (surface != NULL && GDK_IS_X11_SURFACE (surface) && gtk_widget_get_visible (GTK_WIDGET (window)))
+    place (window);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_mapped (GtkWidget *widget, gpointer data)
+{
+  g_timeout_add_full (G_PRIORITY_DEFAULT, 50, replace_on_x11, g_object_ref (widget), g_object_unref);
+}
+#endif
 
 static FlickWindow *
 create (FlickApplication *app)
 {
   g_auto (GStrv) env = g_get_environ ();   /* not "environ": a macro on Windows */
   FlickWindow *window = flick_window_new (app, (const char * const *) env, g_get_home_dir ());
+  GSettings *settings = app_settings ();
+  g_autofree char *placement = settings != NULL ? g_settings_get_string (settings, "dropdown-wayland-placement")
+                                                : g_strdup ("overlay");
+
+  overlay = FALSE;
+  if (unplaceable_wayland ())
+    {
+#if defined(GDK_WINDOWING_WAYLAND) && defined(GDK_WINDOWING_X11)
+      GdkDisplay *x11 = g_str_equal (placement, "xwayland") ? xwayland_display () : NULL;
+      if (x11 != NULL)
+        gtk_window_set_display (GTK_WINDOW (window), x11);
+      else
+#endif
+        overlay = TRUE;
+      g_debug ("dropdown: Wayland without layer-shell: %s", overlay ? "overlay" : "XWayland");
+    }
 
   gtk_window_set_title (GTK_WINDOW (window), _("flickterm (dropdown)"));
   gtk_widget_add_css_class (GTK_WIDGET (window), "dropdown");
@@ -120,6 +223,9 @@ create (FlickApplication *app)
       gtk_layer_set_keyboard_mode (GTK_WINDOW (window), GTK_LAYER_SHELL_KEYBOARD_MODE_ON_DEMAND);
     }
 #endif
+#ifdef GDK_WINDOWING_X11
+  g_signal_connect (window, "map", G_CALLBACK (on_mapped), NULL);
+#endif
   flick_window_new_tab (window, NULL, NULL);
   g_set_weak_pointer (&dropdown, window);
   return window;
@@ -128,10 +234,21 @@ create (FlickApplication *app)
 void
 flick_dropdown_toggle (FlickApplication *app)
 {
+  flick_dropdown_toggle_with_token (app, NULL);
+}
+
+/* @token: the desktop's permission to take the focus (Wayland's
+ * xdg-activation, which the hotkey portal hands over), or NULL. */
+void
+flick_dropdown_toggle_with_token (FlickApplication *app,
+                                  const char       *token)
+{
   if (dropdown == NULL)
     {
       FlickWindow *window = create (app);
       place (window);
+      if (token != NULL)
+        gtk_window_set_startup_id (GTK_WINDOW (window), token);
       gtk_window_present (GTK_WINDOW (window));
       g_debug ("dropdown: shown (new)");
       return;
@@ -146,6 +263,8 @@ flick_dropdown_toggle (FlickApplication *app)
   else
     {
       place (dropdown);
+      if (token != NULL)
+        gtk_window_set_startup_id (GTK_WINDOW (dropdown), token);
       gtk_window_present (GTK_WINDOW (dropdown));
       g_debug ("dropdown: shown");
     }

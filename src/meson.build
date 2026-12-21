@@ -48,7 +48,17 @@ if host_machine.system() == 'windows'
     include_directories: include_directories('../packaging/windows'))
 endif
 
+# macOS: the dropdown's hotkey and placement, in Objective-C (Cocoa, Carbon).
+macos_sources = []
+macos_deps = []
+if host_machine.system() == 'darwin'
+  add_languages('objc', native: false)
+  macos_sources = files('flick-macos.m')
+  macos_deps = [dependency('appleframeworks', modules: ['Cocoa', 'Carbon']), dependency('gtk4-macos')]
+endif
+
 flickterm_exe = executable('flickterm',
+  macos_sources,
   resources,
   win_icon,
   'main.c',
@@ -75,10 +85,11 @@ flickterm_exe = executable('flickterm',
   'flick-tab.c',
   'flick-theme.c',
   'flick-window.c',
-  dependencies: [layer_shell, gtk, adw, gtkghostty_dep, platform_deps, fontconfig, pangoft2, x11, plugin_api_dep, peas],
+  dependencies: [layer_shell, gtk, adw, macos_deps, gtkghostty_dep, platform_deps, fontconfig, pangoft2, x11, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],
+  objc_args: ['-DG_LOG_DOMAIN="flickterm"', '-Wno-unused-parameter', '-Wno-missing-field-initializers'],
   # The private libghostty-vt copy (see the top-level meson.build).
   install_rpath: private_rpath,
   install: true,

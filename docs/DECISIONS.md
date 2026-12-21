@@ -91,10 +91,14 @@ update this file when one is made.
 - Search in scrollback.
 - Dropdown (Quake) mode on a global hotkey: `flickterm --dropdown` toggles it
   everywhere (bind it in the desktop's settings); the opt-in hotkey
-  (dropdown-hotkey, F12) uses the GlobalShortcuts portal on Wayland, an X
-  key grab on X11 and RegisterHotKey on Windows; none on macOS yet. Placed
-  along the top on X11, Windows and Wayland compositors with layer-shell
-  (optional gtk4-layer-shell); GNOME on Wayland places it itself.
+  (dropdown-hotkey, F12) uses the GlobalShortcuts portal on Wayland (after
+  registering the app ID; a copy that was not installed adds its desktop
+  file), an X key grab on X11, RegisterHotKey on Windows and
+  RegisterEventHotKey on macOS. Placed along the top on X11, Windows, macOS
+  and Wayland compositors with layer-shell (gtk4-layer-shell, in every
+  build). GNOME on Wayland lets no app place a window: there it is a
+  see-through full-screen overlay (covers the top bar while shown) or, as a
+  setting, an XWayland window below the top bar.
 - Desktop notification when a long command finishes in an unseen tab (shell
   integration). Shell integration for bash, zsh and fish (scripts in
   data/shell-integration, injected as Ghostty does: bash --posix with ENV,

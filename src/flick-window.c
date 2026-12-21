@@ -39,6 +39,7 @@ struct _FlickWindow
    * switching tabs, or while something in them has focus. */
   gint64 created;              /* for FLICKTERM_STARTUP_TIME */
   gboolean fullscreen;
+  GtkWidget *overlay_content;  /* the dropdown's overlay mode: what takes clicks */
   double pointer_y;
   guint forced_reveal_id;      /* bars shown for a moment */
 };
@@ -362,6 +363,8 @@ on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   gboolean fullscreen = gtk_window_is_fullscreen (window);
 
   g_debug ("full screen: %s (was %s)", fullscreen ? "on" : "off", self->fullscreen ? "on" : "off");
+  if (self->overlay_content != NULL)
+    return;   /* the dropdown's overlay is full screen only to cover it */
   if (fullscreen == self->fullscreen)
     return;
   self->fullscreen = fullscreen;
@@ -1361,4 +1364,81 @@ FlickPane *
 flick_window_get_active_pane (FlickWindow *self)
 {
   return active_pane (self);
+}
+
+/* The dropdown's overlay mode (Wayland without layer-shell): the window is
+ * full screen and see-through, the terminals take the top @height pixels,
+ * and only they take input: clicks below reach the windows underneath. */
+static void
+update_overlay_input (FlickWindow *self)
+{
+  GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (self));
+  graphene_rect_t bounds;
+  double dx = 0, dy = 0;
+  cairo_rectangle_int_t area;
+  cairo_region_t *region;
+
+  if (surface == NULL || self->overlay_content == NULL
+      || !gtk_widget_compute_bounds (self->overlay_content, GTK_WIDGET (self), &bounds))
+    return;
+  gtk_native_get_surface_transform (GTK_NATIVE (self), &dx, &dy);
+  area.x = (int) (bounds.origin.x + dx);
+  area.y = (int) (bounds.origin.y + dy);
+  area.width = (int) bounds.size.width;
+  area.height = (int) bounds.size.height;
+  region = cairo_region_create_rectangle (&area);
+  gdk_surface_set_input_region (surface, region);
+  cairo_region_destroy (region);
+  g_debug ("dropdown overlay: input %dx%d at %d,%d", area.width, area.height, area.x, area.y);
+}
+
+static gboolean
+overlay_input_idle (gpointer data)
+{
+  update_overlay_input (data);
+  return G_SOURCE_REMOVE;
+}
+
+/* After GTK's own allocation, which sets an input region of its own. */
+static void
+on_overlay_resized (GtkDrawingArea *spacer, int width, int height, FlickWindow *self)
+{
+  g_idle_add_full (G_PRIORITY_DEFAULT_IDLE, overlay_input_idle, g_object_ref (self), g_object_unref);
+}
+
+static void
+on_overlay_mapped (GtkWidget *widget, FlickWindow *self)
+{
+  g_idle_add_full (G_PRIORITY_DEFAULT_IDLE, overlay_input_idle, g_object_ref (self), g_object_unref);
+}
+
+void
+flick_window_set_overlay (FlickWindow *self,
+                          int          height)
+{
+  g_return_if_fail (FLICK_IS_WINDOW (self));
+
+  if (self->overlay_content == NULL)
+    {
+      GtkWidget *content = adw_application_window_get_content (ADW_APPLICATION_WINDOW (self));
+      GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+      GtkWidget *spacer = gtk_drawing_area_new ();
+
+      g_object_ref (content);
+      adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), NULL);
+      gtk_box_append (GTK_BOX (box), content);
+      g_object_unref (content);
+      gtk_widget_set_vexpand (content, FALSE);
+      gtk_widget_set_vexpand (spacer, TRUE);
+      gtk_widget_set_can_target (spacer, FALSE);
+      gtk_box_append (GTK_BOX (box), spacer);
+      adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), box);
+      gtk_widget_add_css_class (GTK_WIDGET (self), "dropdown-overlay");
+      g_signal_connect (spacer, "resize", G_CALLBACK (on_overlay_resized), self);
+      g_signal_connect (self, "map", G_CALLBACK (on_overlay_mapped), self);
+      self->overlay_content = content;
+    }
+  gtk_widget_set_size_request (self->overlay_content, -1, height);
+  if (gtk_widget_get_mapped (GTK_WIDGET (self)))
+    g_idle_add_full (G_PRIORITY_DEFAULT_IDLE, overlay_input_idle, g_object_ref (self), g_object_unref);
 }

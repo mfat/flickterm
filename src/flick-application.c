@@ -6,6 +6,7 @@
 
 #include "flick-application.h"
 #include "flick-autostart.h"
+#include "flick-appearance.h"
 #include "flick-dropdown.h"
 #include "flick-hotkey.h"
 #include "flick-instance.h"
@@ -715,6 +716,11 @@ static const char css[] =
   ".pane-dim { background-color: alpha(black, 0.3); }"
   ".find-box { margin-top: 6px; padding: 4px; border-radius: 12px;"
   "  background-color: @popover_bg_color; box-shadow: 0 2px 8px alpha(black, 0.3); }"
+  /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
+  "window.dropdown-overlay, window.dropdown-overlay.background { background: none; box-shadow: none; }"
+  /* The dropdown placed by its X11 window (X11, XWayland): no shadow around
+   * it, so the window is what shows and sits exactly at the top. */
+  "window.dropdown.csd { box-shadow: none; margin: 0; border-radius: 0; }"
 #ifdef __APPLE__
   /* GTK 4.22 on macOS can leave parts of a window unpainted when it has no
    * rounded clip at the top of its render tree, which libadwaita drops by
@@ -725,6 +731,17 @@ static const char css[] =
 #endif
   ;
 
+static GtkCssProvider *app_css;
+
+void
+flick_application_style_display (GdkDisplay *display)
+{
+  if (app_css != NULL)
+    gtk_style_context_add_provider_for_display (display, GTK_STYLE_PROVIDER (app_css),
+                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  flick_appearance_add_display (flick_appearance_get_default (), display);
+}
+
 static void
 flick_application_startup (GApplication *app)
 {
@@ -732,9 +749,9 @@ flick_application_startup (GApplication *app)
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
   flick_startup_step ("startup: GTK and libadwaita ready");
 
-  g_autoptr (GtkCssProvider) provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (provider, css);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (provider),
+  app_css = gtk_css_provider_new ();
+  gtk_css_provider_load_from_string (app_css, css);
+  gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (app_css),
                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
   /* Only the instance that opens windows starts up: a launch handed to a

@@ -131,6 +131,17 @@ over a bundled one of the same name. Preferences picks one theme for the light
 style and one for the dark, and the style follows the system unless you pick
 one.
 
+## Dropdown terminal
+
+`flickterm --dropdown` shows or hides a terminal along the top of the screen;
+bind it to a key in your desktop's settings, or turn on Preferences > Behavior
+> Global Hotkey (F12 by default; on Wayland the desktop asks you to confirm
+it). It sits at the top on X11, Windows, macOS and Wayland desktops with
+layer-shell (KDE, Sway, Hyprland). GNOME on Wayland lets no app place its
+windows, so there it is a see-through full-screen overlay that covers the top
+bar while shown, or, if you pick it in Preferences, an XWayland window below
+the top bar.
+
 ## Plugins
 
 Plugins in Python or C (libpeas 2) add side panels, bottom panels and tabs;

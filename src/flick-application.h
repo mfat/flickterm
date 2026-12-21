@@ -41,4 +41,7 @@ gint64  flick_startup_elapsed (void);
 /* With FLICKTERM_STARTUP_TIME set: print the time since main() and @step. */
 void    flick_startup_step    (const char *step);
 
+/* A second display (the dropdown through XWayland) gets flickterm's styles. */
+void flick_application_style_display (GdkDisplay *display);
+
 G_END_DECLS

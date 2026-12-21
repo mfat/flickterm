@@ -208,10 +208,17 @@ behaviour_page (GSettings *settings)
   GtkWidget *keys = adw_entry_row_new ();
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (keys), _("Hotkey, such as F12 or <Control>grave"));
   g_settings_bind (settings, "dropdown-shortcut", keys, "text", G_SETTINGS_BIND_DEFAULT);
+  static const char * const placement_values[] = { "overlay", "xwayland", NULL };
+  const char * const placement_labels[] = { _("See-Through Overlay"), _("XWayland Window"), NULL };
+  GtkWidget *placement = choice_row (settings, "dropdown-wayland-placement", _("Placement on GNOME (Wayland)"),
+                                     placement_values, placement_labels, FALSE);
+  adw_action_row_set_subtitle (ADW_ACTION_ROW (placement),
+    _("GNOME lets no app place its windows. The overlay covers the top bar while shown; XWayland keeps it, "
+      "but can look blurry with fractional scaling"));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Dropdown Terminal"),
     switch_row (settings, "dropdown-hotkey", _("Global Hotkey"),
                 _("Shows and hides a terminal along the top of the screen. Or bind “flickterm --dropdown” yourself")),
-    keys, height, NULL)));
+    keys, height, placement, NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
     switch_row (settings, "restore-session", _("Restore Windows and Tabs"),
                 _("Reopen where you left off, each terminal in its directory")),

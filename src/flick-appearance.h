@@ -30,4 +30,8 @@ void             flick_appearance_apply_profile (FlickAppearance    *self,
                                                  const char         *theme_light,
                                                  const char         *theme_dark);
 
+/* The window colours on another display too (the dropdown through XWayland). */
+void             flick_appearance_add_display (FlickAppearance    *self,
+                                               GdkDisplay         *display);
+
 G_END_DECLS

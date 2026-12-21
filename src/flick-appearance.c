@@ -224,3 +224,13 @@ flick_appearance_apply_profile (FlickAppearance    *self,
       pango_font_description_free (desc);
     }
 }
+
+void
+flick_appearance_add_display (FlickAppearance *self,
+                              GdkDisplay      *display)
+{
+  g_return_if_fail (FLICK_IS_APPEARANCE (self));
+  update_window_css (self);   /* makes the provider if needed */
+  gtk_style_context_add_provider_for_display (display, GTK_STYLE_PROVIDER (self->window_css),
+                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+}

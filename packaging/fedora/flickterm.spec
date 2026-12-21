@@ -24,6 +24,7 @@ BuildRequires:  pkgconfig(fontconfig)
 BuildRequires:  pkgconfig(pangoft2)
 BuildRequires:  pkgconfig(x11)
 BuildRequires:  pkgconfig(libpeas-2)
+BuildRequires:  pkgconfig(gtk4-layer-shell-0)
 BuildRequires:  pkgconfig(gobject-introspection-1.0)
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib

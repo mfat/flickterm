@@ -86,6 +86,15 @@
       <summary>Dropdown terminal hotkey keys</summary>
       <description>In GTK accelerator syntax, such as "F12" or "&lt;Control&gt;grave".</description>
     </key>
+    <key name="dropdown-wayland-placement" type="s">
+      <choices>
+        <choice value="overlay"/>
+        <choice value="xwayland"/>
+      </choices>
+      <default>"overlay"</default>
+      <summary>Dropdown terminal on Wayland without layer-shell</summary>
+      <description>Where the compositor lets no app place its windows (GNOME): "overlay", a full-screen window that is see-through and lets clicks pass below the terminal (it covers the top bar while shown); or "xwayland", a window through XWayland, placed at the top like on X11.</description>
+    </key>
     <key name="dropdown-height" type="u">
       <range min="20" max="100"/>
       <default>45</default>
