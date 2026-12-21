@@ -31,6 +31,12 @@ test('smoke', python,
   is_parallel: false,
 )
 
+# How bash is left once the integration script has started it. No display.
+test('shell-startup', python,
+  args: [files('shell_startup.py'), meson.project_source_root() / 'data' / 'shell-integration'],
+  timeout: 60,
+)
+
 # The single instance over a Unix socket (macOS' way, no D-Bus), on Linux
 # too. (Windows uses D-Bus and has no Unix sockets in GIO.)
 if host_machine.system() != 'windows'

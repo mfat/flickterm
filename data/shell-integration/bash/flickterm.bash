@@ -9,6 +9,10 @@
 if [ -n "${FLICKTERM_BASH_INJECT-}" ]; then
     builtin unset ENV FLICKTERM_BASH_INJECT
     builtin set +o posix
+    # What starting in POSIX mode leaves behind: this option, and a history
+    # file of its own. History is read after this script, so it's not too late.
+    builtin shopt -u inherit_errexit 2>/dev/null
+    if [ "${HISTFILE-}" = "$HOME/.sh_history" ]; then HISTFILE="$HOME/.bash_history"; fi
     # bash built with a system bashrc (Debian, Ubuntu, Arch) reads it first;
     # Fedora's is sourced by ~/.bashrc itself.
     if [ -r /etc/bash.bashrc ]; then builtin source /etc/bash.bashrc; fi
