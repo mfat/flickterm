@@ -76,6 +76,10 @@ struct _GtkGhosttyTerminal
   GhosttyTerminal terminal;
   GhosttyRenderState render_state;
   GhosttyRenderStateRowIterator rows;
+  GhosttyRenderStateImageIterator images;   /* Kitty graphics on screen */
+  GArray *placements;          /* ImagePlacement, gathered each frame */
+  GHashTable *textures;        /* image ID -> CachedImage */
+  guint animation_id;          /* the next frame of an animated image */
   GhosttyRenderStateRowCells cells;
   GhosttyKeyEncoder key_encoder;
 
@@ -83,6 +87,7 @@ struct _GtkGhosttyTerminal
   GMenuModel *context_menu_model;
   guint padding_x, padding_y;    /* around the grid, in the background color */
   guint natural_columns, natural_rows;   /* the size asked for: set_grid_size() */
+  int sized_cell_width, sized_cell_height;   /* the cell size libghostty-vt last got */
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
@@ -596,10 +601,15 @@ apply_grid_size (GtkGhosttyTerminal *self, guint columns, guint n_rows)
 {
   columns = CLAMP (columns, 1, G_MAXUINT16);
   n_rows = CLAMP (n_rows, 1, G_MAXUINT16);
-  if (columns == self->columns && n_rows == self->n_rows)
+  /* The same grid with another font is a resize too: libghostty-vt sizes
+   * images and answers pixel size queries from the cell size. */
+  if (columns == self->columns && n_rows == self->n_rows
+      && self->cell_width == self->sized_cell_width && self->cell_height == self->sized_cell_height)
     return;
   self->columns = columns;
   self->n_rows = n_rows;
+  self->sized_cell_width = self->cell_width;
+  self->sized_cell_height = self->cell_height;
   ghostty_terminal_resize (self->terminal, columns, n_rows,
                            MAX (1, self->cell_width), MAX (1, self->cell_height));
   self->hover_row = -1;  /* reflow moved the text it was on */
@@ -1402,6 +1412,278 @@ draw_cursor (GtkGhosttyTerminal *self, GtkSnapshot *snapshot, const GhosttyRende
     }
 }
 
+/* ------------------------------------------------------------- images */
+
+/* Kitty graphics: libghostty-vt parses the protocol, keeps the images and
+ * says where they are on screen (the render state's image list); here they
+ * become textures and are drawn in their layers. */
+
+typedef struct {
+  guint32 image_id;
+  guint64 generation;
+  GhosttyImageLayer layer;
+  gint32 z, column, row;
+  guint32 offset_x, offset_y, width, height, source_x, source_y, source_width, source_height;
+} ImagePlacement;
+
+typedef struct {
+  guint64 generation;
+  GdkTexture *texture;
+} CachedImage;
+
+static void
+cached_image_free (gpointer data)
+{
+  CachedImage *cached = data;
+  g_clear_object (&cached->texture);
+  g_free (cached);
+}
+
+/* libghostty-vt asks the embedder to decode PNG (the Kitty protocol's
+ * f=100, which most image tools send): GTK does, and hands back RGBA in a
+ * buffer from the library's allocator, which then owns it. */
+static bool
+decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *data, size_t length,
+            GhosttySysImage *out)
+{
+  g_autoptr (GBytes) bytes = g_bytes_new_static (data, length);
+  g_autoptr (GdkTexture) texture = gdk_texture_new_from_bytes (bytes, NULL);
+  g_autoptr (GdkTextureDownloader) downloader = NULL;
+  gsize width, height, size;
+  uint8_t *pixels;
+
+  if (texture == NULL)
+    return false;
+  width = (gsize) gdk_texture_get_width (texture);
+  height = (gsize) gdk_texture_get_height (texture);
+  if (width == 0 || height == 0 || width * height > 64u * 1024 * 1024)
+    return false;
+  size = width * height * 4;
+  pixels = ghostty_alloc (allocator, size);
+  if (pixels == NULL)
+    return false;
+  downloader = gdk_texture_downloader_new (texture);
+  gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);   /* straight alpha, as the library wants */
+  gdk_texture_downloader_download_into (downloader, pixels, width * 4);
+  out->width = (uint32_t) width;
+  out->height = (uint32_t) height;
+  out->data = pixels;
+  out->data_len = size;
+  return true;
+}
+
+/* libghostty-vt's own messages, as debug messages (G_MESSAGES_DEBUG=libghostty-vt). */
+static void
+log_message (void *userdata, GhosttySysLogLevel level, const uint8_t *scope, size_t scope_len,
+             const uint8_t *message, size_t message_len)
+{
+  g_log ("libghostty-vt", G_LOG_LEVEL_DEBUG, "%s%.*s%s%.*s",
+         level <= GHOSTTY_SYS_LOG_LEVEL_WARNING ? "warning: " : "",
+         (int) scope_len, (const char *) scope, scope_len > 0 ? ": " : "", (int) message_len, (const char *) message);
+}
+
+static GhosttyKittyGraphics
+kitty_graphics (GtkGhosttyTerminal *self)
+{
+  GhosttyKittyGraphics graphics = NULL;
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &graphics);
+  return graphics;
+}
+
+/* The image as a texture: made again only when its pixels changed. */
+static GdkTexture *
+image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
+{
+  CachedImage *cached = g_hash_table_lookup (self->textures, GUINT_TO_POINTER (id));
+  GhosttyKittyGraphics graphics;
+  GhosttyKittyGraphicsImage image;
+  uint32_t width = 0, height = 0;
+  GhosttyKittyImageFormat format = GHOSTTY_KITTY_IMAGE_FORMAT_RGBA;
+  GhosttyString pixels = { 0 };
+  const GhosttyKittyGraphicsImageData keys[] = {
+    GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT,
+    GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS,
+  };
+  void *values[] = { &width, &height, &format, &pixels };
+  g_autoptr (GBytes) bytes = NULL;
+  gsize channels;
+  GdkMemoryFormat memory_format;
+
+  if (cached != NULL && cached->generation == generation)
+    return cached->texture;
+  graphics = kitty_graphics (self);
+  image = graphics != NULL ? ghostty_kitty_graphics_image (graphics, id) : NULL;
+  if (image == NULL
+      || ghostty_kitty_graphics_image_get_multi (image, G_N_ELEMENTS (keys), keys, values, NULL) != GHOSTTY_SUCCESS
+      || width == 0 || height == 0 || (guint64) width * height > 64u * 1024 * 1024)
+    return NULL;
+  channels = format == GHOSTTY_KITTY_IMAGE_FORMAT_RGB ? 3
+             : format == GHOSTTY_KITTY_IMAGE_FORMAT_RGBA ? 4
+             : format == GHOSTTY_KITTY_IMAGE_FORMAT_GRAY_ALPHA ? 2
+             : format == GHOSTTY_KITTY_IMAGE_FORMAT_GRAY ? 1 : 0;
+  if (channels == 0 || (guint64) width * height * channels != pixels.len)
+    return NULL;
+  if (channels >= 3)
+    {
+      /* The pixels are borrowed until the terminal changes: copied. */
+      bytes = g_bytes_new (pixels.ptr, pixels.len);
+      memory_format = channels == 4 ? GDK_MEMORY_R8G8B8A8 : GDK_MEMORY_R8G8B8;
+    }
+  else
+    {
+      /* Gray (and alpha) to RGBA. */
+      guint8 *rgba = g_malloc ((gsize) width * height * 4);
+      for (gsize i = 0; i < (gsize) width * height; i++)
+        {
+          const guint8 *source = pixels.ptr + i * channels;
+          rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = source[0];
+          rgba[i * 4 + 3] = channels == 2 ? source[1] : 255;
+        }
+      bytes = g_bytes_new_take (rgba, (gsize) width * height * 4);
+      channels = 4;
+      memory_format = GDK_MEMORY_R8G8B8A8;
+    }
+  if (cached == NULL)
+    {
+      cached = g_new0 (CachedImage, 1);
+      g_hash_table_insert (self->textures, GUINT_TO_POINTER (id), cached);
+    }
+  g_clear_object (&cached->texture);
+  cached->texture = gdk_memory_texture_new ((int) width, (int) height, memory_format, bytes, width * channels);
+  cached->generation = generation;
+  return cached->texture;
+}
+
+static gint
+by_z (gconstpointer a, gconstpointer b)
+{
+  const ImagePlacement *pa = a, *pb = b;
+  return pa->z < pb->z ? -1 : pa->z > pb->z;
+}
+
+/* The placements on screen, from the render state just updated; textures
+ * of images no longer shown are let go. */
+static void
+gather_images (GtkGhosttyTerminal *self)
+{
+  GHashTableIter iter;
+  gpointer key;
+
+  g_array_set_size (self->placements, 0);
+  if (ghostty_render_state_get (self->render_state, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &self->images)
+      == GHOSTTY_SUCCESS)
+    while (ghostty_render_state_image_iterator_next (self->images))
+      {
+        ImagePlacement placement = { 0 };
+        GhosttyImageLayer layer = GHOSTTY_IMAGE_LAYER_ABOVE_TEXT;
+        GhosttyImageProtocol protocol = GHOSTTY_IMAGE_PROTOCOL_KITTY;
+        const GhosttyRenderStateImageData keys[] = {
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_PROTOCOL, GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, GHOSTTY_RENDER_STATE_IMAGE_DATA_LAYER,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_Z, GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_COL,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_ROW, GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_X,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y, GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_X,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_Y, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_WIDTH,
+          GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_HEIGHT,
+        };
+        void *values[] = {
+          &protocol, &placement.image_id, &placement.generation, &layer, &placement.z, &placement.column,
+          &placement.row, &placement.offset_x, &placement.offset_y, &placement.width, &placement.height,
+          &placement.source_x, &placement.source_y, &placement.source_width, &placement.source_height,
+        };
+        if (ghostty_render_state_image_get_multi (self->images, G_N_ELEMENTS (keys), keys, values, NULL)
+              != GHOSTTY_SUCCESS
+            || protocol != GHOSTTY_IMAGE_PROTOCOL_KITTY || placement.width == 0 || placement.height == 0)
+          continue;
+        placement.layer = layer;
+        g_array_append_val (self->placements, placement);
+      }
+  g_array_sort (self->placements, by_z);
+  g_hash_table_iter_init (&iter, self->textures);
+  while (g_hash_table_iter_next (&iter, &key, NULL))
+    {
+      gboolean shown = FALSE;
+      for (guint i = 0; i < self->placements->len && !shown; i++)
+        shown = g_array_index (self->placements, ImagePlacement, i).image_id == GPOINTER_TO_UINT (key);
+      if (!shown)
+        g_hash_table_iter_remove (&iter);
+    }
+}
+
+/* The images of @layer, in z order, cut to the grid. */
+static void
+draw_images (GtkGhosttyTerminal *self, GtkSnapshot *snapshot, GhosttyImageLayer layer, int cw, int ch)
+{
+  gboolean clipped = FALSE;
+
+  for (guint i = 0; i < self->placements->len; i++)
+    {
+      const ImagePlacement *p = &g_array_index (self->placements, ImagePlacement, i);
+      GdkTexture *texture;
+      graphene_rect_t dest;
+      int image_width, image_height;
+
+      if (p->layer != layer || (texture = image_texture (self, p->image_id, p->generation)) == NULL)
+        continue;
+      if (!clipped)
+        {
+          gtk_snapshot_push_clip (snapshot, &GRAPHENE_RECT_INIT (0, 0, (float) (self->columns * cw),
+                                                                (float) (self->n_rows * ch)));
+          clipped = TRUE;
+        }
+      image_width = gdk_texture_get_width (texture);
+      image_height = gdk_texture_get_height (texture);
+      dest = GRAPHENE_RECT_INIT ((float) (p->column * cw + (int) p->offset_x),
+                                 (float) (p->row * ch + (int) p->offset_y),
+                                 (float) p->width, (float) p->height);
+      if (p->source_x == 0 && p->source_y == 0 && p->source_width == (guint32) image_width
+          && p->source_height == (guint32) image_height)
+        gtk_snapshot_append_scaled_texture (snapshot, texture, GSK_SCALING_FILTER_LINEAR, &dest);
+      else if (p->source_width > 0 && p->source_height > 0)
+        {
+          /* Part of the image: the whole of it, scaled so the part fills
+           * the placement, cut to the placement. */
+          float sx = dest.size.width / (float) p->source_width;
+          float sy = dest.size.height / (float) p->source_height;
+          gtk_snapshot_push_clip (snapshot, &dest);
+          gtk_snapshot_append_scaled_texture (snapshot, texture, GSK_SCALING_FILTER_LINEAR,
+                                              &GRAPHENE_RECT_INIT (dest.origin.x - (float) p->source_x * sx,
+                                                                   dest.origin.y - (float) p->source_y * sy,
+                                                                   (float) image_width * sx,
+                                                                   (float) image_height * sy));
+          gtk_snapshot_pop (snapshot);
+        }
+    }
+  if (clipped)
+    gtk_snapshot_pop (snapshot);
+}
+
+static gboolean
+on_animation_frame (gpointer data)
+{
+  GtkGhosttyTerminal *self = data;
+  self->animation_id = 0;
+  gtk_widget_queue_draw (GTK_WIDGET (self));
+  return G_SOURCE_REMOVE;
+}
+
+/* Animated images advance with time: once per frame, and a redraw when the
+ * next one is due. */
+static void
+tick_animations (GtkGhosttyTerminal *self)
+{
+  GhosttyKittyGraphics graphics = kitty_graphics (self);
+  guint64 now = (guint64) (g_get_monotonic_time () / 1000), next = 0;
+
+  if (graphics == NULL || self->placements->len == 0
+      || ghostty_kitty_graphics_animation_tick (graphics, now, &next) != GHOSTTY_SUCCESS)
+    return;
+  if (self->animation_id == 0)
+    self->animation_id = g_timeout_add ((guint) CLAMP (next > now ? next - now : 1, 1, 1000),
+                                        on_animation_frame, self);
+}
+
 static void
 gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 {
@@ -1441,12 +1723,14 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
     }
   if (y < self->row_cache->len)
     g_ptr_array_set_size (self->row_cache, y);
+  gather_images (self);
   ghostty_render_state_clean (self->render_state);
 
   append_rect (snapshot, &bg, 0, 0, (float) gtk_widget_get_width (widget), (float) gtk_widget_get_height (widget));
   /* The grid inside the padding (which the background above fills). */
   gtk_snapshot_save (snapshot);
   gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT ((float) self->padding_x, (float) self->padding_y));
+  draw_images (self, snapshot, GHOSTTY_IMAGE_LAYER_BELOW_BACKGROUND, cw, ch);
 
   if (self->hover_row >= 0)
     {
@@ -1465,6 +1749,7 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
           append_rect (snapshot, &span->color, (float) (span->x * cw), top, (float) (span->n * cw), (float) ch);
         }
     }
+  draw_images (self, snapshot, GHOSTTY_IMAGE_LAYER_BELOW_TEXT, cw, ch);
   for (y = 0; y < self->row_cache->len; y++)
     {
       Row *row = g_ptr_array_index (self->row_cache, y);
@@ -1505,9 +1790,11 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
             append_rect (snapshot, &run->fg, left, top + 1, width, 1);
         }
     }
+  draw_images (self, snapshot, GHOSTTY_IMAGE_LAYER_ABOVE_TEXT, cw, ch);
   if (!draw_preedit (self, snapshot, &fg, &bg))
     draw_cursor (self, snapshot, &colors, &fg, &bg);
   gtk_snapshot_restore (snapshot);
+  tick_animations (self);
 }
 
 /* ---------------------------------------------------------------- input */
@@ -3645,6 +3932,25 @@ gtk_ghostty_terminal_set_grid_size (GtkGhosttyTerminal *self, guint columns, gui
 }
 
 /**
+ * gtk_ghostty_terminal_get_cell_size:
+ * @self: the terminal
+ * @width: (out) (optional): a cell's width in pixels
+ * @height: (out) (optional): a cell's height in pixels
+ *
+ * The size of one cell with the current font.
+ */
+void
+gtk_ghostty_terminal_get_cell_size (GtkGhosttyTerminal *self, guint *width, guint *height)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  ensure_metrics (self);
+  if (width != NULL)
+    *width = (guint) self->cell_width;
+  if (height != NULL)
+    *height = (guint) self->cell_height;
+}
+
+/**
  * gtk_ghostty_terminal_get_title:
  * @self: the terminal
  *
@@ -3853,6 +4159,7 @@ gtk_ghostty_terminal_dispose (GObject *object)
   g_clear_object (&self->im);
   g_clear_pointer (&self->context_menu, gtk_widget_unparent);
   g_clear_object (&self->context_menu_model);
+  g_clear_handle_id (&self->animation_id, g_source_remove);
   stop_autoscroll (self);
   if (self->vadjustment != NULL)
     g_signal_handlers_disconnect_by_data (self->vadjustment, self);
@@ -3868,6 +4175,9 @@ gtk_ghostty_terminal_finalize (GObject *object)
   g_clear_pointer (&self->row_cache, g_ptr_array_unref);
   ghostty_render_state_row_cells_free (self->cells);
   ghostty_render_state_row_iterator_free (self->rows);
+  ghostty_render_state_image_iterator_free (self->images);
+  g_clear_pointer (&self->placements, g_array_unref);
+  g_clear_pointer (&self->textures, g_hash_table_unref);
   ghostty_render_state_free (self->render_state);
   ghostty_key_encoder_free (self->key_encoder);
   ghostty_mouse_event_free (self->mouse_event);
@@ -4165,6 +4475,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
                                                      G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                      G_TYPE_NONE, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
 
+  /* Process-wide: PNG images for every terminal. */
+  ghostty_sys_set (GHOSTTY_SYS_OPT_DECODE_PNG, (const void *) decode_png);
+  ghostty_sys_set (GHOSTTY_SYS_OPT_LOG, (const void *) log_message);
   gtk_widget_class_set_css_name (widget_class, "ghostty-terminal");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TERMINAL);
 }
@@ -4199,6 +4512,18 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
     g_error ("ghostty_terminal_new failed");
   ghostty_render_state_new (NULL, &self->render_state);
   ghostty_render_state_row_iterator_new (NULL, &self->rows);
+  ghostty_render_state_image_iterator_new (NULL, &self->images);
+  self->placements = g_array_new (FALSE, TRUE, sizeof (ImagePlacement));
+  self->textures = g_hash_table_new_full (NULL, NULL, NULL, cached_image_free);
+  {
+    /* Kitty graphics: images sent inline, or through a temporary file or
+     * shared memory (faster for big ones, used by local programs). Reading
+     * any file a program names stays off: something running over SSH must
+     * not get local files shown. */
+    bool on = true;
+    ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, &on);
+    ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, &on);
+  }
   {
     /* Register the renderer's fallback colours as the terminal's defaults,
      * so colour queries are answered from the start. */

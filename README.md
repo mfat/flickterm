@@ -131,6 +131,14 @@ over a bundled one of the same name. Preferences picks one theme for the light
 style and one for the dark, and the style follows the system unless you pick
 one.
 
+## Images
+
+Programs can show images with the Kitty graphics protocol, as in Ghostty and
+Kitty: `kitten icat`, `chafa -f kitty`, `timg`, and file managers and editors
+with image previews (yazi, ranger). Images may come inline, through a
+temporary file or shared memory; a program cannot make flickterm read any
+other file. Sixel is not supported (Ghostty does not support it either).
+
 ## Dropdown terminal
 
 `flickterm --dropdown` shows or hides a terminal along the top of the screen;

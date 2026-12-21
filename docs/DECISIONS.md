@@ -89,6 +89,10 @@ update this file when one is made.
 ## Features
 
 - Search in scrollback.
+- Images: the Kitty graphics protocol, drawn by gtkghostty from
+  libghostty-vt's image list (PNG decoded by GTK). Inline, temporary file and
+  shared memory transfers; not files by name (a program over SSH must not get
+  local files shown). No sixel, as in Ghostty.
 - Dropdown (Quake) mode on a global hotkey: `flickterm --dropdown` toggles it
   everywhere (bind it in the desktop's settings); the opt-in hotkey
   (dropdown-hotkey, F12) uses the GlobalShortcuts portal on Wayland (after

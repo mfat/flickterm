@@ -146,3 +146,12 @@ test('style-switcher', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux: what image tools need from the terminal (the drawing is gtkghostty's).
+test('images', python,
+  args: [files('images.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

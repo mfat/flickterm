@@ -100,6 +100,10 @@ void        gtk_ghostty_terminal_reset              (GtkGhosttyTerminal         
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear              (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_get_cell_size      (GtkGhosttyTerminal         *self,
+                                                     guint                      *width,
+                                                     guint                      *height);
+GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_padding        (GtkGhosttyTerminal         *self,
                                                      guint                       x,
                                                      guint                       y);

@@ -68,6 +68,7 @@ struct _GtkGhosttyPty
   GObject parent_instance;
 
   int pid;
+  guint cell_width, cell_height;   /* from the attached terminal, for the pixel size */
   gboolean exit_seen;      /* the process ended */
   gboolean eof;            /* the last output was read */
   gboolean exited_emitted;
@@ -226,11 +227,14 @@ on_child_exited (GPid pid, int wait_status, gpointer data)
 }
 
 static void
-posix_set_size (int fd, guint columns, guint rows)
+posix_set_size (int fd, guint columns, guint rows, guint cell_width, guint cell_height)
 {
   struct winsize size = { 0 };
   size.ws_col = (unsigned short) CLAMP (columns, 1, G_MAXUINT16);
   size.ws_row = (unsigned short) CLAMP (rows, 1, G_MAXUINT16);
+  /* The size in pixels too: image tools (kitten icat, chafa...) ask for it. */
+  size.ws_xpixel = (unsigned short) MIN ((guint64) columns * cell_width, G_MAXUINT16);
+  size.ws_ypixel = (unsigned short) MIN ((guint64) rows * cell_height, G_MAXUINT16);
   ioctl (fd, TIOCSWINSZ, &size);
 }
 
@@ -269,7 +273,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
                    g_strerror (saved));
       return FALSE;
     }
-  posix_set_size (master, columns, rows);
+  posix_set_size (master, columns, rows, 0, 0);
   /* Everything the child needs is made before fork: between fork and exec
    * only async-signal-safe calls are allowed in a GTK process. */
   child_argv = g_strdupv ((char **) argv);
@@ -382,7 +386,7 @@ posix_open_pty (GtkGhosttyPty *self, guint columns, guint rows, int *peer_fd, GE
                    g_strerror (saved));
       return FALSE;
     }
-  posix_set_size (master, columns, rows);
+  posix_set_size (master, columns, rows, 0, 0);
   fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
   fcntl (master, F_SETFD, FD_CLOEXEC);
   self->master = master;
@@ -1102,7 +1106,7 @@ gtk_ghostty_pty_resize (GtkGhosttyPty *self, guint columns, guint rows)
   g_mutex_unlock (&self->io->lock);
 #else
   if (self->master >= 0)
-    posix_set_size (self->master, columns, rows);
+    posix_set_size (self->master, columns, rows, self->cell_width, self->cell_height);
 #endif
 }
 
@@ -1193,6 +1197,8 @@ static void
 on_terminal_size (GtkGhosttyTerminal *terminal, guint columns, guint rows, guint cell_width,
                   guint cell_height, GtkGhosttyPty *self)
 {
+  self->cell_width = cell_width;
+  self->cell_height = cell_height;
   gtk_ghostty_pty_resize (self, columns, rows);
 }
 
@@ -1225,6 +1231,8 @@ gtk_ghostty_pty_attach (GtkGhosttyPty *self, GtkGhosttyTerminal *terminal)
   g_signal_connect_object (terminal, "reply", G_CALLBACK (on_terminal_bytes), self, 0);
   g_signal_connect_object (terminal, "size-changed", G_CALLBACK (on_terminal_size), self, 0);
   g_signal_connect_object (self, "output", G_CALLBACK (on_pty_output), terminal, 0);
+  /* The size in pixels from the start: the grid may not change again. */
+  gtk_ghostty_terminal_get_cell_size (terminal, &self->cell_width, &self->cell_height);
   gtk_ghostty_pty_resize (self, gtk_ghostty_terminal_get_columns (terminal),
                           gtk_ghostty_terminal_get_rows (terminal));
 }
