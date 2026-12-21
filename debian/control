@@ -1,0 +1,42 @@
+Source: flickterm
+Section: x11
+Priority: optional
+Maintainer: Mehdi <mah.fat@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               meson (>= 1.1),
+               ninja-build,
+               pkgconf,
+               libglib2.0-dev (>= 2.80),
+               libglib2.0-bin,
+               libgtk-4-dev (>= 4.14),
+               libadwaita-1-dev (>= 1.5),
+               libfontconfig-dev,
+               libx11-dev,
+               libpeas-2-dev,
+               gobject-introspection,
+               libgirepository1.0-dev,
+               desktop-file-utils,
+               appstream,
+               python3
+Standards-Version: 4.7.0
+Homepage: https://github.com/mfat/flickterm
+Vcs-Browser: https://github.com/mfat/flickterm
+Vcs-Git: https://github.com/mfat/flickterm.git
+Rules-Requires-Root: no
+
+Package: flickterm
+# amd64 and arm64: the CPUs packaging/libghostty-vt has libghostty-vt for.
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends},
+         ${misc:Depends}
+Recommends: python3-gi,
+            gir1.2-gtk-4.0
+Description: terminal emulator with tabs, splits and plugins
+ flickterm is a GTK 4 terminal built on Ghostty's terminal engine
+ (libghostty-vt): tabs, splits, profiles, session restore, a dropdown
+ terminal on a global hotkey, shell integration for bash, zsh and fish,
+ hundreds of themes, and plugins in C or Python that add side panels,
+ bottom panels and tabs.
+ .
+ libghostty-vt is not in the archive yet, so a private copy comes with the
+ package in /usr/lib/<triplet>/flickterm. Python plugins need python3-gi.

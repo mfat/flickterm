@@ -1,0 +1,33 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: flickterm
+Source: https://github.com/mfat/flickterm
+
+Files: *
+Copyright: 2026 mFat
+License: GPL-3+
+
+Files: vendor/gtkghostty/*
+Copyright: 2026 mFat and the gtkghostty contributors
+License: LGPL-2.1+
+
+Files: data/fonts/*
+Copyright: 2020 The JetBrains Mono Project Authors
+License: OFL-1.1
+ See data/fonts/OFL.txt.
+
+Files: data/themes/*
+Copyright: 2011 to present Mark Badolato and the iTerm2-Color-Schemes contributors
+License: Expat
+ See data/themes/LICENSE.
+
+Files: packaging/libghostty-vt/*
+Copyright: Mitchell Hashimoto, Ghostty contributors
+License: Expat
+ libghostty-vt, built by gtkghostty's CI from Ghostty's release; its
+ licence and third-party notices are installed with it.
+
+License: GPL-3+
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2.1+
+ On Debian systems, the full text is in /usr/share/common-licenses/LGPL-2.1.

@@ -4,3 +4,10 @@
 /build-flatpak/
 /.flatpak-builder/
 /repo/
+/obj-*/
+/debian/.debhelper/
+/debian/.ghostty-vt/
+/debian/flickterm/
+/debian/files
+/debian/*.substvars
+/debian/debhelper-build-stamp

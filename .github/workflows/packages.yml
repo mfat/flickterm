@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Packages for every platform, as artifacts; on a v* tag, attached to its
+# GitHub release.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    # Built on Ubuntu 24.04, the oldest release flickterm supports; the
+    # dependencies come from debian/control, so they cannot drift.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends devscripts equivs lintian
+          sudo mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build
+        run: dpkg-buildpackage -us -uc -b
+
+      - name: Check
+        run: |
+          set -eu
+          mkdir -p dist && mv ../flickterm_*.deb dist/
+          DEB=$(ls dist/*.deb)
+          lintian --suppress-tags bad-distribution-in-changes-file,no-manual-page ../flickterm_*.changes || true
+          sudo apt-get install -y "./$DEB"
+          ldd /usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => /usr/bin/../lib/.*/flickterm/"
+          ! ldd /usr/bin/flickterm | grep -q "not found"
+          test -f /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/flickterm/girepository-1.0/Flickterm-1.typelib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ runner.arch }}
+          path: dist/*.deb
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber

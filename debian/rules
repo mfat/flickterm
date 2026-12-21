@@ -1,0 +1,35 @@
+#!/usr/bin/make -f
+# flickterm with Meson. libghostty-vt is the pinned archive committed in
+# packaging/libghostty-vt (scripts/fetch-libghostty-vt.sh checks its
+# SHA-256), so the build needs no network; Meson installs it privately.
+
+include /usr/share/dpkg/architecture.mk
+
+%:
+	dh $@ --buildsystem=meson
+
+GHOSTTY_VT_PREFIX = $(CURDIR)/debian/.ghostty-vt
+PRIVATE_LIBDIR = usr/lib/$(DEB_HOST_MULTIARCH)/flickterm
+
+override_dh_auto_configure:
+	sh scripts/fetch-libghostty-vt.sh $(GHOSTTY_VT_PREFIX)
+	PKG_CONFIG_PATH=$(GHOSTTY_VT_PREFIX)/lib/pkgconfig$${PKG_CONFIG_PATH:+:$$PKG_CONFIG_PATH} \
+		dh_auto_configure -- -Dplugins=enabled
+
+# The GUI tests need a display; the rest (validators, themes) run here.
+override_dh_auto_test:
+	dh_auto_test -- --no-suite gui
+
+# The private libraries are flickterm's alone: no shlibs file, and the
+# unversioned link is a development file nothing here uses.
+execute_after_dh_auto_install:
+	rm -f debian/flickterm/$(PRIVATE_LIBDIR)/libflickterm-plugin-1.so
+
+override_dh_makeshlibs:
+	dh_makeshlibs -X$(PRIVATE_LIBDIR)
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/debian/flickterm/$(PRIVATE_LIBDIR)
+
+execute_after_dh_clean:
+	rm -rf $(GHOSTTY_VT_PREFIX)
