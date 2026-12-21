@@ -38,7 +38,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
             desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
-            xdotool zsh fish libx11-dev \
+            xdotool x11-utils zsh fish libx11-dev \
             libpeas-2-dev python3-gi gobject-introspection libgirepository1.0-dev
 
       - name: libghostty-vt (prebuilt, pinned)
