@@ -58,6 +58,13 @@ def run_shell(flickterm: str, shell: str, check) -> None:
     os.makedirs(os.path.dirname(rc), exist_ok=True)
     with open(rc, "w") as handle:
         handle.write(f"touch {home}/rc-ran\n")
+    if name == "zsh":
+        # Ubuntu's /etc/zsh/zshrc runs compinit, which stops to ask about
+        # "insecure directories" where a completion directory is writable
+        # by others: on GitHub's runners /usr/local belongs to the runner.
+        # Ubuntu's own switch to skip it:
+        with open(os.path.join(home, ".zshenv"), "w") as handle:
+            handle.write("skip_global_compinit=1\n")
     log = os.path.join(home, "flickterm.log")
     env = dict(os.environ, HOME=home, SHELL=shell, XDG_CACHE_HOME=os.path.join(home, "cache"),
                XDG_CONFIG_HOME=os.path.join(home, ".config"), G_MESSAGES_DEBUG="flickterm",
@@ -86,7 +93,8 @@ def run_shell(flickterm: str, shell: str, check) -> None:
             print(f"     {name}: home holds {sorted(os.listdir(home))}; shell: "
                   f"{[open(f'/proc/{p}/cmdline').read().replace(chr(0), ' ') for p in children(flick.pid)]}")
         check(f"{name}: the user's startup file still runs", ok)
-        time.sleep(0.5)
+        # Type only at the prompt: earlier keys go to the shell's start-up.
+        check(f"{name}: the prompt is marked", wait_for(lambda: "shell prompt" in logged(), 20))
         type_line("sleep 0.3; false")
         ok = wait_for(lambda: 'command started: "sleep 0.3; false"' in logged())
         if not ok:

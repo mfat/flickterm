@@ -357,6 +357,12 @@ on_command_started (GtkGhosttyTerminal *terminal, const char *command, FlickPane
 }
 
 static void
+on_shell_prompt (GtkGhosttyTerminal *terminal, FlickPane *self)
+{
+  g_debug ("shell prompt");
+}
+
+static void
 on_command_finished (GtkGhosttyTerminal *terminal, gboolean known, int code, FlickPane *self)
 {
   gint64 duration_ms = self->command_start != 0 ? (g_get_monotonic_time () - self->command_start) / 1000 : 0;
@@ -477,6 +483,7 @@ flick_pane_init (FlickPane *self)
   flick_appearance_apply (flick_appearance_get_default (), self->terminal);
   g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
+  g_signal_connect (self->terminal, "shell-prompt", G_CALLBACK (on_shell_prompt), self);
   g_signal_connect (self->terminal, "command-started", G_CALLBACK (on_command_started), self);
   g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
   g_signal_connect (self->terminal, "notification", G_CALLBACK (on_notification), self);
