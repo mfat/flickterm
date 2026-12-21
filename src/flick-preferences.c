@@ -6,6 +6,7 @@
 #include "flick-plugins.h"
 #include "flick-preferences.h"
 #include "flick-theme.h"
+#include "flick-theme-preview.h"
 
 /* A combo row over a string setting with fixed choices. */
 typedef struct {
@@ -165,6 +166,12 @@ appearance_page (GSettings *settings)
                                 (const char * const *) themes, (const char * const *) themes, TRUE);
 
   g_object_set_data_full (G_OBJECT (page), "flick-themes", themes, (GDestroyNotify) g_strfreev);
+  /* Each theme in the lists with a swatch of its colors. */
+  for (GtkWidget **row = (GtkWidget *[]) { light, dark, NULL }; *row != NULL; row++)
+    {
+      g_autoptr (GtkListItemFactory) swatches = flick_theme_swatch_factory_new ();
+      adw_combo_row_set_list_factory (ADW_COMBO_ROW (*row), swatches);
+    }
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Appearance"));
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "applications-graphics-symbolic");
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Colors"),
@@ -173,6 +180,11 @@ appearance_page (GSettings *settings)
     switch_row (settings, "window-follows-theme", _("Color the Window to Match"),
                 _("The header bar and tabs take the theme's colors")),
     NULL)));
+  {
+    GtkWidget *previews = adw_preferences_group_new ();
+    adw_preferences_group_add (ADW_PREFERENCES_GROUP (previews), flick_theme_preview_new (settings));
+    adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (previews));
+  }
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Text"),
     font_row (settings),
     choice_row (settings, "cursor-shape", _("Cursor Shape"), shapes, shape_labels, FALSE),
@@ -206,6 +218,7 @@ behaviour_page (GSettings *settings)
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (height), _("Height (% of the Screen)"));
   g_settings_bind (settings, "dropdown-height", height, "value", G_SETTINGS_BIND_DEFAULT);
   GtkWidget *keys = adw_entry_row_new ();
+  adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (keys), FALSE);   /* the title has "<Control>" */
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (keys), _("Hotkey, such as F12 or <Control>grave"));
   g_settings_bind (settings, "dropdown-shortcut", keys, "text", G_SETTINGS_BIND_DEFAULT);
   static const char * const placement_values[] = { "overlay", "xwayland", NULL };

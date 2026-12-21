@@ -84,6 +84,7 @@ flickterm_exe = executable('flickterm',
   'flick-shortcuts.c',
   'flick-tab.c',
   'flick-theme.c',
+  'flick-theme-preview.c',
   'flick-window.c',
   dependencies: [layer_shell, gtk, adw, macos_deps, gtkghostty_dep, platform_deps, fontconfig, pangoft2, x11, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
