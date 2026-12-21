@@ -191,6 +191,12 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "confirm-close-running", _("Ask Before Closing"),
                 _("When a program other than the shell is still running")),
     scrollback, NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Shell Integration"),
+    switch_row (settings, "shell-integration", _("Shell Integration"),
+                _("bash, zsh and fish mark prompts and report commands (new terminals only)")),
+    switch_row (settings, "notify-command-finished", _("Notify When a Long Command Finishes"),
+                _("After 10 seconds or more, in a terminal you are not looking at")),
+    NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
     switch_row (settings, "run-in-background", _("Run in Background"),
                 _("Start at login and keep running, so windows open at once")),

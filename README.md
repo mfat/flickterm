@@ -65,6 +65,7 @@ gsettings set io.github.mfat.flickterm run-in-background true    # stay running,
 | Close terminal (asks if a program runs) | Ctrl+Shift+W |
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
 | Find (then Enter: older, Shift+Enter: newer, Esc: close) | Ctrl+Shift+F |
+| Previous / next shell prompt | Ctrl+Shift+Up / Ctrl+Shift+Down |
 | Preferences | Ctrl+, |
 | Fullscreen (bars come back at the top edge) | F11 |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
@@ -73,6 +74,17 @@ All defaults live in `src/flick-shortcuts.c`. In a split, each terminal has a
 header with its title, a maximize button (its menu moves the terminal to a new
 tab or window) and a close button; a tab's context menu moves, detaches and
 closes tabs.
+
+## Shell integration
+
+bash, zsh and fish started by flickterm mark their prompts and report each
+command, its exit status and the working directory (OSC 133, OSC 7), through
+scripts in `data/shell-integration/` that still read your own startup files.
+That gives notifications when a long command (10 s or more) finishes in a
+terminal you are not looking at (clicking one brings you back to it), a mark
+on that tab, jumping between prompts, and new tabs in the shell's directory.
+Turn it off in Preferences > Behavior. Programs' own notification requests
+(OSC 9, OSC 777) show too, labelled with their terminal.
 
 ## Themes
 

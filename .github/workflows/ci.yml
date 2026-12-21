@@ -11,7 +11,7 @@ on:
 env:
   # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
   # from the same release as vendor/gtkghostty (see its VENDORED file).
-  GTKGHOSTTY_COMMIT: 685a5c5389af8f36adf3d7be2c633f64e91777df
+  GTKGHOSTTY_COMMIT: d954801b15b2ed497bb179002d15b1b548257353
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +37,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
-            desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin
+            desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
+            xdotool zsh fish
 
       - name: libghostty-vt (prebuilt, pinned)
         run: scripts/fetch-libghostty-vt.sh

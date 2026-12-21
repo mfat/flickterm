@@ -1,3 +1,5 @@
 # The bundled themes are compiled in as they are: no line-ending conversion
 # (Windows checkouts would turn them into CRLF).
 data/themes/themes.txt -text
+# Shell scripts run as they are: no CRLF from Windows checkouts.
+data/shell-integration/** -text

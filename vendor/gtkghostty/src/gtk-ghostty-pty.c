@@ -967,8 +967,6 @@ gtk_ghostty_pty_spawn (const char * const *argv, const char * const *envp, const
 GtkGhosttyPty *
 gtk_ghostty_pty_open (guint columns, guint rows, int *peer_fd, GError **error)
 {
-  GtkGhosttyPty *self;
-
   g_return_val_if_fail (peer_fd != NULL, NULL);
   g_return_val_if_fail (error == NULL || *error == NULL, NULL);
 
@@ -978,7 +976,7 @@ gtk_ghostty_pty_open (guint columns, guint rows, int *peer_fd, GError **error)
                        "A pseudo console cannot be opened without its program");
   return NULL;
 #else
-  self = g_object_new (GTK_GHOSTTY_TYPE_PTY, NULL);
+  GtkGhosttyPty *self = g_object_new (GTK_GHOSTTY_TYPE_PTY, NULL);
   if (!posix_open_pty (self, MAX (1, columns), MAX (1, rows), peer_fd, error))
     {
       self->exit_seen = TRUE;

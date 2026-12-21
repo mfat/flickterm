@@ -78,7 +78,11 @@ update this file when one is made.
 - Search in scrollback.
 - Dropdown (Quake) mode on a global hotkey.
 - Desktop notification when a long command finishes in an unseen tab (shell
-  integration).
+  integration). Shell integration for bash, zsh and fish (scripts in
+  data/shell-integration, injected as Ghostty does: bash --posix with ENV,
+  zsh's ZDOTDIR, fish's XDG_DATA_DIRS; the user's startup files still
+  run); on by default, a setting turns it off. Not yet for PowerShell or
+  cmd on Windows.
 - **Plugins** through libpeas, in **C and Python**. Plugins can add GTK widgets
   (a file manager, a text editor, ...) as **side panels, bottom panels or
   tabs**.

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# flickterm shell integration for bash: prompt marks and command status
+# (OSC 133) and the working directory (OSC 7).
+#
+# flickterm starts bash as `bash --posix` with ENV pointing here: an
+# interactive bash in POSIX mode reads $ENV instead of its startup files.
+# So this first leaves POSIX mode and reads them as bash would have.
+
+if [ -n "${FLICKTERM_BASH_INJECT-}" ]; then
+    builtin unset ENV FLICKTERM_BASH_INJECT
+    builtin set +o posix
+    # bash built with a system bashrc (Debian, Ubuntu, Arch) reads it first;
+    # Fedora's is sourced by ~/.bashrc itself.
+    if [ -r /etc/bash.bashrc ]; then builtin source /etc/bash.bashrc; fi
+    if [ -r "$HOME/.bashrc" ]; then builtin source "$HOME/.bashrc"; fi
+fi
+
+if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
+    __flickterm_loaded=1
+    __flickterm_running=""    # a command ran since the last prompt
+    __flickterm_ready=""      # the next DEBUG trap is the user's command
+
+    # Percent-encode $1 into __flickterm_url (bytes, not characters).
+    __flickterm_urlencode() {
+        local LC_ALL=C s="$1" out="" c i
+        for (( i = 0; i < ${#s}; i++ )); do
+            c="${s:i:1}"
+            case "$c" in
+                [a-zA-Z0-9/._~-]) out+="$c" ;;
+                *) builtin printf -v c '%%%02X' "'$c"; out+="$c" ;;
+            esac
+        done
+        __flickterm_url="$out"
+    }
+
+    __flickterm_precmd() {
+        local status=$?
+        if [[ -n "$__flickterm_running" ]]; then
+            builtin printf '\e]133;D;%s\a' "$status"
+            __flickterm_running=""
+        fi
+        __flickterm_urlencode "$PWD"
+        builtin printf '\e]7;file://%s%s\a\e]133;A\a' "${HOSTNAME-}" "$__flickterm_url"
+        # The prompt's end: where input starts. Re-added if a theme resets PS1.
+        if [[ "$PS1" != *$'\e]133;B\a'* ]]; then PS1+=$'\[\e]133;B\a\]'; fi
+        return $status
+    }
+
+    # Last in PROMPT_COMMAND: from here on, the DEBUG trap sees the user's
+    # command, not the prompt's own.
+    __flickterm_prompt_ready() { __flickterm_ready=1; }
+
+    __flickterm_preexec() {
+        [[ -n "$__flickterm_ready" ]] || return
+        __flickterm_ready=""
+        __flickterm_running=1
+        local line
+        line="$(HISTTIMEFORMAT= builtin history 1)"
+        line="${line#*[0-9]*  }"
+        __flickterm_urlencode "${line:-$BASH_COMMAND}"
+        builtin printf '\e]133;C;cmdline_url=%s\a' "$__flickterm_url"
+    }
+
+    if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+        PROMPT_COMMAND=(__flickterm_precmd "${PROMPT_COMMAND[@]}" __flickterm_prompt_ready)
+    else
+        PROMPT_COMMAND="__flickterm_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __flickterm_prompt_ready"
+    fi
+    # Not over someone else's DEBUG trap.
+    if [[ -z "$(trap -p DEBUG)" ]]; then
+        trap '__flickterm_preexec' DEBUG
+    fi
+fi

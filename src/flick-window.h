@@ -28,6 +28,10 @@ FlickPane   *flick_window_new_tab (FlickWindow        *self,
  * now: FLICKTERM_STARTUP_TIME measures from here. */
 void         flick_window_note_request (FlickWindow *self);
 
+/* Bring @pane into view: its tab selected, the window raised, focus. */
+void         flick_window_show_pane    (FlickWindow *self,
+                                        FlickPane   *pane);
+
 /* For a pane's own header buttons. */
 void         flick_window_close_pane (FlickWindow *self,
                                       FlickPane   *pane);

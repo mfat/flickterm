@@ -373,6 +373,7 @@ on_selected_page (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
     return;
   self->title_binding = g_object_bind_property (page, "title", self, "title", G_BINDING_SYNC_CREATE);
   gtk_widget_grab_focus (adw_tab_page_get_child (page));
+  adw_tab_page_set_needs_attention (page, FALSE);
   reveal_bars (self);   /* which tab is this? (full screen) */
 }
 
@@ -387,12 +388,94 @@ on_create_window (AdwTabView *view, FlickWindow *self)
   return window->view;
 }
 
+static void on_command_done (FlickTab *tab, FlickPane *pane, const char *command, gboolean known, int code,
+                             gint64 duration_ms, FlickWindow *self);
+static void on_notify_request (FlickTab *tab, FlickPane *pane, const char *title, const char *body,
+                               FlickWindow *self);
+
 /* Tabs arriving from another window (dragged in) need our handlers. */
 static void
 on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
   g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
+  g_signal_connect (adw_tab_page_get_child (page), "command-done", G_CALLBACK (on_command_done), self);
+  g_signal_connect (adw_tab_page_get_child (page), "notify-request", G_CALLBACK (on_notify_request), self);
+}
+
+/* Shell integration and program notifications. A terminal is "seen" when
+ * its window is active, its tab selected and it is the active pane. */
+static gboolean
+pane_is_seen (FlickWindow *self, FlickTab *tab, FlickPane *pane)
+{
+  return gtk_window_is_active (GTK_WINDOW (self)) && selected_tab (self) == tab
+         && flick_tab_get_active (tab) == pane;
+}
+
+static char *
+format_duration (gint64 ms)
+{
+  gint64 s = ms / 1000;
+  if (s < 60)
+    return g_strdup_printf (_("%" G_GINT64_FORMAT " s"), s);
+  if (s < 3600)
+    return g_strdup_printf (_("%" G_GINT64_FORMAT " min %" G_GINT64_FORMAT " s"), s / 60, s % 60);
+  return g_strdup_printf (_("%" G_GINT64_FORMAT " h %" G_GINT64_FORMAT " min"), s / 3600, (s % 3600) / 60);
+}
+
+static void
+on_command_done (FlickTab *tab, FlickPane *pane, const char *command, gboolean known, int code,
+                 gint64 duration_ms, FlickWindow *self)
+{
+  FlickApplication *app = FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)));
+  GSettings *settings = flick_application_get_settings (app);
+  const char *threshold_env = g_getenv ("FLICKTERM_NOTIFY_AFTER_MS");
+  gint64 threshold = threshold_env != NULL ? g_ascii_strtoll (threshold_env, NULL, 10) : 10000;
+  AdwTabPage *page = adw_tab_view_get_page (self->view, GTK_WIDGET (tab));
+
+  if (pane_is_seen (self, tab, pane))
+    return;
+  if (page != NULL && selected_tab (self) != tab)
+    adw_tab_page_set_needs_attention (page, TRUE);
+  if (duration_ms < threshold || (settings != NULL && !g_settings_get_boolean (settings, "notify-command-finished")))
+    return;
+
+  g_autofree char *title = known && code != 0 ? g_strdup_printf (_("Command failed (exit %d)"), code)
+                                              : g_strdup (_("Command finished"));
+  g_autofree char *took = format_duration (duration_ms);
+  g_autofree char *shown = command != NULL && *command != '\0'
+                           ? g_utf8_substring (command, 0, MIN (g_utf8_strlen (command, -1), 80)) : NULL;
+  g_autofree char *body = shown != NULL
+                          ? g_strdup_printf (_("“%s” in %s, after %s"), shown, flick_tab_get_title (tab), took)
+                          : g_strdup_printf (_("In %s, after %s"), flick_tab_get_title (tab), took);
+  flick_application_notify (app, pane, title, body);
+}
+
+/* A program's own notification. Its text is untrusted: plain text only,
+ * and the title says it came from flickterm and from which terminal. */
+static void
+on_notify_request (FlickTab *tab, FlickPane *pane, const char *title, const char *body, FlickWindow *self)
+{
+  if (pane_is_seen (self, tab, pane))
+    return;
+  g_autofree char *heading = g_strdup_printf ("%s — %s", title != NULL && *title != '\0' ? title : "flickterm",
+                                              flick_tab_get_title (tab));
+  flick_application_notify (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))),
+                            pane, heading, body != NULL ? body : "");
+}
+
+void
+flick_window_show_pane (FlickWindow *self,
+                        FlickPane   *pane)
+{
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (pane), FLICK_TYPE_TAB);
+  AdwTabPage *page = tab != NULL ? adw_tab_view_get_page (self->view, tab) : NULL;
+
+  if (page == NULL)
+    return;
+  adw_tab_view_set_selected_page (self->view, page);
+  gtk_window_present (GTK_WINDOW (self));
+  gtk_widget_grab_focus (GTK_WIDGET (pane));
 }
 
 static void
@@ -521,6 +604,14 @@ find_text_activated (GSimpleAction *action, GVariant *parameter, gpointer user_d
   FlickPane *pane = active_pane (user_data);
   if (pane != NULL)
     flick_pane_find (pane, g_variant_get_string (parameter, NULL), TRUE);
+}
+
+static void
+prompt_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  if (pane != NULL)
+    flick_pane_scroll_to_prompt (pane, g_str_equal (g_action_get_name (G_ACTION (action)), "prompt-previous") ? -1 : 1);
 }
 
 static void
@@ -720,6 +811,8 @@ static const GActionEntry window_actions[] = {
   { .name = "zoom-reset", .activate = zoom_activated },
   { .name = "new-tab", .activate = new_tab_activated },
   { .name = "find", .activate = find_activated },
+  { .name = "prompt-previous", .activate = prompt_activated },
+  { .name = "prompt-next", .activate = prompt_activated },
   { .name = "find-text", .activate = find_text_activated, .parameter_type = "s" },
   { .name = "split-right", .activate = split_activated },
   { .name = "split-down", .activate = split_activated },

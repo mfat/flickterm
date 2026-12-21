@@ -10,6 +10,14 @@ G_DECLARE_FINAL_TYPE (FlickApplication, flick_application, FLICK, APPLICATION, A
 
 FlickApplication *flick_application_new (void);
 
+typedef struct _FlickPane FlickPane;
+
+/* A desktop notification about @pane; clicking it shows that terminal. */
+void       flick_application_notify       (FlickApplication *self,
+                                           FlickPane        *pane,
+                                           const char       *title,
+                                           const char       *body);
+
 /* The settings, or NULL when the schema is not installed (defaults apply). */
 GSettings *flick_application_get_settings (FlickApplication *self);
 

@@ -62,3 +62,13 @@ test('background', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, on its own display (types with xdotool): shell integration for
+# each installed shell.
+test('shell-integration', python,
+  args: [files('shell_integration.py'), flickterm_exe],
+  env: env,
+  suite: 'gui',
+  timeout: 180,
+  is_parallel: false,
+)

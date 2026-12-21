@@ -14,7 +14,7 @@ G_DEFINE_FINAL_TYPE (FlickTab, flick_tab, ADW_TYPE_BIN)
 enum { PROP_0, PROP_TITLE, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
-enum { SIGNAL_EMPTY, SIGNAL_TYPED, N_SIGNALS };
+enum { SIGNAL_EMPTY, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 /* Tree helpers. A node is a FlickPane (leaf) or a GtkPaned (split). */
@@ -136,9 +136,24 @@ on_pane_typed (FlickPane *pane, FlickTab *self)
 }
 
 static void
+on_pane_command_done (FlickPane *pane, const char *command, gboolean known, int code, gint64 duration_ms,
+                      FlickTab *self)
+{
+  g_signal_emit (self, signals[SIGNAL_COMMAND_DONE], 0, pane, command, known, code, duration_ms);
+}
+
+static void
+on_pane_notify (FlickPane *pane, const char *title, const char *body, FlickTab *self)
+{
+  g_signal_emit (self, signals[SIGNAL_NOTIFY], 0, pane, title, body);
+}
+
+static void
 adopt (FlickTab *self, FlickPane *pane)
 {
   g_signal_connect (pane, "typed", G_CALLBACK (on_pane_typed), self);
+  g_signal_connect (pane, "command-done", G_CALLBACK (on_pane_command_done), self);
+  g_signal_connect (pane, "notify-request", G_CALLBACK (on_pane_notify), self);
   g_signal_connect (pane, "focus-entered", G_CALLBACK (on_pane_focus), self);
   g_signal_connect (pane, "notify::title", G_CALLBACK (on_pane_title), self);
   g_signal_connect (pane, "exited", G_CALLBACK (on_pane_exited), self);
@@ -252,6 +267,12 @@ flick_tab_class_init (FlickTabClass *klass)
                                         0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   signals[SIGNAL_TYPED] = g_signal_new ("typed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                         0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  signals[SIGNAL_COMMAND_DONE] = g_signal_new ("command-done", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                               0, NULL, NULL, NULL, G_TYPE_NONE, 5, FLICK_TYPE_PANE,
+                                               G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_INT, G_TYPE_INT64);
+  signals[SIGNAL_NOTIFY] = g_signal_new ("notify-request", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                         0, NULL, NULL, NULL, G_TYPE_NONE, 3, FLICK_TYPE_PANE,
+                                         G_TYPE_STRING, G_TYPE_STRING);
   gtk_widget_class_set_css_name (widget_class, "flick-tab");
 }
 

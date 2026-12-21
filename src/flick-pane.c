@@ -15,6 +15,7 @@
 #include "flick-host.h"
 #include "flick-pane.h"
 #include "flick-process.h"
+#include "flick-shell-integration.h"
 #include "flick-window.h"
 
 struct _FlickPane
@@ -29,6 +30,8 @@ struct _FlickPane
   GtkRevealer *find_revealer;         /* the find box, top right */
   GtkSearchEntry *find_entry;
   GtkToggleButton *find_regex, *find_case;
+  char *command;                      /* running, from shell integration */
+  gint64 command_start;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
@@ -40,7 +43,7 @@ G_DEFINE_FINAL_TYPE (FlickPane, flick_pane, ADW_TYPE_BIN)
 enum { PROP_0, PROP_TITLE, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
-enum { SIGNAL_EXITED, SIGNAL_FOCUS_ENTERED, SIGNAL_TYPED, N_SIGNALS };
+enum { SIGNAL_EXITED, SIGNAL_FOCUS_ENTERED, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 static char *
@@ -60,6 +63,15 @@ user_shell (const char * const *envp)
 
   return g_strdup ("/bin/sh");
 #endif
+}
+
+static gboolean
+shell_integration_enabled (void)
+{
+  GApplication *app = g_application_get_default ();
+  GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app))
+                                                   : NULL;
+  return settings == NULL || g_settings_get_boolean (settings, "shell-integration");
 }
 
 static char **
@@ -334,6 +346,39 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
   return GDK_EVENT_PROPAGATE;
 }
 
+/* Shell integration: time each command, report it when it ends. */
+static void
+on_command_started (GtkGhosttyTerminal *terminal, const char *command, FlickPane *self)
+{
+  g_free (self->command);
+  self->command = g_strdup (command);
+  self->command_start = g_get_monotonic_time ();
+  g_debug ("command started: \"%s\"", command != NULL ? command : "");
+}
+
+static void
+on_command_finished (GtkGhosttyTerminal *terminal, gboolean known, int code, FlickPane *self)
+{
+  gint64 duration_ms = self->command_start != 0 ? (g_get_monotonic_time () - self->command_start) / 1000 : 0;
+
+  g_debug ("command finished: %s%d after %" G_GINT64_FORMAT " ms", known ? "exit " : "unknown ", code, duration_ms);
+  g_signal_emit (self, signals[SIGNAL_COMMAND_DONE], 0, self->command, known, code, duration_ms);
+  g_clear_pointer (&self->command, g_free);
+  self->command_start = 0;
+}
+
+static void
+on_notification (GtkGhosttyTerminal *terminal, const char *title, const char *body, FlickPane *self)
+{
+  g_signal_emit (self, signals[SIGNAL_NOTIFY], 0, title, body);
+}
+
+void
+flick_pane_scroll_to_prompt (FlickPane *self, int prompts)
+{
+  gtk_ghostty_terminal_scroll_to_prompt (self->terminal, prompts);
+}
+
 static void
 on_focus_enter (GtkEventControllerFocus *controller, FlickPane *self)
 {
@@ -368,6 +413,7 @@ static void
 flick_pane_finalize (GObject *object)
 {
   g_free (FLICK_PANE (object)->spawn_cwd);
+  g_free (FLICK_PANE (object)->command);
   G_OBJECT_CLASS (flick_pane_parent_class)->finalize (object);
 }
 
@@ -414,6 +460,13 @@ flick_pane_class_init (FlickPaneClass *klass)
                                                 G_TYPE_NONE, 0);
   signals[SIGNAL_TYPED] = g_signal_new ("typed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                         0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  /* command, has exit code, exit code, duration in ms */
+  signals[SIGNAL_COMMAND_DONE] = g_signal_new ("command-done", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                               0, NULL, NULL, NULL, G_TYPE_NONE, 4,
+                                               G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_INT, G_TYPE_INT64);
+  /* title, body: a program's own notification (OSC 9, OSC 777) */
+  signals[SIGNAL_NOTIFY] = g_signal_new ("notify-request", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                         0, NULL, NULL, NULL, G_TYPE_NONE, 2, G_TYPE_STRING, G_TYPE_STRING);
   gtk_widget_class_set_css_name (widget_class, "flick-pane");
 }
 
@@ -424,6 +477,9 @@ flick_pane_init (FlickPane *self)
   flick_appearance_apply (flick_appearance_get_default (), self->terminal);
   g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
+  g_signal_connect (self->terminal, "command-started", G_CALLBACK (on_command_started), self);
+  g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
+  g_signal_connect (self->terminal, "notification", G_CALLBACK (on_notification), self);
   GtkEventController *keys = gtk_event_controller_key_new ();
   gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);
@@ -467,19 +523,26 @@ flick_pane_new (const char * const *command,
   g_autofree char *shell = NULL;
   g_auto (GStrv) env = child_environment (envp);
   const char *shell_argv[2] = { NULL, NULL };
+  g_auto (GStrv) integrated_argv = NULL;
   g_autoptr (GError) error = NULL;
 
   /* Start the program now, before the pane is even mapped: the shell loads
    * its rc files while GTK lays out and paints. attach() resizes it to the
    * real grid once the widget has its size. */
+  gboolean integrate = command == NULL || command[0] == NULL ? shell_integration_enabled () : FALSE;
+
   if (flick_host_is_sandboxed ())
     {
       /* Flatpak: on the host, with the host's shell and environment (the
        * sandbox's describe the sandbox); the directory is the host's to
-       * judge. */
-      static const char * const term_env[] = {
+       * judge. Shell integration is set up on the host, which knows the
+       * shell (src/flick-host.c). */
+      g_autofree char *si = integrate && flick_shell_integration_dir () != NULL
+                            ? g_strconcat ("FLICKTERM_SHELL_INTEGRATION=", flick_shell_integration_dir (), NULL)
+                            : NULL;
+      const char * const term_env[] = {
         "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=flickterm",
-        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, NULL
+        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, si, NULL
       };
       self->spawn_cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
       self->pty = flick_host_spawn (command, term_env, self->spawn_cwd,
@@ -499,6 +562,12 @@ flick_pane_new (const char * const *command,
           shell = user_shell (envp);
           shell_argv[0] = shell;
           command = shell_argv;
+          if (integrate)
+            {
+              integrated_argv = g_strdupv ((char **) shell_argv);
+              if (flick_shell_integration_apply (&integrated_argv, &env))
+                command = (const char * const *) integrated_argv;
+            }
         }
       if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
         cwd = g_get_home_dir ();

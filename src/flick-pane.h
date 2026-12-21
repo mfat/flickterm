@@ -15,7 +15,10 @@ G_DECLARE_FINAL_TYPE (FlickPane, flick_pane, FLICK, PANE, AdwBin)
  *
  * Signals: "exited" (int status) once its program has ended, so its tab can
  * remove it; "focus-entered" when the terminal gets keyboard focus;
- * "typed" when the user types into it.
+ * "typed" when the user types into it; "command-done" (command, has exit
+ * code, exit code, duration in ms) when a command finishes (shell
+ * integration); "notify-request" (title, body) when its program asks for a
+ * desktop notification.
  * Property "title": the terminal's title. */
 FlickPane          *flick_pane_new               (const char * const *command,
                                                   const char * const *envp,
@@ -48,6 +51,10 @@ gboolean            flick_pane_find              (FlickPane          *self,
                                                   const char         *text,
                                                   gboolean            backwards);
 void                flick_pane_find_stop         (FlickPane          *self);
+
+/* Scroll by shell prompts (negative: older). Needs shell integration. */
+void                flick_pane_scroll_to_prompt  (FlickPane          *self,
+                                                  int                 prompts);
 
 /* How the pane shows itself in its tab: the header (title, maximize, move,
  * close) only while the tab is split; dimmed while another pane is active. */

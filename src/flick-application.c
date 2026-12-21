@@ -20,6 +20,7 @@ struct _FlickApplication
   GSocketService *instance; /* listening for launches (no-D-Bus single instance) */
   gboolean held;            /* running with no window: background mode */
   FlickWindow *spare;       /* background mode: built, realized, not shown (weak) */
+  GHashTable *notified;     /* notification id -> GWeakRef to its FlickPane */
   guint spare_source;
   gboolean quitting;        /* app.quit: leave once the windows are gone */
 };
@@ -468,6 +469,59 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 /* Close every window, as if one by one, rather than stopping the main loop
  * under them: each program is hung up on and each waiting launch gets its
  * status. The application ends with its last window. */
+/* Notifications name their terminal by an id, not a pointer: clicking one
+ * comes back through D-Bus (app.show-terminal), where only ids we handed
+ * out are accepted. */
+static void
+weak_ref_free (gpointer data)
+{
+  g_weak_ref_clear (data);
+  g_free (data);
+}
+
+void
+flick_application_notify (FlickApplication *self,
+                          FlickPane        *pane,
+                          const char       *title,
+                          const char       *body)
+{
+  g_autofree char *id = g_strdup_printf ("terminal-%p", (void *) pane);
+  g_autoptr (GNotification) notification = NULL;
+
+  /* Tests: log instead of showing (the session's notifications are the
+   * user's). */
+  if (g_getenv ("FLICKTERM_NOTIFY_LOG") != NULL)
+    {
+      g_debug ("notification: %s | %s", title, body);
+      return;
+    }
+  if (self->notified == NULL)
+    self->notified = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, weak_ref_free);
+  if (!g_hash_table_contains (self->notified, id))
+    {
+      GWeakRef *ref = g_new0 (GWeakRef, 1);
+      g_weak_ref_init (ref, pane);
+      g_hash_table_insert (self->notified, g_strdup (id), ref);
+    }
+  notification = g_notification_new (title);
+  g_notification_set_body (notification, body);
+  g_notification_set_default_action_and_target (notification, "app.show-terminal", "s", id);
+  g_application_send_notification (G_APPLICATION (self), id, notification);
+}
+
+static void
+show_terminal_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  FlickApplication *self = FLICK_APPLICATION (app);
+  GWeakRef *ref = self->notified != NULL ? g_hash_table_lookup (self->notified, g_variant_get_string (parameter, NULL))
+                                         : NULL;
+  g_autoptr (FlickPane) pane = ref != NULL ? g_weak_ref_get (ref) : NULL;
+  GtkRoot *root = pane != NULL ? gtk_widget_get_root (GTK_WIDGET (pane)) : NULL;
+
+  if (FLICK_IS_WINDOW (root))
+    flick_window_show_pane (FLICK_WINDOW (root), pane);
+}
+
 static void
 preferences_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
@@ -500,6 +554,7 @@ static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
   { .name = "preferences", .activate = preferences_activated },
+  { .name = "show-terminal", .activate = show_terminal_activated, .parameter_type = "s" },
   { .name = "quit", .activate = quit_activated },
 };
 
@@ -575,6 +630,7 @@ static void
 flick_application_dispose (GObject *object)
 {
   g_clear_pointer (&FLICK_APPLICATION (object)->arguments, g_strfreev);
+  g_clear_pointer (&FLICK_APPLICATION (object)->notified, g_hash_table_unref);
   g_clear_object (&FLICK_APPLICATION (object)->settings);
   G_OBJECT_CLASS (flick_application_parent_class)->dispose (object);
 }

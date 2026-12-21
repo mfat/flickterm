@@ -21,7 +21,17 @@
  * $SHELL is the runtime's. */
 static const char *const login_shell[] = {
   "/bin/sh", "-c",
-  "s=$(getent passwd \"$(id -un)\" | cut -d: -f7); exec \"${s:-${SHELL:-/bin/sh}}\"",
+  "s=$(getent passwd \"$(id -un)\" | cut -d: -f7); s=${s:-${SHELL:-/bin/sh}}\n"
+  /* Shell integration, as src/flick-shell-integration.c sets it up, when
+   * flickterm passed the scripts' directory (which the host sees). */
+  "d=${FLICKTERM_SHELL_INTEGRATION-}; unset FLICKTERM_SHELL_INTEGRATION\n"
+  "if [ -n \"$d\" ]; then case \"${s##*/}\" in\n"
+  "  bash) export ENV=\"$d/bash/flickterm.bash\" FLICKTERM_BASH_INJECT=1; exec \"$s\" --posix ;;\n"
+  "  zsh) export FLICKTERM_ZDOTDIR=\"${ZDOTDIR-}\" ZDOTDIR=\"$d/zsh\" ;;\n"
+  "  fish) export FLICKTERM_XDG_DATA_DIRS=\"${XDG_DATA_DIRS-}\""
+  " XDG_DATA_DIRS=\"$d:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\" ;;\n"
+  "esac; fi\n"
+  "exec \"$s\"",
   NULL
 };
 
