@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "flick-host.h"
 #include "flick-process.h"
 
 #include <string.h>
@@ -86,6 +87,14 @@ gboolean
 flick_process_is_busy (GtkGhosttyPty *pty,
                        char         **program)
 {
+  /* A Flatpak host program: its processes are the host's to see. */
+  if (flick_host_owns (pty))
+    {
+      gboolean busy = FALSE;
+      flick_host_inspect (pty, &busy, program, NULL);
+      return busy;
+    }
+
   int foreground = gtk_ghostty_pty_get_foreground_pid (pty);
   gboolean busy = foreground > 0 && foreground != gtk_ghostty_pty_get_pid (pty);
 
@@ -97,6 +106,13 @@ flick_process_is_busy (GtkGhosttyPty *pty,
 char *
 flick_process_get_cwd (GtkGhosttyPty *pty)
 {
+  if (flick_host_owns (pty))
+    {
+      char *cwd = NULL;
+      flick_host_inspect (pty, NULL, NULL, &cwd);
+      return cwd;
+    }
+
   int pid = gtk_ghostty_pty_get_foreground_pid (pty);
 
   if (pid <= 0)

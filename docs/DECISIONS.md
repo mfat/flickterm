@@ -92,9 +92,10 @@ update this file when one is made.
 - Flatpak: the shell runs on the host through Flatpak's HostCommand, called
   directly (no flatpak-spawn process), with the PTY opened in the sandbox
   (`gtk_ghostty_pty_open()`, `src/flick-host.c`); the login item comes from
-  the Background portal. Still to do there: the busy check and new tabs'
-  directory (host processes are not visible from the sandbox; Kwi asks the
-  host with a small script).
+  the Background portal. The busy check and new tabs' directory ask the host
+  (its processes are not visible from the sandbox): a short script run
+  through HostCommand reads /proc there, only when closing or opening a
+  terminal, giving up after a second (as Kwi does).
 - Python plugins on Windows and macOS mean bundling Python and PyGObject.
 - Which Ghostty themes to bundle, and their licences.
 - gtkghostty additions needed: foreground process of the PTY (close

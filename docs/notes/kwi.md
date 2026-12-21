@@ -22,7 +22,10 @@ what we take from it. Paths are in Kwi's tree; read 2026-12-21.
   HostCommand called directly, the PTY opened in the sandbox and its
   terminal side passed as fds 0–2, resizing local. Without Kwi's three
   serial host queries before the shell starts: the host's passwd shell is
-  looked up by the command itself (`src/flick-host.c`).
+  looked up by the command itself (`src/flick-host.c`). The busy check and
+  working directory ask the host too, like `data/process/inspect-process.sh`
+  (tpgid from `/proc/PID/stat`, then `comm` and `cwd`), only on demand and
+  without Kwi's 1 s polling.
 
 Also taken, from Ghostty: splits keep a ratio, not a pixel position, so they
 scale with the window; inactive panes of a split are dimmed. From Ptyxis and
@@ -31,10 +34,6 @@ move to new window, close others, close).
 
 ## To take later
 
-- **Flatpak host processes, the rest** (`HostProcess.cpp`,
-  `data/process/inspect-process.sh`): the busy check and the working
-  directory, by asking the host (`/proc` of the host pid). The spawning
-  itself is taken (above).
 - **Prompt marks** (`libs/ghostty-qt/src/Terminal.cpp`): OSC 133 from
   libghostty-vt's semantic-prompt data gives jump-to-prompt and copy last
   output; OSC 9/777 notifications come through a libghostty-vt option.

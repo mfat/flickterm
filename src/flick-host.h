@@ -27,6 +27,16 @@ GtkGhosttyPty *flick_host_spawn        (const char * const *argv,
 /* Hang up on a host program's process group (SIGHUP), as closing does. */
 void           flick_host_terminate    (GtkGhosttyPty      *pty);
 
+/* Ask the host about a host program's terminal (the sandbox cannot see
+ * host processes): whether a program other than the idle shell is in the
+ * foreground, its name, and the foreground job's working directory. Runs a
+ * short script on the host; gives up after a second. FALSE if the host
+ * could not tell. */
+gboolean       flick_host_inspect      (GtkGhosttyPty      *pty,
+                                        gboolean           *busy,
+                                        char              **program,
+                                        char              **cwd);
+
 /* A pty from flick_host_spawn(). */
 gboolean       flick_host_owns         (GtkGhosttyPty      *pty);
 
