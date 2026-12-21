@@ -174,7 +174,7 @@ flick_pane_find (FlickPane  *self,
                                                    gtk_toggle_button_get_active (self->find_case));
   found = gtk_ghostty_terminal_search_find (self->terminal, backwards);
   find_set_error (self, !found || !valid,
-                  !valid ? _("Not a valid regular expression: searching for the text")
+                  !valid ? _("Invalid pattern, searching as plain text")
                   : !found ? _("No results") : NULL);
   g_debug ("find: \"%s\" %s", text, found ? "found" : "not found");
   return found;

@@ -107,7 +107,7 @@ theme_row (Page *page, FlickProfile *p, gboolean dark)
   GtkStringList *model = gtk_string_list_new (NULL);
   const char *current = dark ? p->theme_dark : p->theme_light;
 
-  gtk_string_list_append (model, _("As in Appearance"));
+  gtk_string_list_append (model, _("Default"));
   for (guint i = 0; page->themes[i] != NULL; i++)
     gtk_string_list_append (model, page->themes[i]);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), dark ? _("Dark Theme") : _("Light Theme"));
@@ -193,11 +193,11 @@ rebuild (Page *page)
 
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander), entry_row (page, p, "name", _("Name"), p->name));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),
-                                entry_row (page, p, "command", _("Command (empty: your shell)"), p->command));
+                                entry_row (page, p, "command", _("Command"), p->command));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),
-                                entry_row (page, p, "directory", _("Directory (empty: as usual)"), p->directory));
+                                entry_row (page, p, "directory", _("Folder"), p->directory));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),
-                                entry_row (page, p, "font", _("Font, such as “JetBrains Mono 13” (empty: as in Appearance)"),
+                                entry_row (page, p, "font", _("Font"),
                                            p->font));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander), theme_row (page, p, FALSE));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander), theme_row (page, p, TRUE));
@@ -248,8 +248,6 @@ flick_preferences_profiles_page (GSettings *settings)
 
   page->list = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
   adw_preferences_group_set_title (page->list, _("Profiles"));
-  adw_preferences_group_set_description (page->list,
-    _("Named sets of a command, directory, font and themes, for New Tab with Profile or flickterm --profile NAME"));
   gtk_widget_set_tooltip_text (add, _("Add Profile"));
   gtk_widget_add_css_class (add, "flat");
   g_signal_connect (add, "clicked", G_CALLBACK (on_add), page);

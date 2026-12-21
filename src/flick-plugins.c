@@ -190,8 +190,6 @@ flick_plugins_preferences_page (FlickApplication *app)
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Plugins"));
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "application-x-addon-symbolic");
   adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (group), _("Plugins"));
-  adw_preferences_group_set_description (ADW_PREFERENCES_GROUP (group),
-    _("In C or Python, from ~/.local/share/flickterm/plugins and flickterm's own"));
   for (guint i = 0; list != NULL && i < g_list_model_get_n_items (list); i++)
     {
       g_autoptr (PeasPluginInfo) info = g_list_model_get_item (list, i);

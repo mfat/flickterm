@@ -201,7 +201,7 @@ on_hotkey_record (GtkWidget *widget, GSettings *settings)
 {
   HotkeyRecording *recording = g_new0 (HotkeyRecording, 1);
   AdwDialog *dialog = adw_alert_dialog_new (_("New Dropdown Hotkey"),
-                                            _("Press the keys. Escape: cancel. On Wayland the desktop asks to confirm it."));
+                                            _("Press the new shortcut, or Escape to cancel."));
   GtkEventController *keys = gtk_event_controller_key_new ();
 
   recording->settings = settings;
@@ -232,11 +232,10 @@ hotkey_row (GSettings *settings)
 
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("Hotkey"));
   gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
-  gtk_widget_set_tooltip_text (row, _("Click, then press the new keys"));
   gtk_widget_set_valign (reset, GTK_ALIGN_CENTER);
   gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
   gtk_widget_add_css_class (reset, "flat");
-  gtk_widget_set_tooltip_text (reset, _("Back to F12"));
+  gtk_widget_set_tooltip_text (reset, _("Reset"));
   adw_action_row_add_suffix (ADW_ACTION_ROW (row), label);
   adw_action_row_add_suffix (ADW_ACTION_ROW (row), reset);
   g_object_set_data (G_OBJECT (row), "flick-label", label);
@@ -289,8 +288,7 @@ appearance_page (GSettings *settings)
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Colors"),
     choice_row (settings, "color-scheme", _("Style"), schemes, scheme_labels, FALSE),
     same, light, dark,
-    switch_row (settings, "window-follows-theme", _("Color the Window to Match"),
-                _("The header bar and tabs take the theme's colors")),
+    switch_row (settings, "window-follows-theme", _("Color the Window to Match"), NULL),
     NULL)));
   {
     GtkWidget *previews = adw_preferences_group_new ();
@@ -299,7 +297,6 @@ appearance_page (GSettings *settings)
   }
   GtkWidget *padding = adw_spin_row_new_with_range (0, 40, 1);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (padding), _("Padding"));
-  adw_action_row_set_subtitle (ADW_ACTION_ROW (padding), _("Space between the text and the terminal's edges, in pixels"));
   g_settings_bind (settings, "padding", padding, "value", G_SETTINGS_BIND_DEFAULT);
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Text"),
     font_row (settings), padding,
@@ -322,7 +319,7 @@ behaviour_page (GSettings *settings)
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "preferences-system-symbolic");
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Terminals"),
     switch_row (settings, "confirm-close-running", _("Ask Before Closing"),
-                _("When a program other than the shell is still running")),
+                _("When a program is still running")),
     scrollback, NULL)));
   GtkWidget *columns = adw_spin_row_new_with_range (20, 500, 1);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (columns), _("Columns"));
@@ -335,7 +332,7 @@ behaviour_page (GSettings *settings)
   GtkWidget *restore_size = gtk_switch_new ();
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (window_size), _("Restore Window Size"));
   adw_expander_row_set_subtitle (ADW_EXPANDER_ROW (window_size),
-                                 _("Open new windows at the size of the last one, not the size below"));
+                                 _("Open new windows at the last used size"));
   gtk_widget_set_valign (restore_size, GTK_ALIGN_CENTER);
   adw_expander_row_add_suffix (ADW_EXPANDER_ROW (window_size), restore_size);
   g_settings_bind (settings, "restore-window-size", restore_size, "active", G_SETTINGS_BIND_DEFAULT);
@@ -345,33 +342,30 @@ behaviour_page (GSettings *settings)
   adw_expander_row_add_row (ADW_EXPANDER_ROW (window_size), rows);
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Shell Integration"),
     switch_row (settings, "shell-integration", _("Shell Integration"),
-                _("bash, zsh and fish mark prompts and report commands (new terminals only)")),
+                _("Needed for command notifications and opening tabs in the same folder")),
     switch_row (settings, "notify-command-finished", _("Notify When a Long Command Finishes"),
-                _("After 10 seconds or more, in a terminal you are not looking at")),
+                _("When a command takes longer than 10 seconds and you are not looking")),
     NULL)));
   GtkWidget *height = adw_spin_row_new_with_range (20, 100, 5);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (height), _("Height (% of the Screen)"));
   g_settings_bind (settings, "dropdown-height", height, "value", G_SETTINGS_BIND_DEFAULT);
   GtkWidget *keys = hotkey_row (settings);
   static const char * const placement_values[] = { "overlay", "xwayland", NULL };
-  const char * const placement_labels[] = { _("See-Through Overlay"), _("XWayland Window"), NULL };
-  GtkWidget *placement = choice_row (settings, "dropdown-wayland-placement", _("Placement on GNOME (Wayland)"),
+  const char * const placement_labels[] = { _("Overlay"), _("Window"), NULL };
+  GtkWidget *placement = choice_row (settings, "dropdown-wayland-placement", _("Position on GNOME"),
                                      placement_values, placement_labels, FALSE);
-  adw_action_row_set_subtitle (ADW_ACTION_ROW (placement),
-    _("GNOME lets no app place its windows. The overlay is a see-through maximized window; XWayland can look "
-      "blurry with fractional scaling"));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Dropdown Terminal"),
     switch_row (settings, "dropdown-hotkey", _("Global Hotkey"),
-                _("Shows and hides a terminal along the top of the screen. Or bind “flickterm --dropdown” yourself")),
+                _("Show and hide a terminal at the top of the screen")),
     keys, height, placement, NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
     switch_row (settings, "restore-session", _("Restore Windows and Tabs"),
-                _("Reopen where you left off, each terminal in its directory")),
+                NULL),
     window_size,
     switch_row (settings, "run-in-background", _("Run in Background"),
-                _("Start at login and keep running, so windows open at once")),
+                _("Start at login so new windows open instantly")),
     switch_row (settings, "separate-processes", _("Separate Process for Each Window"),
-                _("A crash in one window cannot close the others, but each window starts more slowly")),
+                _("Windows open more slowly, but a crash only affects one window")),
     NULL)));
   return page;
 }

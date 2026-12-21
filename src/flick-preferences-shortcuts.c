@@ -104,7 +104,7 @@ on_edit (GtkButton *button, Page *page)
   const FlickShortcut *table = flick_shortcuts_get_defaults (&n);
   Recording *recording = g_new0 (Recording, 1);
   g_autofree char *heading = g_strdup_printf (_("New Shortcut for “%s”"), _(table[index].title));
-  AdwDialog *dialog = adw_alert_dialog_new (heading, _("Press the keys. Backspace: no shortcut. Escape: cancel."));
+  AdwDialog *dialog = adw_alert_dialog_new (heading, _("Press the new shortcut. Backspace removes it, Escape cancels."));
   GtkEventController *keys = gtk_event_controller_key_new ();
 
   recording->page = page;
@@ -181,7 +181,7 @@ flick_preferences_shortcuts_page (GSettings            *settings,
           g_object_set_data (G_OBJECT (button), "flick-index", GSIZE_TO_POINTER (i));
         }
       gtk_widget_set_tooltip_text (edit, _("Change"));
-      gtk_widget_set_tooltip_text (reset, _("Back to the Default"));
+      gtk_widget_set_tooltip_text (reset, _("Reset"));
       g_signal_connect (edit, "clicked", G_CALLBACK (on_edit), page);
       g_signal_connect (reset, "clicked", G_CALLBACK (on_reset), page);
       adw_action_row_add_suffix (ADW_ACTION_ROW (row), label);
