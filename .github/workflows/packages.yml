@@ -254,7 +254,7 @@ jobs:
                  -ArgumentList '--gapplication-app-id=io.github.mfat.flickterm.InstallerCheck', '-e', 'cmd.exe', '/c', "echo ok> `"$ran`""
           $deadline = (Get-Date).AddSeconds(60)
           while (-not (Test-Path $ran) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue   # it may have closed with its command
           if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
           Write-Output "ran a command in a terminal"
           Write-Output "running from the install folder before uninstalling:"
