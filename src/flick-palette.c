@@ -79,6 +79,7 @@ add (Palette *self, const char *title, const char *action, FlickPane *pane)
   gtk_widget_set_margin_top (box, 8);
   gtk_widget_set_margin_bottom (box, 8);
   gtk_list_box_row_set_child (GTK_LIST_BOX_ROW (row), box);
+  gtk_widget_set_focusable (row, FALSE);   /* the search keeps the keyboard, and moves the selection */
   g_object_set_data_full (G_OBJECT (row), "flick-entry", entry, entry_free);
   gtk_list_box_append (self->list, row);
 }
@@ -198,6 +199,8 @@ select_row (Palette *self, int index)
   if (row == NULL || entry_of (row)->rank == NO_MATCH)
     return;
   gtk_list_box_select_row (self->list, row);
+  /* For screen readers: the focus stays in the search. */
+  gtk_accessible_update_relation (GTK_ACCESSIBLE (self->entry), GTK_ACCESSIBLE_RELATION_ACTIVE_DESCENDANT, row, -1);
   gtk_viewport_scroll_to (GTK_VIEWPORT (gtk_widget_get_parent (GTK_WIDGET (self->list))), GTK_WIDGET (row), NULL);
 }
 
@@ -216,18 +219,36 @@ on_changed (GtkEditable *entry, Palette *self)
   select_row (self, 0);
 }
 
+/* Arrows and Tab go round; a page stops at the ends. Home and End are the
+ * search text's. */
 static gboolean
 on_key (GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, Palette *self)
 {
+  enum { PAGE_ROWS = 8 };
   GtkListBoxRow *row = gtk_list_box_get_selected_row (self->list);
-  int index = row != NULL ? gtk_list_box_row_get_index (row) : -1;
+  int index = row != NULL ? gtk_list_box_row_get_index (row) : 0;
+  int n = 0;
 
-  if (keyval == GDK_KEY_Down || keyval == GDK_KEY_KP_Down)
-    select_row (self, index + 1);
-  else if (keyval == GDK_KEY_Up || keyval == GDK_KEY_KP_Up)
-    select_row (self, index - 1);
-  else
-    return GDK_EVENT_PROPAGATE;
+  while ((row = gtk_list_box_get_row_at_index (self->list, n)) != NULL && entry_of (row)->rank != NO_MATCH)
+    n++;
+  switch (keyval)
+    {
+    case GDK_KEY_Down: case GDK_KEY_KP_Down: case GDK_KEY_Tab:
+      index = index + 1 < n ? index + 1 : 0;
+      break;
+    case GDK_KEY_Up: case GDK_KEY_KP_Up: case GDK_KEY_ISO_Left_Tab:
+      index = index > 0 ? index - 1 : n - 1;
+      break;
+    case GDK_KEY_Page_Down: case GDK_KEY_KP_Page_Down:
+      index = MIN (index + PAGE_ROWS, n - 1);
+      break;
+    case GDK_KEY_Page_Up: case GDK_KEY_KP_Page_Up:
+      index = MAX (index - PAGE_ROWS, 0);
+      break;
+    default:
+      return GDK_EVENT_PROPAGATE;
+    }
+  select_row (self, index);
   return GDK_EVENT_STOP;
 }
 

@@ -63,12 +63,12 @@ def main() -> int:
     def type_text(text: str) -> None:
         xdo("type", "--delay", "15", text)
 
-    def palette(text: str) -> None:
+    def palette(text: str, *keys: str) -> None:
         xdo("key", "ctrl+shift+p")
         time.sleep(0.7)
         type_text(text)
         time.sleep(0.4)
-        xdo("key", "Return")
+        xdo("key", *keys, "Return")
 
     def ran(action: str, times: int = 1) -> bool:
         return wait_for(lambda: log().count(f"palette: {action}\n") == times)
@@ -90,6 +90,29 @@ def main() -> int:
         check("and it scrolls to the top", wait_for(lambda: "scrolled to 0 of" in log()))
         palette("SCROLL TO B")
         check("in any case", ran("win.scroll-bottom"))
+
+        # "scroll" lists: top, bottom, up one page, down one page.
+        ups, downs = "win.scroll-page-up", "win.scroll-page-down"
+        palette("scroll", "Down", "Down")
+        check("Down goes down the list", ran(ups))
+        palette("scroll", "Up")
+        check("Up from the first goes to the last", ran(downs))
+        palette("scroll", "Up", "Down", "Down", "Down", "Up", "Down")
+        check("and Down from the last to the first", ran(ups, 2))
+        palette("scroll", "Tab", "Tab", "Tab", "shift+Tab")
+        check("Tab and Shift+Tab move too", ran(ups, 3))
+        palette("scroll", "Next")
+        check("Page Down goes to the end", ran(downs, 2))
+        palette("scroll", "Next", "Prior")
+        check("Page Up back to the start", ran("win.scroll-top", 2))
+        xdo("key", "ctrl+shift+p")
+        time.sleep(0.7)
+        type_text("scroll")
+        xdo("key", "Tab")
+        type_text(" down")
+        time.sleep(0.4)
+        xdo("key", "KP_Enter")
+        check("typing goes on after moving; the keypad's Enter runs it", ran(downs, 3))
 
         xdo("key", "ctrl+shift+p")
         time.sleep(0.7)
