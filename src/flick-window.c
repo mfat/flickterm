@@ -1336,6 +1336,7 @@ build_menu_button (FlickWindow *self)
   g_menu_append (about, _("Command Palette"), "win.command-palette");
   g_menu_append (about, _("_Preferences"), "app.preferences");
   g_menu_append (about, _("About Flickterm"), "app.about");
+  g_menu_append (about, _("_Quit"), "app.quit");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (about));
