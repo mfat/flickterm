@@ -38,7 +38,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev \
             desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
-            xdotool x11-utils zsh fish libx11-dev \
+            xdotool x11-utils imagemagick zsh fish libx11-dev \
             libpeas-2-dev python3-gi gobject-introspection libgirepository1.0-dev
 
       - name: libghostty-vt (prebuilt, pinned)
@@ -51,7 +51,17 @@ jobs:
           meson compile -C build
 
       - name: Test
-        run: xvfb-run -a dbus-run-session -- meson test -C build --print-errorlogs --verbose
+        run: |
+          mkdir -p screenshots
+          FLICKTERM_TEST_SCREENSHOTS=$PWD/screenshots \
+            xvfb-run -a dbus-run-session -- meson test -C build --print-errorlogs --verbose
+
+      - name: Screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.arch }}
+          path: screenshots/
 
       - name: Install
         run: |

@@ -60,6 +60,10 @@ def main() -> int:
             # By keyboard, which GTK versions agree on (pixel positions vary):
             # the menu focuses the round buttons; Left twice reaches the first,
             # Right moves along, Space picks.
+            if shutil.which("import") and os.environ.get("FLICKTERM_TEST_SCREENSHOTS"):
+                # For CI: what the open menu looks like (GTK versions differ).
+                subprocess.run(["import", "-window", "root",
+                                os.path.join(os.environ["FLICKTERM_TEST_SCREENSHOTS"], f"style-{value}.png")])
             xdo("key", "Left", "Left", *(["Right"] * order.index(value)), "space")
             end = time.monotonic() + 4
             while scheme() != value and time.monotonic() < end:
