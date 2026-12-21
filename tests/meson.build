@@ -128,3 +128,12 @@ if peas.found() and host_machine.system() == 'linux'
     is_parallel: false,
   )
 endif
+
+# Linux, on its own X display: the context menu and links.
+test('context-menu', python,
+  args: [files('context_menu.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

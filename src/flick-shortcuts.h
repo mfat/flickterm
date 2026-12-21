@@ -24,6 +24,9 @@ GtkEventController  *flick_shortcuts_new_controller (void);
  * "shortcuts" setting, a{ss} of action to keys, "" for none) or the
  * default. */
 char                *flick_shortcuts_get_accels     (gsize       index);
+/* The first of the keys for @action ("win.copy"), for showing in a menu;
+ * NULL when it has none. */
+char                *flick_shortcuts_get_first_accel (const char *action);
 /* Set the user's keys for @index ("" for none, NULL for the default); a
  * shortcut already using @accels loses it. Returns that one's title, or
  * NULL. */

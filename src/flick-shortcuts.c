@@ -10,7 +10,11 @@
 static const FlickShortcut defaults[] = {
   { "win.copy",            "<Control><Shift>c",                         N_("Copy") },
   { "win.paste",           "<Control><Shift>v",                         N_("Paste") },
+  { "win.select-all",      "<Control><Shift>a",                         N_("Select All") },
   { "win.find",            "<Control><Shift>f",                         N_("Find") },
+  { "win.clear",           "<Control><Shift>k",                         N_("Clear") },
+  { "win.reset",           "",                                          N_("Reset") },
+  { "win.context-menu",    "Menu|<Shift>F10",                           N_("Open Menu") },
   { "win.prompt-previous", "<Control><Shift>Up",                        N_("Previous Prompt") },
   { "win.prompt-next",     "<Control><Shift>Down",                      N_("Next Prompt") },
   { "win.zoom-in",         "<Control>plus|<Control>equal|<Control>KP_Add", N_("Zoom In") },
@@ -79,6 +83,19 @@ flick_shortcuts_get_accels (gsize index)
   if (map != NULL && g_variant_lookup (map, defaults[index].action, "&s", &custom))
     return g_strdup (custom);
   return g_strdup (defaults[index].accels);
+}
+
+char *
+flick_shortcuts_get_first_accel (const char *action)
+{
+  for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
+    if (g_strcmp0 (defaults[i].action, action) == 0)
+      {
+        g_autofree char *accels = flick_shortcuts_get_accels (i);
+        g_auto (GStrv) each = g_strsplit (accels != NULL ? accels : "", "|", 2);
+        return each[0] != NULL && *each[0] != '\0' ? g_strdup (each[0]) : NULL;
+      }
+  return NULL;
 }
 
 /* The keys of one trigger string, normalised, for comparing. */

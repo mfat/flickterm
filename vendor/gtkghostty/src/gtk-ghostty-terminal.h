@@ -89,6 +89,17 @@ void        gtk_ghostty_terminal_select_all         (GtkGhosttyTerminal         
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_unselect_all       (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_context_menu_model (GtkGhosttyTerminal     *self,
+                                                         GMenuModel             *model);
+GTK_GHOSTTY_API
+GMenuModel *gtk_ghostty_terminal_get_context_menu_model (GtkGhosttyTerminal     *self);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_reset              (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_clear              (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_copy_clipboard     (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_paste_clipboard    (GtkGhosttyTerminal         *self);

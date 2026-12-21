@@ -18,7 +18,9 @@ plugin_api_dep = declare_dependency(
 )
 
 gir = find_program('g-ir-scanner', required: false)
-if gir.found() and get_option('plugins').allowed()
+# For Python plugins, which need PyGObject: not on Windows, where the
+# scanner cannot read the export markers either.
+if gir.found() and get_option('plugins').allowed() and host_machine.system() != 'windows'
   gnome.generate_gir(plugin_api_lib,
     sources: files('flickterm-plugin.h', 'flickterm-plugin.c'),
     namespace: 'Flickterm',
@@ -29,7 +31,7 @@ if gir.found() and get_option('plugins').allowed()
     header: 'flickterm-plugin.h',
     extra_args: ['-DFLICKTERM_PLUGIN_COMPILATION'],
     install: true,
-    install_dir_gir: false,
+    install_gir: false,
     install_dir_typelib: private_libdir / 'girepository-1.0',
   )
 endif

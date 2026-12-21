@@ -15,6 +15,7 @@
 #include "flick-host.h"
 #include "flick-bundle.h"
 #include "flick-pane.h"
+#include "flick-pane-menu.h"
 #include "flick-process.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
@@ -509,6 +510,8 @@ flick_pane_init (FlickPane *self)
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);
   gtk_widget_add_controller (GTK_WIDGET (self->terminal), keys);
 
+  flick_pane_menu_attach (GTK_WIDGET (self), self->terminal);
+
   GtkEventController *focus = gtk_event_controller_focus_new ();
   g_signal_connect (focus, "enter", G_CALLBACK (on_focus_enter), self);
   gtk_widget_add_controller (GTK_WIDGET (self->terminal), focus);
@@ -741,4 +744,33 @@ flick_pane_set_split_state (FlickPane *self,
                                                             : "view-fullscreen-symbolic");
   gtk_widget_set_tooltip_text (GTK_WIDGET (self->zoom_button),
                                zoomed ? _("Restore Terminal") : _("Maximize Terminal"));
+}
+
+/* A shell at its prompt draws it again on Ctrl+L; a running program is
+ * left alone (it would get a stray ^L). */
+static void
+redraw_prompt (FlickPane *self)
+{
+  static const guint8 ctrl_l = 0x0c;
+
+  if (self->pty != NULL && gtk_ghostty_pty_is_running (self->pty) && !flick_pane_is_busy (self, NULL))
+    gtk_ghostty_pty_write_data (self->pty, &ctrl_l, 1);
+}
+
+void
+flick_pane_clear (FlickPane *self)
+{
+  g_return_if_fail (FLICK_IS_PANE (self));
+  gtk_ghostty_terminal_clear (self->terminal);
+  redraw_prompt (self);
+  g_debug ("terminal cleared");
+}
+
+void
+flick_pane_reset (FlickPane *self)
+{
+  g_return_if_fail (FLICK_IS_PANE (self));
+  gtk_ghostty_terminal_reset (self->terminal);
+  redraw_prompt (self);
+  g_debug ("terminal reset");
 }

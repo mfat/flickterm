@@ -80,6 +80,8 @@ struct _GtkGhosttyTerminal
   GhosttyKeyEncoder key_encoder;
 
   GtkIMContext *im;
+  GMenuModel *context_menu_model;
+  GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
   PangoFontDescription *fonts[2][2];  /* [bold][italic] */
@@ -162,6 +164,7 @@ enum
   PROP_ENCODING,
   PROP_WHEEL_SCROLL_LINES,
   PROP_OPTION_AS_ALT,
+  PROP_CONTEXT_MENU_MODEL,
   N_PROPS,
   /* GtkScrollable, overridden */
   PROP_HADJUSTMENT = N_PROPS,
@@ -182,6 +185,7 @@ enum
   SIGNAL_COMMAND_STARTED,
   SIGNAL_COMMAND_FINISHED,
   SIGNAL_NOTIFICATION,
+  SIGNAL_SETUP_CONTEXT_MENU,
   N_SIGNALS
 };
 
@@ -629,6 +633,8 @@ gtk_ghostty_terminal_size_allocate (GtkWidget *widget, int width, int height, in
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
   ensure_metrics (self);
   apply_grid_size (self, MAX (1, width / self->cell_width), MAX (1, height / self->cell_height));
+  if (self->context_menu != NULL)
+    gtk_popover_present (GTK_POPOVER (self->context_menu));
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -2146,6 +2152,27 @@ stop_autoscroll (GtkGhosttyTerminal *self)
   g_clear_handle_id (&self->autoscroll_id, g_source_remove);
 }
 
+/* The context menu at (x, y), after the host has had its say. */
+static gboolean
+popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
+{
+  GdkRectangle where = { (int) x, (int) y, 1, 1 };
+
+  if (self->context_menu_model == NULL)
+    return FALSE;
+  g_signal_emit (self, signals[SIGNAL_SETUP_CONTEXT_MENU], 0, x, y);
+  if (self->context_menu == NULL)
+    {
+      self->context_menu = gtk_popover_menu_new_from_model (self->context_menu_model);
+      gtk_widget_set_parent (self->context_menu, GTK_WIDGET (self));
+      gtk_popover_set_has_arrow (GTK_POPOVER (self->context_menu), FALSE);
+      gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
+    }
+  gtk_popover_set_pointing_to (GTK_POPOVER (self->context_menu), &where);
+  gtk_popover_popup (GTK_POPOVER (self->context_menu));
+  return TRUE;
+}
+
 static void
 on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyTerminal *self)
 {
@@ -2165,6 +2192,14 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
           self->buttons_down |= 1u << button;
           report_mouse (self, GHOSTTY_MOUSE_ACTION_PRESS, ghostty_button, x, y, state);
         }
+      return;
+    }
+
+  /* Secondary click: the host's menu (programs that want the mouse get the
+   * click instead, unless Shift is held; see reporting_mouse()). */
+  if (button == GDK_BUTTON_SECONDARY && popup_context_menu (self, x, y))
+    {
+      gtk_gesture_set_state (GTK_GESTURE (click), GTK_EVENT_SEQUENCE_CLAIMED);
       return;
     }
 
@@ -3310,6 +3345,98 @@ gtk_ghostty_terminal_unselect_all (GtkGhosttyTerminal *self)
 }
 
 /**
+ * gtk_ghostty_terminal_set_context_menu_model:
+ * @self: the terminal
+ * @model: (nullable): the menu, or %NULL for none
+ *
+ * Sets #GtkGhosttyTerminal:context-menu-model.
+ */
+void
+gtk_ghostty_terminal_set_context_menu_model (GtkGhosttyTerminal *self, GMenuModel *model)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  g_return_if_fail (model == NULL || G_IS_MENU_MODEL (model));
+  if (!g_set_object (&self->context_menu_model, model))
+    return;
+  g_clear_pointer (&self->context_menu, gtk_widget_unparent);
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_CONTEXT_MENU_MODEL]);
+}
+
+/**
+ * gtk_ghostty_terminal_get_context_menu_model:
+ * @self: the terminal
+ *
+ * Returns: (transfer none) (nullable): #GtkGhosttyTerminal:context-menu-model
+ */
+GMenuModel *
+gtk_ghostty_terminal_get_context_menu_model (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  return self->context_menu_model;
+}
+
+/**
+ * gtk_ghostty_terminal_popup_context_menu:
+ * @self: the terminal
+ *
+ * Opens the context menu at the cursor, for the keyboard (Menu, Shift+F10).
+ *
+ * Returns: %FALSE when there is no #GtkGhosttyTerminal:context-menu-model
+ */
+gboolean
+gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
+{
+  uint16_t column = 0, row = 0;
+
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &column);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &row);
+  return popup_context_menu (self, (column + 1) * self->cell_width, (row + 1) * self->cell_height);
+}
+
+/**
+ * gtk_ghostty_terminal_reset:
+ * @self: the terminal
+ *
+ * Resets the terminal in full, as a program's RIS would and more: modes,
+ * colours, the screen and the scrollback. For a terminal left in a bad
+ * state; the program running in it is not told.
+ */
+void
+gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  ghostty_terminal_reset (self->terminal);
+  set_selection (self, NULL);
+  flush_effects (self);
+  update_adjustment (self);
+  gtk_widget_queue_draw (GTK_WIDGET (self));
+  g_signal_emit (self, signals[SIGNAL_CONTENTS_CHANGED], 0);
+}
+
+/**
+ * gtk_ghostty_terminal_clear:
+ * @self: the terminal
+ *
+ * Erases the screen and the scrollback and puts the cursor at the top
+ * left; modes and colours stay. A shell at its prompt can then be asked to
+ * draw it again (Ctrl+L), which is up to the caller.
+ */
+void
+gtk_ghostty_terminal_clear (GtkGhosttyTerminal *self)
+{
+  static const guint8 clear[] = "\033[H\033[2J\033[3J";
+
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  set_selection (self, NULL);
+  ghostty_terminal_vt_write (self->terminal, clear, sizeof clear - 1);
+  flush_effects (self);
+  update_adjustment (self);
+  gtk_widget_queue_draw (GTK_WIDGET (self));
+  g_signal_emit (self, signals[SIGNAL_CONTENTS_CHANGED], 0);
+}
+
+/**
  * gtk_ghostty_terminal_copy_clipboard:
  * @self: the terminal
  *
@@ -3592,6 +3719,7 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_ENCODING: g_value_set_string (value, self->encoding); break;
     case PROP_WHEEL_SCROLL_LINES: g_value_set_uint (value, self->wheel_lines); break;
     case PROP_OPTION_AS_ALT: g_value_set_enum (value, self->option_as_alt); break;
+    case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
     case PROP_HADJUSTMENT: g_value_set_object (value, self->hadjustment); break;
     case PROP_VADJUSTMENT: g_value_set_object (value, self->vadjustment); break;
     case PROP_HSCROLL_POLICY: g_value_set_enum (value, self->hscroll_policy); break;
@@ -3614,6 +3742,7 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_ENCODING: gtk_ghostty_terminal_set_encoding (self, g_value_get_string (value)); break;
     case PROP_WHEEL_SCROLL_LINES: gtk_ghostty_terminal_set_wheel_scroll_lines (self, g_value_get_uint (value)); break;
     case PROP_OPTION_AS_ALT: gtk_ghostty_terminal_set_option_as_alt (self, g_value_get_enum (value)); break;
+    case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
     case PROP_ALLOW_CLIPBOARD_WRITE:
       if (self->allow_clipboard_write != g_value_get_boolean (value))
         {
@@ -3657,6 +3786,8 @@ gtk_ghostty_terminal_dispose (GObject *object)
   if (self->im != NULL)
     gtk_im_context_set_client_widget (self->im, NULL);
   g_clear_object (&self->im);
+  g_clear_pointer (&self->context_menu, gtk_widget_unparent);
+  g_clear_object (&self->context_menu_model);
   stop_autoscroll (self);
   if (self->vadjustment != NULL)
     g_signal_handlers_disconnect_by_data (self->vadjustment, self);
@@ -3818,6 +3949,18 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
     g_param_spec_enum ("option-as-alt", NULL, NULL, GTK_GHOSTTY_TYPE_OPTION_AS_ALT,
                        GTK_GHOSTTY_OPTION_AS_ALT_NEVER,
                        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:context-menu-model:
+   *
+   * The menu a secondary click shows (or
+   * gtk_ghostty_terminal_popup_context_menu()), or %NULL for none. Its
+   * actions are looked up from the terminal up, as for any widget.
+   * Programs that ask for mouse reports get the click instead, unless Shift
+   * is held.
+   */
+  properties[PROP_CONTEXT_MENU_MODEL] =
+    g_param_spec_object ("context-menu-model", NULL, NULL, G_TYPE_MENU_MODEL,
+                         G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   g_object_class_install_properties (object_class, N_PROPS, properties);
   g_object_class_override_property (object_class, PROP_HADJUSTMENT, "hadjustment");
   g_object_class_override_property (object_class, PROP_VADJUSTMENT, "vadjustment");
@@ -3924,6 +4067,19 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   signals[SIGNAL_NOTIFICATION] = g_signal_new ("notification", G_TYPE_FROM_CLASS (klass),
                                                G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                G_TYPE_NONE, 2, G_TYPE_STRING, G_TYPE_STRING);
+  /**
+   * GtkGhosttyTerminal::setup-context-menu:
+   * @self: the terminal
+   * @x: where the menu opens, in the terminal's coordinates
+   * @y: likewise
+   *
+   * Emitted just before the context menu opens, so the host can enable or
+   * hide items for that spot (gtk_ghostty_terminal_hyperlink_at() tells
+   * whether there is a link under it).
+   */
+  signals[SIGNAL_SETUP_CONTEXT_MENU] = g_signal_new ("setup-context-menu", G_TYPE_FROM_CLASS (klass),
+                                                     G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                     G_TYPE_NONE, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
 
   gtk_widget_class_set_css_name (widget_class, "ghostty-terminal");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TERMINAL);

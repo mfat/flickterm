@@ -11,7 +11,7 @@ on:
 env:
   # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
   # from the same release as vendor/gtkghostty (see its VENDORED file).
-  GTKGHOSTTY_COMMIT: d954801b15b2ed497bb179002d15b1b548257353
+  GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
 
 concurrency:
   group: ci-${{ github.ref }}

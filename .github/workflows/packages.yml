@@ -14,7 +14,7 @@ permissions:
 
 env:
   # As in ci.yml: gtkghostty's pinned libghostty-vt build for Windows and macOS.
-  GTKGHOSTTY_COMMIT: d954801b15b2ed497bb179002d15b1b548257353
+  GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
 
 jobs:
   deb:

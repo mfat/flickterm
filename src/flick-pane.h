@@ -44,6 +44,11 @@ char               *flick_pane_get_directory     (FlickPane          *self);
 gboolean            flick_pane_is_busy           (FlickPane          *self,
                                                   char              **program);
 
+/* Erase the screen and the history / reset the terminal in full; a shell
+ * at its prompt draws it again. */
+void                flick_pane_clear             (FlickPane          *self);
+void                flick_pane_reset             (FlickPane          *self);
+
 /* Hang up on the program (it gets SIGHUP), as closing a terminal does. */
 void                flick_pane_terminate         (FlickPane          *self);
 

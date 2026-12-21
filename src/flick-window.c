@@ -771,6 +771,34 @@ paste_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 }
 
 static void
+select_all_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  GtkGhosttyTerminal *terminal = active_terminal (user_data);
+  if (terminal != NULL)
+    gtk_ghostty_terminal_select_all (terminal);
+}
+
+static void
+clear_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  if (pane == NULL)
+    return;
+  if (g_str_equal (g_action_get_name (G_ACTION (action)), "reset"))
+    flick_pane_reset (pane);
+  else
+    flick_pane_clear (pane);
+}
+
+static void
+context_menu_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  GtkGhosttyTerminal *terminal = active_terminal (user_data);
+  if (terminal != NULL)
+    gtk_ghostty_terminal_popup_context_menu (terminal);
+}
+
+static void
 zoom_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   GtkGhosttyTerminal *terminal = active_terminal (user_data);
@@ -1031,6 +1059,10 @@ fullscreen_activated (GSimpleAction *action, GVariant *parameter, gpointer user_
 static const GActionEntry window_actions[] = {
   { .name = "copy", .activate = copy_activated },
   { .name = "paste", .activate = paste_activated },
+  { .name = "select-all", .activate = select_all_activated },
+  { .name = "clear", .activate = clear_activated },
+  { .name = "reset", .activate = clear_activated },
+  { .name = "context-menu", .activate = context_menu_activated },
   { .name = "zoom-in", .activate = zoom_activated },
   { .name = "zoom-out", .activate = zoom_activated },
   { .name = "zoom-reset", .activate = zoom_activated },
