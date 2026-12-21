@@ -257,9 +257,15 @@ jobs:
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
           Write-Output "ran a command in a terminal"
+          Write-Output "running from the install folder before uninstalling:"
+          Get-Process | Where-Object { $_.Path -like "$dir\*" } | Format-Table Id, Path -AutoSize | Out-String | Write-Output
           # The uninstaller takes it all away (it stops what still runs from there).
           Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
-          if (Test-Path "$dir\bin") { throw "uninstall left files" }
+          if (Test-Path "$dir\bin") {
+            Get-Process | Where-Object { $_.Path -like "$dir\*" } | Format-Table Id, Path -AutoSize | Out-String | Write-Output
+            Get-ChildItem -Recurse "$dir\bin" | Select-Object -First 20 FullName | Out-String | Write-Output
+            throw "uninstall left files"
+          }
 
       - uses: actions/upload-artifact@v4
         with:

@@ -49,6 +49,16 @@ mkdir -p "$RES/$LOADERS/loaders"
 cp "$BREW/$LOADERS"/loaders/*.so "$RES/$LOADERS/loaders/"
 
 log "libraries"
+# flickterm's own libraries are linked by their install path
+# (/Applications/flickterm.app/...): make those @rpath, for dylibbundler to
+# find them here (-s) and copy them in like the rest.
+for f in "$APP/Contents/MacOS/flickterm" "$RES"/lib/flickterm/*.dylib; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  case "$f" in *.dylib) install_name_tool -id "@rpath/$(basename "$f")" "$f" ;; esac
+  otool -L "$f" | awk -v p="$PREFIX/" 'NR > 1 && index($1, p) == 1 {print $1}' | while read -r dep; do
+    install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$f"
+  done
+done
 fix=(-x "$APP/Contents/MacOS/flickterm")
 for f in "$RES/$LOADERS"/loaders/*.so "$RES"/lib/flickterm/*.dylib; do
   [ -e "$f" ] && fix+=(-x "$f")
