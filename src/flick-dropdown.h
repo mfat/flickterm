@@ -3,7 +3,7 @@
  * hotkey (flick-hotkey.c) or `flickterm --dropdown` shows and hides; its
  * terminals stay while it is hidden. Placed at the top: on X11, Windows,
  * macOS and Wayland compositors with layer-shell directly; on Wayland
- * without it (GNOME) as a see-through full-screen overlay, or through
+ * without it (GNOME) as a see-through maximized overlay, or through
  * XWayland ("dropdown-wayland-placement"). */
 #pragma once
 

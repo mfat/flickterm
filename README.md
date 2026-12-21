@@ -139,8 +139,8 @@ bind it to a key in your desktop's settings, or turn on Preferences > Behavior
 it). It sits at the top on X11, Windows, macOS and Wayland desktops with
 layer-shell (KDE, Sway, Hyprland; not with the .deb, as Ubuntu 24.04 has no
 gtk4-layer-shell). GNOME on Wayland lets no app place its
-windows, so there it is a see-through full-screen overlay that covers the top
-bar while shown, or, if you pick it in Preferences, an XWayland window below
+windows, so there it is a see-through maximized window whose lower part lets
+clicks through, or, if you pick it in Preferences, an XWayland window below
 the top bar.
 
 ## Plugins

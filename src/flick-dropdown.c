@@ -68,12 +68,11 @@ place (FlickWindow *window)
   g_debug ("dropdown: place at %d,%d %dx%d", area.x, area.y, area.width, height);
   if (overlay)
     {
-      /* Full screen on that monitor; the terminals take the top part. */
+      /* Maximized (not full screen: GNOME draws nothing under a full-screen
+       * window, so its see-through part would be black); the terminals
+       * take the top part of the work area. */
       flick_window_set_overlay (window, height);
-      if (monitor != NULL)
-        gtk_window_fullscreen_on_monitor (GTK_WINDOW (window), monitor);
-      else
-        gtk_window_fullscreen (GTK_WINDOW (window));
+      gtk_window_maximize (GTK_WINDOW (window));
       return;
     }
   gtk_window_set_default_size (GTK_WINDOW (window), area.width, height);

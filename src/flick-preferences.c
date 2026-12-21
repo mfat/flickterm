@@ -213,8 +213,8 @@ behaviour_page (GSettings *settings)
   GtkWidget *placement = choice_row (settings, "dropdown-wayland-placement", _("Placement on GNOME (Wayland)"),
                                      placement_values, placement_labels, FALSE);
   adw_action_row_set_subtitle (ADW_ACTION_ROW (placement),
-    _("GNOME lets no app place its windows. The overlay covers the top bar while shown; XWayland keeps it, "
-      "but can look blurry with fractional scaling"));
+    _("GNOME lets no app place its windows. The overlay is a see-through maximized window; XWayland can look "
+      "blurry with fractional scaling"));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Dropdown Terminal"),
     switch_row (settings, "dropdown-hotkey", _("Global Hotkey"),
                 _("Shows and hides a terminal along the top of the screen. Or bind “flickterm --dropdown” yourself")),

@@ -363,8 +363,6 @@ on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   gboolean fullscreen = gtk_window_is_fullscreen (window);
 
   g_debug ("full screen: %s (was %s)", fullscreen ? "on" : "off", self->fullscreen ? "on" : "off");
-  if (self->overlay_content != NULL)
-    return;   /* the dropdown's overlay is full screen only to cover it */
   if (fullscreen == self->fullscreen)
     return;
   self->fullscreen = fullscreen;
@@ -1367,7 +1365,7 @@ flick_window_get_active_pane (FlickWindow *self)
 }
 
 /* The dropdown's overlay mode (Wayland without layer-shell): the window is
- * full screen and see-through, the terminals take the top @height pixels,
+ * maximized and see-through, the terminals take the top @height pixels,
  * and only they take input: clicks below reach the windows underneath. */
 static void
 update_overlay_input (FlickWindow *self)

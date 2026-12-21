@@ -98,8 +98,9 @@ update this file when one is made.
   and Wayland compositors with layer-shell (gtk4-layer-shell: in the rpm,
   Arch, AppImage and Flatpak builds; Ubuntu 24.04 has no package of it, so
   not in the deb). GNOME on Wayland lets no app place a window: there it is a
-  see-through full-screen overlay (covers the top bar while shown) or, as a
-  setting, an XWayland window below the top bar.
+  see-through maximized overlay (not full screen: GNOME draws nothing
+  under a full-screen window, so it would be black) or, as a setting, an
+  XWayland window below the top bar.
 - Desktop notification when a long command finishes in an unseen tab (shell
   integration). Shell integration for bash, zsh and fish (scripts in
   data/shell-integration, injected as Ghostty does: bash --posix with ENV,
