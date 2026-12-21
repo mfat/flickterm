@@ -1301,7 +1301,9 @@ flick_window_init (FlickWindow *self)
   self->created = g_get_monotonic_time ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "flickterm");
-  gtk_window_set_default_size (GTK_WINDOW (self), 900, 560);
+  /* No default size: a new window takes its terminal's natural size, the
+   * "default-columns" by "default-rows" grid (flick-pane.c), with the bars
+   * and padding around it. Restored windows and the dropdown set theirs. */
   g_action_map_add_action_entries (G_ACTION_MAP (self), window_actions,
                                    G_N_ELEMENTS (window_actions), self);
 

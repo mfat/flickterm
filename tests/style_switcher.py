@@ -52,12 +52,14 @@ def main() -> int:
         xdo("windowfocus", "--sync", window)
         time.sleep(2)
         menu = (x0 + width - 143, y0 + 28)
-        buttons = {"default": 650, "light": 759, "dark": 866}   # x on the screen: the menu opens at a fixed place
+        # The menu opens centred under its button: the round buttons sit at
+        # fixed offsets from it.
+        buttons = {"default": menu[0] - 107, "light": menu[0] + 2, "dark": menu[0] + 109}
         check("it starts following the system", scheme() == "default")
         for value in ("dark", "light", "default"):
             xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1")
             time.sleep(1.5)   # the menu opens (slower when the machine is busy)
-            xdo("mousemove", str(x0 + buttons[value]), str(y0 + 92), "click", "1")
+            xdo("mousemove", str(buttons[value]), str(y0 + 92), "click", "1")
             end = time.monotonic() + 4
             while scheme() != value and time.monotonic() < end:
                 time.sleep(0.2)

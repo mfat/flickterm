@@ -519,6 +519,16 @@ flick_pane_init (FlickPane *self)
   /* GtkGhosttyTerminal is a GtkScrollable: the scrollbar follows the history. */
   GtkWidget *scrolled = gtk_scrolled_window_new ();
   gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), GTK_WIDGET (self->terminal));
+  /* The terminal's natural size (the grid below) sizes a new window. */
+  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (scrolled), TRUE);
+  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (scrolled), TRUE);
+  {
+    GApplication *app = g_application_get_default ();
+    GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+    gtk_ghostty_terminal_set_grid_size (self->terminal,
+                                        settings != NULL ? g_settings_get_uint (settings, "default-columns") : 80,
+                                        settings != NULL ? g_settings_get_uint (settings, "default-rows") : 24);
+  }
   gtk_widget_set_hexpand (scrolled, TRUE);
   gtk_widget_set_vexpand (scrolled, TRUE);
 

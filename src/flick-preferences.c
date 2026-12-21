@@ -225,6 +225,18 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "confirm-close-running", _("Ask Before Closing"),
                 _("When a program other than the shell is still running")),
     scrollback, NULL)));
+  GtkWidget *columns = adw_spin_row_new_with_range (20, 500, 1);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (columns), _("Columns"));
+  g_settings_bind (settings, "default-columns", columns, "value", G_SETTINGS_BIND_DEFAULT);
+  GtkWidget *rows = adw_spin_row_new_with_range (5, 200, 1);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (rows), _("Rows"));
+  g_settings_bind (settings, "default-rows", rows, "value", G_SETTINGS_BIND_DEFAULT);
+  {
+    GtkWidget *sizes = group (_("New Windows"), columns, rows, NULL);
+    adw_preferences_group_set_description (ADW_PREFERENCES_GROUP (sizes),
+                                           _("The size a new window opens at; restored windows keep theirs"));
+    adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (sizes));
+  }
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Shell Integration"),
     switch_row (settings, "shell-integration", _("Shell Integration"),
                 _("bash, zsh and fish mark prompts and report commands (new terminals only)")),

@@ -82,6 +82,7 @@ struct _GtkGhosttyTerminal
   GtkIMContext *im;
   GMenuModel *context_menu_model;
   guint padding_x, padding_y;    /* around the grid, in the background color */
+  guint natural_columns, natural_rows;   /* the size asked for: set_grid_size() */
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
@@ -621,12 +622,12 @@ gtk_ghostty_terminal_measure (GtkWidget *widget, GtkOrientation orientation, int
   if (orientation == GTK_ORIENTATION_HORIZONTAL)
     {
       *minimum = self->cell_width + 2 * (int) self->padding_x;
-      *natural = self->cell_width * DEFAULT_COLUMNS + 2 * (int) self->padding_x;
+      *natural = self->cell_width * (int) self->natural_columns + 2 * (int) self->padding_x;
     }
   else
     {
       *minimum = self->cell_height + 2 * (int) self->padding_y;
-      *natural = self->cell_height * DEFAULT_ROWS + 2 * (int) self->padding_y;
+      *natural = self->cell_height * (int) self->natural_rows + 2 * (int) self->padding_y;
     }
 }
 
@@ -3626,9 +3627,10 @@ gtk_ghostty_terminal_get_rows (GtkGhosttyTerminal *self)
  * @columns: columns
  * @rows: rows
  *
- * Resizes the terminal grid. A widget that gets allocated sets its own size
- * from the allocation; this is for terminals that are not shown (tests,
- * headless use) or before the first allocation.
+ * Resizes the terminal grid, and makes @columns by @rows its natural size,
+ * so a window that has not been given a size opens fitting it (as
+ * vte_terminal_set_size() does). Once shown, an allocated widget sets its
+ * grid from the allocation.
  */
 void
 gtk_ghostty_terminal_set_grid_size (GtkGhosttyTerminal *self, guint columns, guint rows)
@@ -3636,6 +3638,10 @@ gtk_ghostty_terminal_set_grid_size (GtkGhosttyTerminal *self, guint columns, gui
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
   ensure_metrics (self);
   apply_grid_size (self, columns, rows);
+  /* Also the natural size, so a window not yet sized opens fitting it. */
+  self->natural_columns = MAX (1, columns);
+  self->natural_rows = MAX (1, rows);
+  gtk_widget_queue_resize (GTK_WIDGET (self));
 }
 
 /**
@@ -4172,6 +4178,8 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
 
   self->columns = DEFAULT_COLUMNS;
   self->n_rows = DEFAULT_ROWS;
+  self->natural_columns = DEFAULT_COLUMNS;
+  self->natural_rows = DEFAULT_ROWS;
   self->hover_row = -1;
   self->pull_history_on_grow = TRUE;
   self->font_scale = 1.0;

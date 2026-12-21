@@ -37,6 +37,18 @@
       <summary>Font</summary>
       <description>A Pango font description, such as "Monospace 12". Empty: JetBrains Mono 11, which comes with flickterm.</description>
     </key>
+    <key name="default-columns" type="u">
+      <range min="20" max="500"/>
+      <default>80</default>
+      <summary>Columns in a new window</summary>
+      <description>A new window opens this many columns wide (restored windows keep their size).</description>
+    </key>
+    <key name="default-rows" type="u">
+      <range min="5" max="200"/>
+      <default>24</default>
+      <summary>Rows in a new window</summary>
+      <description>A new window opens this many rows high (restored windows keep their size).</description>
+    </key>
     <key name="padding" type="u">
       <range min="0" max="40"/>
       <default>8</default>
