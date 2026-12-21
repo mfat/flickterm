@@ -6,6 +6,7 @@
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 !ifndef VERSION
   !error "pass /DVERSION=..."
@@ -51,17 +52,33 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 !macro StopRunning
   ; flickterm, and the session bus its gdbus.exe started, running from this
   ; folder only (not another program's gdbus.exe): their files are in use.
-  nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\*' } | Stop-Process -Force"`
+  ; Windows lets go of a program's files only once it has fully exited.
+  nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\*' } | ForEach-Object { $$_.Kill(); $$_.WaitForExit(10000) | Out-Null }"`
   Pop $0
-  Sleep 500
+!macroend
+
+!macro RemoveDir DIR
+  ; Retried: a file can stay locked for a moment after its program exits.
+  StrCpy $1 0
+  ${Do}
+    RMDir /r "${DIR}"
+    ${IfNot} ${FileExists} "${DIR}\*.*"
+      ${Break}
+    ${EndIf}
+    IntOp $1 $1 + 1
+    ${If} $1 >= 10
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
 !macroend
 
 Section "flickterm"
   !insertmacro StopRunning
   ; A clean folder: files of an older version must not linger next to the new DLLs.
-  RMDir /r "$INSTDIR\bin"
-  RMDir /r "$INSTDIR\lib"
-  RMDir /r "$INSTDIR\share"
+  !insertmacro RemoveDir "$INSTDIR\bin"
+  !insertmacro RemoveDir "$INSTDIR\lib"
+  !insertmacro RemoveDir "$INSTDIR\share"
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -85,9 +102,9 @@ SectionEnd
 Section "Uninstall"
   !insertmacro StopRunning
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
-  RMDir /r "$INSTDIR\bin"
-  RMDir /r "$INSTDIR\lib"
-  RMDir /r "$INSTDIR\share"
+  !insertmacro RemoveDir "$INSTDIR\bin"
+  !insertmacro RemoveDir "$INSTDIR\lib"
+  !insertmacro RemoveDir "$INSTDIR\share"
   Delete "$INSTDIR\COPYING.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

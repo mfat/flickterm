@@ -73,10 +73,10 @@ log "data"
 # The loaders' cache, with the place filled in at start (flick-bundle.c).
 GDK_PIXBUF_MODULEDIR=$RES/$LOADERS/loaders "$BREW/bin/gdk-pixbuf-query-loaders" \
   | sed "s|$RES|@RESOURCES@|g" > "$RES/$LOADERS/loaders.cache.in"
-cp "$BREW"/share/glib-2.0/schemas/org.gtk.gtk4.*.xml "$RES/share/glib-2.0/schemas/"
+cp -L "$BREW"/share/glib-2.0/schemas/org.gtk.gtk4.*.xml "$RES/share/glib-2.0/schemas/"
 glib-compile-schemas "$RES/share/glib-2.0/schemas"
-cp -R "$BREW/share/icons/Adwaita" "$RES/share/icons/"
-cp "$BREW/share/icons/hicolor/index.theme" "$RES/share/icons/hicolor/"
+cp -RL "$BREW/share/icons/Adwaita" "$RES/share/icons/"
+cp -L "$BREW/share/icons/hicolor/index.theme" "$RES/share/icons/hicolor/"
 gtk4-update-icon-cache -q -t -f "$RES/share/icons/hicolor" || true
 
 log "icon and Info.plist"
@@ -97,7 +97,14 @@ log "signature"
 find "$APP" -type f \( -name '*.dylib' -o -name '*.so' \) -exec codesign --force --sign - {} \;
 codesign --force --sign - "$APP/Contents/MacOS/flickterm"
 codesign --force --sign - "$APP"
-codesign --verify --deep --strict "$APP"
+# Homebrew's share/ is links into its Cellar (hence cp -L above): no link
+# may point outside the app.
+if find "$APP" -type l | while read -r link; do
+     case "$(readlink "$link")" in /*) echo "$link -> $(readlink "$link")";; esac
+   done | grep .; then
+  echo "absolute links in the app" >&2; exit 1
+fi
+codesign --verify --deep --strict --verbose=2 "$APP"
 
 log "dmg"
 STAGE=$BUILD/dmg
