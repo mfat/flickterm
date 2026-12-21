@@ -257,7 +257,7 @@ jobs:
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
           Write-Output "ran a command in a terminal"
-          # The uninstaller takes it all away.
+          # The uninstaller takes it all away (it stops what still runs from there).
           Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
           if (Test-Path "$dir\bin") { throw "uninstall left files" }
 

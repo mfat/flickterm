@@ -48,7 +48,16 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 
+!macro StopRunning
+  ; flickterm, and the session bus its gdbus.exe started, running from this
+  ; folder only (not another program's gdbus.exe): their files are in use.
+  nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\*' } | Stop-Process -Force"`
+  Pop $0
+  Sleep 500
+!macroend
+
 Section "flickterm"
+  !insertmacro StopRunning
   ; A clean folder: files of an older version must not linger next to the new DLLs.
   RMDir /r "$INSTDIR\bin"
   RMDir /r "$INSTDIR\lib"
@@ -74,6 +83,7 @@ Section "flickterm"
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro StopRunning
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
   RMDir /r "$INSTDIR\bin"
   RMDir /r "$INSTDIR\lib"

@@ -37,7 +37,7 @@ PKG_CONFIG_PATH=$VT/lib/pkgconfig meson setup "$BUILD/meson" "$ROOT" --prefix="$
 meson compile -C "$BUILD/meson"
 DESTDIR=$BUILD/root meson install -C "$BUILD/meson" --no-rebuild
 VERSION=$(meson introspect --projectinfo "$BUILD/meson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
-mv "$BUILD/root$PREFIX/../.." "$APP"
+mv "$BUILD/root/Applications/flickterm.app" "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 mv "$RES/bin/flickterm" "$APP/Contents/MacOS/flickterm"
 rmdir "$RES/bin"

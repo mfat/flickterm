@@ -6,6 +6,26 @@ A GTK 4 / libadwaita terminal in C on [gtkghostty](https://github.com/mfat/gtkgh
 (Ghostty's libghostty-vt). The first launch starts the app; every launch after
 that is handed to the running instance over D-Bus, so new windows open at once.
 
+## Install
+
+Each push to `main` builds these packages (the Packages workflow's
+artifacts), and a `v*` tag attaches them to its GitHub release:
+
+| Platform | Package | Built from |
+|---|---|---|
+| Debian, Ubuntu 24.04+ | `.deb` (amd64, arm64) | `debian/` |
+| Fedora | `.rpm` (x86_64, aarch64) | `packaging/fedora/flickterm.spec` |
+| Arch | `.pkg.tar.zst`, and PKGBUILD + .SRCINFO for the AUR | `packaging/arch/PKGBUILD` |
+| Any Linux (glibc 2.39+) | AppImage (x86_64, aarch64) | `packaging/appimage/build-appimage.sh` |
+| Any Linux | Flatpak | `io.github.mfat.flickterm.yaml` |
+| Windows 10+ | installer, per user, no administrator rights | `packaging/windows/` |
+| macOS (Apple Silicon) | `.dmg` | `packaging/macos/build-app.sh` |
+
+Each package is installed and started in CI before it is kept. The macOS app
+is signed ad hoc, not notarised: the first time, open it with right-click >
+Open. Python plugins need the system's Python and PyGObject, so they work in
+the Linux packages; the Windows and macOS builds take C plugins.
+
 ## Build
 
 libghostty-vt 1.0 is not packaged by distributions yet, so flickterm uses the

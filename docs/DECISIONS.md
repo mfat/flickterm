@@ -9,7 +9,10 @@ update this file when one is made.
   libghostty-vt from gtkghostty's releases, pinned by SHA-256.
 - **Linux, Windows and macOS from v0.1.** Every release ships on all three.
 - Packages: Flatpak (Flathub), deb and rpm (CI), Arch (AUR), AppImage, Windows,
-  macOS.
+  macOS. All built and checked by the Packages workflow; libghostty-vt's
+  pinned archives are committed (packaging/libghostty-vt) so distribution
+  builds need no network. Publishing to Flathub, the AUR and signing for
+  Windows and macOS need accounts, so they are steps for a release.
 - What gtkghostty lacks is added **upstream in gtkghostty** (own tests and
   release), then re-vendored here, as sshPilot does.
 
