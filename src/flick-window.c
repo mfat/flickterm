@@ -14,6 +14,8 @@ struct _FlickWindow
   AdwApplicationWindow parent_instance;
 
   AdwTabView *view;
+  GtkWidget *focus_not_in, *focus_target;   /* weak: flick_window_keep_focus() */
+  guint focus_id;
   AdwToolbarView *toolbar;
 
   /* Panels (plugins): left, right, bottom. Each a stack with a switcher,
@@ -352,9 +354,43 @@ on_tab_typed (FlickTab *tab, FlickWindow *self)
     }
 }
 
+static gboolean
+forget_focus (gpointer data)
+{
+  FlickWindow *self = data;
+  self->focus_id = 0;
+  g_clear_weak_pointer (&self->focus_not_in);
+  g_clear_weak_pointer (&self->focus_target);
+  return G_SOURCE_REMOVE;
+}
+
+/* GTK leaves the focus on a menu's button once the menu closes (a moment
+ * later, so it is watched for that long), and a dialog opened from the menu
+ * gives it back there: typing would not reach the terminal. */
+void
+flick_window_keep_focus (FlickWindow *self,
+                          GtkWidget   *button,
+                          GtkWidget   *target)
+{
+  g_set_weak_pointer (&self->focus_not_in, button);
+  g_set_weak_pointer (&self->focus_target, target);
+  g_clear_handle_id (&self->focus_id, g_source_remove);
+  self->focus_id = g_timeout_add (200, forget_focus, self);
+  gtk_widget_grab_focus (target);
+}
+
 static void
 on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
 {
+  GtkWidget *focus = gtk_window_get_focus (window);
+
+  if (focus != NULL && self->focus_not_in != NULL && self->focus_target != NULL
+      && (focus == self->focus_not_in || gtk_widget_is_ancestor (focus, self->focus_not_in))
+      && gtk_widget_get_ancestor (focus, GTK_TYPE_POPOVER) == NULL)
+    {
+      gtk_widget_grab_focus (self->focus_target);
+      return;
+    }
   update_bars (self);
 }
 
@@ -1222,8 +1258,16 @@ build_style_switcher (void)
   return box;
 }
 
+static void
+on_menu_closed (GtkPopover *popover, FlickWindow *self)
+{
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+  if (page != NULL)
+    flick_window_keep_focus (self, gtk_widget_get_parent (GTK_WIDGET (popover)), adw_tab_page_get_child (page));
+}
+
 static GtkWidget *
-build_menu_button (void)
+build_menu_button (FlickWindow *self)
 {
   g_autoptr (GMenu) menu = g_menu_new ();
   g_autoptr (GMenu) windows = g_menu_new ();
@@ -1261,6 +1305,8 @@ build_menu_button (void)
   gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (menu));
   gtk_popover_menu_add_child (GTK_POPOVER_MENU (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button))),
                               build_style_switcher (), "style-switcher");
+  g_signal_connect_object (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)), "closed",
+                           G_CALLBACK (on_menu_closed), self, 0);
   gtk_menu_button_set_primary (GTK_MENU_BUTTON (button), TRUE);
   gtk_widget_set_tooltip_text (button, _("Main Menu"));
   return button;
@@ -1270,6 +1316,10 @@ static void
 flick_window_dispose (GObject *object)
 {
   FlickWindow *self = FLICK_WINDOW (object);
+
+  g_clear_handle_id (&self->focus_id, g_source_remove);
+  g_clear_weak_pointer (&self->focus_not_in);
+  g_clear_weak_pointer (&self->focus_target);
   g_clear_pointer (&self->title_binding, g_binding_unbind);
   g_clear_weak_pointer (&self->menu_page);
   g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
@@ -1326,6 +1376,20 @@ on_resized (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   self->save_size_id = g_timeout_add (500, save_size, self);
 }
 
+/* A click on the tab that is selected already would leave the focus on the
+ * tab. Not a gesture: the tabs' own claims the click. */
+static gboolean
+on_tab_bar_event (GtkEventControllerLegacy *controller, GdkEvent *event, FlickWindow *self)
+{
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+
+  if (page != NULL && gdk_event_get_event_type (event) == GDK_BUTTON_RELEASE
+      && gdk_button_event_get_button (event) == GDK_BUTTON_PRIMARY)
+    flick_window_keep_focus (self, gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller)),
+                              adw_tab_page_get_child (page));
+  return GDK_EVENT_PROPAGATE;
+}
+
 static void
 flick_window_init (FlickWindow *self)
 {
@@ -1352,7 +1416,7 @@ flick_window_init (FlickWindow *self)
   gtk_widget_set_tooltip_text (self->restore_button, _("Leave Fullscreen"));
   gtk_widget_set_visible (self->restore_button, FALSE);
   adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->restore_button);
-  adw_header_bar_pack_end (ADW_HEADER_BAR (header), build_menu_button ());
+  adw_header_bar_pack_end (ADW_HEADER_BAR (header), build_menu_button (self));
   GtkWidget *left = build_panel_area (self, FLICKTERM_PANEL_LEFT, "sidebar-show-symbolic", _("Left Panel"));
   GtkWidget *right = build_panel_area (self, FLICKTERM_PANEL_RIGHT, "sidebar-show-right-symbolic", _("Right Panel"));
   GtkWidget *bottom = build_panel_area (self, FLICKTERM_PANEL_BOTTOM, "view-dual-symbolic", _("Bottom Panel"));
@@ -1385,6 +1449,10 @@ flick_window_init (FlickWindow *self)
   }
 
   AdwTabBar *bar = adw_tab_bar_new ();
+  GtkEventController *tab_clicks = gtk_event_controller_legacy_new ();
+  gtk_event_controller_set_propagation_phase (tab_clicks, GTK_PHASE_CAPTURE);
+  g_signal_connect (tab_clicks, "event", G_CALLBACK (on_tab_bar_event), self);
+  gtk_widget_add_controller (GTK_WIDGET (bar), tab_clicks);
   adw_tab_bar_set_view (bar, self->view);
   adw_tab_bar_set_autohide (bar, TRUE);
 

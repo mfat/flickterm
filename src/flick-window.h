@@ -73,4 +73,10 @@ void         flick_window_move_pane  (FlickWindow *self,
                                       FlickPane   *pane,
                                       gboolean     new_window);
 
+/* The focus to @target, also if @button (whose menu closed, or a tab) gets
+ * it right after. */
+void       flick_window_keep_focus         (FlickWindow            *self,
+                                            GtkWidget              *button,
+                                            GtkWidget              *target);
+
 G_END_DECLS

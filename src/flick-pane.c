@@ -373,6 +373,14 @@ build_find (FlickPane *self)
   return GTK_WIDGET (self->find_revealer);
 }
 
+static void
+on_move_menu_closed (GtkPopover *popover, FlickPane *self)
+{
+  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
+  if (FLICK_IS_WINDOW (root))
+    flick_window_keep_focus (FLICK_WINDOW (root), GTK_WIDGET (self->zoom_button), GTK_WIDGET (self->terminal));
+}
+
 static GtkWidget *
 build_header (FlickPane *self)
 {
@@ -393,6 +401,8 @@ build_header (FlickPane *self)
   adw_split_button_set_icon_name (self->zoom_button, "view-fullscreen-symbolic");
   adw_split_button_set_menu_model (self->zoom_button, G_MENU_MODEL (move));
   adw_split_button_set_dropdown_tooltip (self->zoom_button, _("Move Terminal"));
+  g_signal_connect_object (adw_split_button_get_popover (self->zoom_button), "closed",
+                           G_CALLBACK (on_move_menu_closed), self, 0);
   gtk_actionable_set_action_name (GTK_ACTIONABLE (self->zoom_button), "pane.zoom");
   gtk_widget_add_css_class (GTK_WIDGET (self->zoom_button), "flat");
   gtk_box_append (GTK_BOX (header), GTK_WIDGET (self->zoom_button));
