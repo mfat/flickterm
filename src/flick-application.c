@@ -682,24 +682,18 @@ preferences_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
   GSettings *settings = flick_application_get_settings (FLICK_APPLICATION (app));
 
-  static AdwDialog *open;   /* weak: one Preferences at a time */
+  static GtkWindow *open;   /* weak: one Preferences at a time */
 
   if (settings == NULL)   /* without the schema there is nothing to set */
     return;
-  if (open != NULL)
+  /* A window of its own: beside the terminal's, the changes show as they are
+   * made. Not the application's, which would keep it running. */
+  if (open == NULL)
     {
-      GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (open));
-      if (GTK_IS_WINDOW (root))
-        gtk_window_present (GTK_WINDOW (root));
-      return;
+      open = flick_preferences_new (settings);
+      g_object_add_weak_pointer (G_OBJECT (open), (gpointer *) &open);
     }
-  open = flick_preferences_new (settings);
-  g_object_add_weak_pointer (G_OBJECT (open), (gpointer *) &open);
-  /* In a window of its own: a dialog inside the terminal's window is only as
-   * big as that window, and beside it the changes show as they are made. */
-  adw_dialog_set_content_width (open, 900);
-  adw_dialog_set_content_height (open, 800);
-  adw_dialog_present (open, NULL);
+  gtk_window_present (open);
 }
 
 static void

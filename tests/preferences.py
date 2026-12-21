@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Preferences: the sidebar changes pages, search finds a setting and goes
-to it, and typing in a setting's own field stays there. Throwaway settings.
+to it, typing in a setting's own field stays there, a shortcut can be
+recorded, the window can be resized and Escape closes it. Throwaway settings.
 
     preferences.py path/to/flickterm path/to/compiled/schemas
 
@@ -19,7 +20,7 @@ import time
 
 
 def main() -> int:
-    if not sys.platform.startswith("linux") or not shutil.which("xdotool") or "DISPLAY" not in os.environ:
+    if not sys.platform.startswith("linux") or not shutil.which("xdotool") or not shutil.which("xprop") or "DISPLAY" not in os.environ:
         print("skipped: needs Linux, xdotool and an X display of its own")
         return 77
     if os.environ.get("WAYLAND_DISPLAY"):
@@ -90,6 +91,27 @@ def main() -> int:
         time.sleep(0.5)
         xdo("type", "--delay", "20", "htop")
         check("typing in a setting stays there", wait_for(lambda: "'command': <'htop'>" in profiles()))
+        search("select all")
+        check("the closest title comes first", wait_for(lambda: last("setting") == "Select All"))
+        xdo("key", "Tab", "space")   # its Change button
+        time.sleep(1)
+        xdo("key", "ctrl+alt+j")
+        check("a shortcut is recorded", wait_for(lambda: "<Control><Alt>j" in subprocess.run(
+            ["gsettings", "get", "io.github.mfat.flickterm", "shortcuts"], env=env, capture_output=True,
+            text=True).stdout))
+        time.sleep(0.5)
+
+        window = xdo("search", "--onlyvisible", "--name", "^Preferences$").split()[-1]
+        hints = subprocess.run(["xprop", "-id", window, "WM_NORMAL_HINTS"], capture_output=True, text=True).stdout
+        limits = [line for line in hints.splitlines() if "maximum size" in line]
+        check("the window can be resized", "minimum size" in hints and not limits)
+        open_windows = lambda: xdo("search", "--onlyvisible", "--name", "^Preferences$").split()
+        for _ in range(3):   # the search first, then the window
+            if open_windows():
+                xdo("key", "Escape")
+                time.sleep(0.5)
+        check("Escape closes it", not open_windows())
+        check("and Flickterm goes on", proc.poll() is None)
         # CI's containers have no accessibility bus, which GTK mentions.
         warnings = [line for line in log().splitlines() if "accessibility bus" not in line
                     and any(word in line for word in ("CRITICAL", "Gtk-WARNING", "Adwaita-WARNING"))]

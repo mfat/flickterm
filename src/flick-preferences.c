@@ -389,17 +389,17 @@ behaviour_page (GSettings *settings)
   return page;
 }
 
-AdwDialog *
+GtkWindow *
 flick_preferences_new (GSettings *settings)
 {
-  FlickPreferences *dialog = g_object_new (FLICK_TYPE_PREFERENCES, NULL);
+  FlickPreferences *window = g_object_new (FLICK_TYPE_PREFERENCES, NULL);
 
-  flick_preferences_add_page (dialog, appearance_page (settings));
-  flick_preferences_add_page (dialog, behaviour_page (settings));
-  flick_preferences_add_page (dialog, flick_preferences_profiles_page (settings));
-  flick_preferences_add_page (dialog, flick_preferences_shortcuts_page (settings, dialog));
+  flick_preferences_add_page (window, appearance_page (settings));
+  flick_preferences_add_page (window, behaviour_page (settings));
+  flick_preferences_add_page (window, flick_preferences_profiles_page (settings));
+  flick_preferences_add_page (window, flick_preferences_shortcuts_page (settings, window));
   GtkWidget *plugins = flick_plugins_preferences_page (FLICK_APPLICATION (g_application_get_default ()));
   if (plugins != NULL)
-    flick_preferences_add_page (dialog, plugins);
-  return ADW_DIALOG (dialog);
+    flick_preferences_add_page (window, plugins);
+  return GTK_WINDOW (window);
 }

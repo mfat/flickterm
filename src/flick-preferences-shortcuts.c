@@ -8,7 +8,7 @@
 
 typedef struct {
   GSettings *settings;
-  FlickPreferences *dialog;
+  FlickPreferences *window;
   GPtrArray *rows;      /* AdwActionRow, in table order */
 } Page;
 
@@ -90,7 +90,7 @@ on_record_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
   if (displaced != NULL)
     {
       g_autofree char *message = g_strdup_printf (_("“%s” no longer has a shortcut"), _(displaced));
-      flick_preferences_add_toast (recording->page->dialog, adw_toast_new (message));
+      flick_preferences_add_toast (recording->page->window, adw_toast_new (message));
     }
   adw_dialog_close (recording->dialog);
   return GDK_EVENT_STOP;
@@ -116,7 +116,7 @@ on_edit (GtkButton *button, Page *page)
   gtk_widget_add_controller (GTK_WIDGET (dialog), keys);
   g_signal_connect (dialog, "closed", G_CALLBACK (on_recording_closed), recording);
   flick_shortcuts_set_paused (TRUE);   /* or Ctrl+Shift+T would open a tab, not be recorded */
-  adw_dialog_present (dialog, GTK_WIDGET (page->dialog));
+  adw_dialog_present (dialog, GTK_WIDGET (page->window));
 }
 
 static void
@@ -141,7 +141,7 @@ page_free (Page *page)
 
 GtkWidget *
 flick_preferences_shortcuts_page (GSettings        *settings,
-                                  FlickPreferences *dialog)
+                                  FlickPreferences *window)
 {
   static const char * const order[] = { N_("Terminal"), N_("Tabs"), N_("Splits"), N_("Application"), NULL };
   GtkWidget *prefs_page = adw_preferences_page_new ();
@@ -151,7 +151,7 @@ flick_preferences_shortcuts_page (GSettings        *settings,
   GHashTable *groups = g_hash_table_new (g_str_hash, g_str_equal);
 
   page->settings = settings;
-  page->dialog = dialog;
+  page->window = window;
   page->rows = g_ptr_array_new ();
   g_object_set_data_full (G_OBJECT (prefs_page), "flick-shortcuts-page", page, (GDestroyNotify) page_free);
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (prefs_page), _("Shortcuts"));

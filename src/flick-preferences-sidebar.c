@@ -2,14 +2,15 @@
 /* The frame of the preferences: the pages listed in a sidebar with the
  * selected one beside it, one after the other in a narrow window, and a
  * search over every setting's title. As in sshPilot. (AdwPreferencesDialog
- * has its pages in a bar at the top or bottom, and no sidebar.) */
+ * has its pages in a bar at the top or bottom, and no sidebar; and no
+ * AdwDialog can be resized.) */
 #include <glib/gi18n.h>
 
 #include "flick-preferences.h"
 
 struct _FlickPreferences
 {
-  AdwDialog parent_instance;
+  AdwWindow parent_instance;
 
   AdwToastOverlay *toasts;
   AdwNavigationSplitView *split;
@@ -24,7 +25,7 @@ struct _FlickPreferences
   guint reveal_id, highlight_id;
 };
 
-G_DEFINE_FINAL_TYPE (FlickPreferences, flick_preferences, ADW_TYPE_DIALOG)
+G_DEFINE_FINAL_TYPE (FlickPreferences, flick_preferences, ADW_TYPE_WINDOW)
 
 #define PAGE "flick-page"       /* on sidebar and result rows: AdwPreferencesPage */
 #define SETTING "flick-setting" /* on result rows: AdwPreferencesRow, or unset for a page */
@@ -101,6 +102,19 @@ matches (char **words, const char *title, const char *more)
   return TRUE;
 }
 
+/* How well a setting fits the search: its title starts with the text, its
+ * title has the words, or they are in its subtitle or where it is. */
+enum { TITLE_START, TITLE, ELSEWHERE, NO_MATCH };
+
+static int
+rank (const char *text, char **words, const char *title, const char *more)
+{
+  g_autofree char *folded = g_utf8_casefold (title, -1);
+  return g_str_has_prefix (folded, text) ? TITLE_START
+         : matches (words, title, NULL) ? TITLE
+         : matches (words, title, more) ? ELSEWHERE : NO_MATCH;
+}
+
 static void
 add_result (FlickPreferences *self, AdwPreferencesPage *page, GtkWidget *setting,
             const char *title, const char *where)
@@ -117,7 +131,8 @@ add_result (FlickPreferences *self, AdwPreferencesPage *page, GtkWidget *setting
 }
 
 static void
-search_in (FlickPreferences *self, AdwPreferencesPage *page, GtkWidget *widget, const char *group, char **words)
+search_in (FlickPreferences *self, AdwPreferencesPage *page, GtkWidget *widget, const char *group,
+           const char *text, char **words, int wanted)
 {
   if (!gtk_widget_get_visible (widget) || GTK_IS_POPOVER (widget))
     return;
@@ -136,11 +151,12 @@ search_in (FlickPreferences *self, AdwPreferencesPage *page, GtkWidget *widget, 
       g_autofree char *more = g_strconcat (where, " ", subtitle, NULL);
 
       /* An expander row's own header is a row with the same title inside it. */
-      if ((expander == NULL || g_strcmp0 (title, within) != 0) && *title != '\0' && matches (words, title, more))
+      if ((expander == NULL || g_strcmp0 (title, within) != 0) && *title != '\0'
+          && rank (text, words, title, more) == wanted)
         add_result (self, page, widget, title, where);
     }
   for (GtkWidget *child = gtk_widget_get_first_child (widget); child != NULL; child = gtk_widget_get_next_sibling (child))
-    search_in (self, page, child, group, words);
+    search_in (self, page, child, group, text, words, wanted);
 }
 
 static void
@@ -156,7 +172,7 @@ on_search_changed (GtkSearchEntry *entry, FlickPreferences *self)
       gtk_stack_set_visible_child_name (self->sidebar_stack, "pages");
       return;
     }
-  /* Pages by name first, then the settings on every page: gtk_stack only
+  /* Pages by name first, then the settings, best first: gtk_stack only
    * hides the others by not mapping them, their rows stay "visible". */
   for (int i = 0; (row = gtk_list_box_get_row_at_index (self->sidebar, i)) != NULL; i++)
     {
@@ -164,13 +180,14 @@ on_search_changed (GtkSearchEntry *entry, FlickPreferences *self)
       if (matches (words, adw_preferences_page_get_title (page), NULL))
         add_result (self, page, NULL, adw_preferences_page_get_title (page), NULL);
     }
-  for (int i = 0; (row = gtk_list_box_get_row_at_index (self->sidebar, i)) != NULL; i++)
-    {
-      AdwPreferencesPage *page = g_object_get_data (G_OBJECT (row), PAGE);
-      for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (page)); child != NULL;
-           child = gtk_widget_get_next_sibling (child))
-        search_in (self, page, child, NULL, words);
-    }
+  for (int wanted = TITLE_START; wanted < NO_MATCH; wanted++)
+    for (int i = 0; (row = gtk_list_box_get_row_at_index (self->sidebar, i)) != NULL; i++)
+      {
+        AdwPreferencesPage *page = g_object_get_data (G_OBJECT (row), PAGE);
+        for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (page)); child != NULL;
+             child = gtk_widget_get_next_sibling (child))
+          search_in (self, page, child, NULL, text, words, wanted);
+      }
   gtk_stack_set_visible_child_name (self->sidebar_stack,
                                     gtk_list_box_get_row_at_index (self->results, 0) != NULL ? "results" : "empty");
 }
@@ -330,6 +347,7 @@ flick_preferences_class_init (FlickPreferencesClass *klass)
 {
   G_OBJECT_CLASS (klass)->dispose = flick_preferences_dispose;
   gtk_widget_class_add_binding (GTK_WIDGET_CLASS (klass), GDK_KEY_f, GDK_CONTROL_MASK, on_find, NULL);
+  gtk_widget_class_add_binding_action (GTK_WIDGET_CLASS (klass), GDK_KEY_Escape, 0, "window.close", NULL);
 }
 
 static void
@@ -354,14 +372,15 @@ flick_preferences_init (FlickPreferences *self)
   self->toasts = ADW_TOAST_OVERLAY (adw_toast_overlay_new ());
   adw_toast_overlay_set_child (self->toasts, GTK_WIDGET (self->split));
 
-  adw_dialog_set_title (ADW_DIALOG (self), _("Preferences"));
-  adw_dialog_set_child (ADW_DIALOG (self), GTK_WIDGET (self->toasts));
+  gtk_window_set_title (GTK_WINDOW (self), _("Preferences"));
+  adw_window_set_content (ADW_WINDOW (self), GTK_WIDGET (self->toasts));
+  gtk_window_set_default_size (GTK_WINDOW (self), 900, 800);
   gtk_widget_set_size_request (GTK_WIDGET (self), 360, 200);   /* a breakpoint needs a minimum */
   g_value_init (&yes, G_TYPE_BOOLEAN);
   g_value_set_boolean (&yes, TRUE);
   adw_breakpoint_add_setter (narrow, G_OBJECT (self->split), "collapsed", &yes);
   g_value_unset (&yes);
-  adw_dialog_add_breakpoint (ADW_DIALOG (self), narrow);
+  adw_window_add_breakpoint (ADW_WINDOW (self), narrow);
 }
 
 void
@@ -380,7 +399,7 @@ flick_preferences_add_page (FlickPreferences *self,
   if (gtk_list_box_get_selected_row (self->sidebar) == NULL)
     {
       gtk_list_box_select_row (self->sidebar, GTK_LIST_BOX_ROW (row));
-      adw_dialog_set_focus (ADW_DIALOG (self), row);   /* the arrow keys change pages at once */
+      gtk_window_set_focus (GTK_WINDOW (self), row);   /* the arrow keys change pages at once */
     }
 }
 

@@ -5,10 +5,10 @@
 
 G_BEGIN_DECLS
 
-/* The dialog itself: a sidebar of pages, and search
+/* The window itself: a sidebar of pages, and search
  * (flick-preferences-sidebar.c). */
 #define FLICK_TYPE_PREFERENCES (flick_preferences_get_type ())
-G_DECLARE_FINAL_TYPE (FlickPreferences, flick_preferences, FLICK, PREFERENCES, AdwDialog)
+G_DECLARE_FINAL_TYPE (FlickPreferences, flick_preferences, FLICK, PREFERENCES, AdwWindow)
 
 /* Add @page, an AdwPreferencesPage with a title and an icon. */
 void       flick_preferences_add_page  (FlickPreferences *self,
@@ -16,15 +16,15 @@ void       flick_preferences_add_page  (FlickPreferences *self,
 void       flick_preferences_add_toast (FlickPreferences *self,
                                         AdwToast         *toast);
 
-/* The preferences dialog over @settings: Appearance (style, light and dark
+/* The preferences over @settings: Appearance (style, light and dark
  * themes, font, cursor) and Behavior (closing, scrollback, startup). */
-AdwDialog *flick_preferences_new (GSettings *settings);
+GtkWindow *flick_preferences_new (GSettings *settings);
 
 /* The Profiles page (flick-preferences-profiles.c). */
 GtkWidget *flick_preferences_profiles_page (GSettings *settings);
 
 /* The Shortcuts page (flick-preferences-shortcuts.c). */
 GtkWidget *flick_preferences_shortcuts_page (GSettings        *settings,
-                                             FlickPreferences *dialog);
+                                             FlickPreferences *window);
 
 G_END_DECLS
