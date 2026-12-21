@@ -231,12 +231,19 @@ behaviour_page (GSettings *settings)
   GtkWidget *rows = adw_spin_row_new_with_range (5, 200, 1);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (rows), _("Rows"));
   g_settings_bind (settings, "default-rows", rows, "value", G_SETTINGS_BIND_DEFAULT);
-  {
-    GtkWidget *sizes = group (_("New Windows"), columns, rows, NULL);
-    adw_preferences_group_set_description (ADW_PREFERENCES_GROUP (sizes),
-                                           _("The size a new window opens at; restored windows keep theirs"));
-    adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (sizes));
-  }
+  /* As in Ptyxis: the switch on, the last size; off, the set size, shown. */
+  GtkWidget *window_size = adw_expander_row_new ();
+  GtkWidget *restore_size = gtk_switch_new ();
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (window_size), _("Restore Window Size"));
+  adw_expander_row_set_subtitle (ADW_EXPANDER_ROW (window_size),
+                                 _("Open new windows at the size of the last one, not the size below"));
+  gtk_widget_set_valign (restore_size, GTK_ALIGN_CENTER);
+  adw_expander_row_add_suffix (ADW_EXPANDER_ROW (window_size), restore_size);
+  g_settings_bind (settings, "restore-window-size", restore_size, "active", G_SETTINGS_BIND_DEFAULT);
+  g_object_bind_property (restore_size, "active", window_size, "expanded",
+                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN | G_BINDING_BIDIRECTIONAL);
+  adw_expander_row_add_row (ADW_EXPANDER_ROW (window_size), columns);
+  adw_expander_row_add_row (ADW_EXPANDER_ROW (window_size), rows);
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Shell Integration"),
     switch_row (settings, "shell-integration", _("Shell Integration"),
                 _("bash, zsh and fish mark prompts and report commands (new terminals only)")),
@@ -264,6 +271,7 @@ behaviour_page (GSettings *settings)
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
     switch_row (settings, "restore-session", _("Restore Windows and Tabs"),
                 _("Reopen where you left off, each terminal in its directory")),
+    window_size,
     switch_row (settings, "run-in-background", _("Run in Background"),
                 _("Start at login and keep running, so windows open at once")),
     switch_row (settings, "separate-processes", _("Separate Process for Each Window"),

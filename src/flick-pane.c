@@ -525,9 +525,15 @@ flick_pane_init (FlickPane *self)
   {
     GApplication *app = g_application_get_default ();
     GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
-    gtk_ghostty_terminal_set_grid_size (self->terminal,
-                                        settings != NULL ? g_settings_get_uint (settings, "default-columns") : 80,
-                                        settings != NULL ? g_settings_get_uint (settings, "default-rows") : 24);
+    guint columns = 80, rows = 24;
+    if (settings != NULL && g_settings_get_boolean (settings, "restore-window-size"))
+      g_settings_get (settings, "window-size", "(uu)", &columns, &rows);
+    else if (settings != NULL)
+      {
+        columns = g_settings_get_uint (settings, "default-columns");
+        rows = g_settings_get_uint (settings, "default-rows");
+      }
+    gtk_ghostty_terminal_set_grid_size (self->terminal, CLAMP (columns, 20, 500), CLAMP (rows, 5, 200));
   }
   gtk_widget_set_hexpand (scrolled, TRUE);
   gtk_widget_set_vexpand (scrolled, TRUE);

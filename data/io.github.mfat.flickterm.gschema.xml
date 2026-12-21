@@ -37,6 +37,16 @@
       <summary>Font</summary>
       <description>A Pango font description, such as "Monospace 12". Empty: JetBrains Mono 11, which comes with flickterm.</description>
     </key>
+    <key name="restore-window-size" type="b">
+      <default>false</default>
+      <summary>Restore the window size</summary>
+      <description>New windows open at the size of the last one resized (window-size) rather than default-columns by default-rows.</description>
+    </key>
+    <key name="window-size" type="(uu)">
+      <default>(80, 24)</default>
+      <summary>Last window size</summary>
+      <description>Columns and rows of the window last resized (not maximized or full screen), for restore-window-size.</description>
+    </key>
     <key name="default-columns" type="u">
       <range min="20" max="500"/>
       <default>80</default>

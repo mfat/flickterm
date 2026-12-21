@@ -39,6 +39,7 @@ struct _FlickWindow
    * switching tabs, or while something in them has focus. */
   gint64 created;              /* for FLICKTERM_STARTUP_TIME */
   gboolean fullscreen;
+  guint save_size_id;          /* the size, remembered once a resize settles */
   GtkWidget *overlay_content;  /* the dropdown's overlay mode: what takes clicks */
   double pointer_y;
   guint forced_reveal_id;      /* bars shown for a moment */
@@ -1295,12 +1296,43 @@ flick_window_class_init (FlickWindowClass *klass)
   window_class->close_request = flick_window_close_request;
 }
 
+/* Restore Window Size: the active terminal's grid, once a resize settles,
+ * from an ordinary window (not maximized, full screen or the dropdown). */
+static gboolean
+save_size (gpointer data)
+{
+  FlickWindow *self = data;
+  GApplication *app = g_application_get_default ();
+  GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+  GtkGhosttyTerminal *terminal = active_terminal (self);
+
+  self->save_size_id = 0;
+  if (settings == NULL || terminal == NULL || self->overlay_content != NULL
+      || gtk_widget_has_css_class (GTK_WIDGET (self), "dropdown")
+      || gtk_window_is_maximized (GTK_WINDOW (self)) || gtk_window_is_fullscreen (GTK_WINDOW (self)))
+    return G_SOURCE_REMOVE;
+  g_settings_set (settings, "window-size", "(uu)", gtk_ghostty_terminal_get_columns (terminal),
+                  gtk_ghostty_terminal_get_rows (terminal));
+  g_debug ("window size remembered: %ux%u", gtk_ghostty_terminal_get_columns (terminal),
+           gtk_ghostty_terminal_get_rows (terminal));
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_resized (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
+{
+  g_clear_handle_id (&self->save_size_id, g_source_remove);
+  self->save_size_id = g_timeout_add (500, save_size, self);
+}
+
 static void
 flick_window_init (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "flickterm");
+  g_signal_connect (self, "notify::default-width", G_CALLBACK (on_resized), self);
+  g_signal_connect (self, "notify::default-height", G_CALLBACK (on_resized), self);
   /* No default size: a new window takes its terminal's natural size, the
    * "default-columns" by "default-rows" grid (flick-pane.c), with the bars
    * and padding around it. Restored windows and the dropdown set theirs. */
