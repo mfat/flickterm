@@ -4524,9 +4524,13 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
      * shared memory (faster for big ones, used by local programs). Reading
      * any file a program names stays off: something running over SSH must
      * not get local files shown. */
+#ifndef __APPLE__
+    /* Not on macOS: there libghostty-vt 1.0.0 crashed (in memmove) while
+     * the terminal was made with these on; images still come inline. */
     bool on = true;
     ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, &on);
     ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, &on);
+#endif
   }
   {
     /* Register the renderer's fallback colours as the terminal's defaults,
