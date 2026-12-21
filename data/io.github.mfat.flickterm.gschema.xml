@@ -25,7 +25,7 @@
     <key name="font" type="s">
       <default>""</default>
       <summary>Font</summary>
-      <description>A Pango font description, such as "Monospace 12". Empty: the platform's monospace font.</description>
+      <description>A Pango font description, such as "Monospace 12". Empty: JetBrains Mono 11, which comes with flickterm.</description>
     </key>
     <key name="cursor-shape" type="s">
       <choices>

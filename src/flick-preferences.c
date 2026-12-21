@@ -2,6 +2,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-appearance.h"
+#include "flick-fonts.h"
 #include "flick-preferences.h"
 #include "flick-theme.h"
 
@@ -68,7 +69,7 @@ static gboolean
 font_to_button (GValue *value, GVariant *variant, gpointer data)
 {
   const char *text = g_variant_get_string (variant, NULL);
-  PangoFontDescription *desc = pango_font_description_from_string (*text != '\0' ? text : "Monospace 11");
+  PangoFontDescription *desc = pango_font_description_from_string (*text != '\0' ? text : "JetBrains Mono 11");
   g_value_take_boxed (value, desc);
   return TRUE;
 }

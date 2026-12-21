@@ -5,6 +5,10 @@
     <!-- Uncompressed: a theme is looked up at every start, and mapped
          data needs no unpacking. -->
     <file alias="themes.txt">themes/themes.txt</file>
+    <!-- JetBrains Mono (SIL OFL 1.1), the default font: written out to the
+         cache directory and added to the font map. -->
+    <file alias="fonts/JetBrainsMono.ttf">fonts/JetBrainsMono.ttf</file>
+    <file alias="fonts/JetBrainsMono-Italic.ttf">fonts/JetBrainsMono-Italic.ttf</file>
     <!-- Written out to the cache directory for shells to read. -->
     <file alias="shell-integration/bash/flickterm.bash">shell-integration/bash/flickterm.bash</file>
     <file alias="shell-integration/zsh/.zshenv">shell-integration/zsh/.zshenv</file>

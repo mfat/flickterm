@@ -39,3 +39,7 @@ endif
 # The bundled themes' licence (iTerm2-Color-Schemes, MIT).
 install_data('themes' / 'LICENSE', rename: 'themes-LICENSE',
   install_dir: get_option('datadir') / 'licenses' / 'flickterm')
+
+# The bundled font's licence (JetBrains Mono, SIL OFL 1.1).
+install_data('fonts' / 'OFL.txt', rename: 'JetBrainsMono-OFL.txt',
+  install_dir: get_option('datadir') / 'licenses' / 'flickterm')

@@ -3,6 +3,10 @@ config_h = configuration_data()
 config_h.set_quoted('APP_ID', app_id)
 config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
 config_h.set_quoted('BINDIR', bindir)
+# Older Pango (no pango_font_map_add_font_file) loads the bundled font
+# through fontconfig (flick-fonts.c).
+fontconfig = dependency('fontconfig', required: false)
+config_h.set('HAVE_FONTCONFIG', fontconfig.found())
 configure_file(output: 'config.h', configuration: config_h)
 
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
@@ -23,17 +27,19 @@ flickterm_exe = executable('flickterm',
   'flick-appearance.c',
   'flick-application.c',
   'flick-autostart.c',
+  'flick-fonts.c',
   'flick-host.c',
   'flick-instance.c',
   'flick-pane.c',
   'flick-preferences.c',
+  'flick-resources.c',
   'flick-process.c',
   'flick-shell-integration.c',
   'flick-shortcuts.c',
   'flick-tab.c',
   'flick-theme.c',
   'flick-window.c',
-  dependencies: [gtk, adw, gtkghostty_dep, platform_deps],
+  dependencies: [gtk, adw, gtkghostty_dep, platform_deps, fontconfig],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],

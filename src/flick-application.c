@@ -460,6 +460,10 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
                                       GTK_LICENSE_LGPL_2_1, NULL);
   adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), "libghostty-vt", NULL,
                                       GTK_LICENSE_MIT_X11, NULL);
+  adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), "JetBrains Mono",
+                                      "© 2020 The JetBrains Mono Project Authors",
+                                      GTK_LICENSE_CUSTOM,
+                                      "SIL Open Font License, Version 1.1");
   adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), _("Themes"),
                                       "iTerm2-Color-Schemes, © 2011 to present Mark Badolato",
                                       GTK_LICENSE_MIT_X11, NULL);

@@ -3,6 +3,7 @@
 
 #include "flick-appearance.h"
 #include "flick-application.h"
+#include "flick-fonts.h"
 #include "flick-theme.h"
 
 struct _FlickAppearance
@@ -57,8 +58,9 @@ reload (FlickAppearance *self)
     self->theme = flick_theme_load (dark ? FLICK_DEFAULT_DARK_THEME : FLICK_DEFAULT_LIGHT_THEME);
 
   g_clear_pointer (&self->font, pango_font_description_free);
-  if (*font != '\0')
-    self->font = pango_font_description_from_string (font);
+  if (*font == '\0')
+    flick_fonts_ensure ();   /* the default: the bundled JetBrains Mono */
+  self->font = pango_font_description_from_string (*font != '\0' ? font : FLICK_DEFAULT_FONT);
 
   self->cursor_shape = g_str_equal (shape, "ibeam") ? GTK_GHOSTTY_CURSOR_SHAPE_IBEAM
                        : g_str_equal (shape, "underline") ? GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE

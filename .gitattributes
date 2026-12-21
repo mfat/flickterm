@@ -3,3 +3,4 @@
 data/themes/themes.txt -text
 # Shell scripts run as they are: no CRLF from Windows checkouts.
 data/shell-integration/** -text
+data/fonts/*.ttf binary
