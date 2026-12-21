@@ -48,17 +48,14 @@ def run(argv: list[str], env: dict[str, str], home: str, lines: list[str]) -> st
     return open(out).read() if os.path.exists(out) else ""
 
 
-def main() -> int:
-    if sys.platform == "win32":
-        print("skipped: no pseudo terminals")
-        return 77
-    scripts = os.path.abspath(sys.argv[1])
-    bash = shutil.which("bash")
-    if bash is None or (sys.platform == "darwin" and bash == "/bin/bash"):   # Apple's has no $ENV start-up
-        print("skipped: no suitable bash")
-        return 77
+def startup_files(home: str, *names: str) -> None:
+    """Each file says it was read; "out" lists them in order."""
+    for name in names:
+        with open(os.path.join(home, name), "w") as handle:
+            handle.write(f"echo {name} >> ~/out\n")
 
-    home = tempfile.mkdtemp(prefix="flickterm-startup-")
+
+def check_bash(bash: str, scripts: str, home: str) -> None:
     inject = {"ENV": f"{scripts}/bash/flickterm.bash", "FLICKTERM_BASH_INJECT": "1"}
     history = os.path.join(home, ".bash_history")
     with open(history, "w") as handle:
@@ -82,39 +79,51 @@ def main() -> int:
     check("bash: a history file set in .bashrc is kept",
           os.path.exists(f"{home}/mine") and "in-mine" in open(f"{home}/mine").read())
 
-    # Each file says it was read; "out" lists them in order.
-    def startup_files(*names: str) -> None:
-        for name in names:
-            with open(os.path.join(home, name), "w") as handle:
-                handle.write(f"echo {name} >> ~/out\n")
-
-    startup_files(".bashrc", ".profile")
+    startup_files(home, ".bashrc", ".profile")
     login = [bash, "--posix", "-l"]
     ask = ["shopt login_shell >> ~/out", 'echo "loaded=$__flickterm_loaded" >> ~/out']
     out = run(login, inject, home, ask)
     check("bash login: .profile, and not .bashrc", out.splitlines()[0] == ".profile" and ".bashrc" not in out, out)
     check("bash login: a login shell, with the integration",
           out.split()[-2:] == ["on", "loaded=1"], out)
-    startup_files(".bash_login")
+    startup_files(home, ".bash_login")
     out = run(login, inject, home, ask)
     check("bash login: .bash_login before .profile", out.splitlines()[0] == ".bash_login" and ".profile" not in out, out)
-    startup_files(".bash_profile")
+    startup_files(home, ".bash_profile")
     out = run(login, inject, home, ask)
     check("bash login: .bash_profile before both",
           out.splitlines()[0] == ".bash_profile" and ".bash_login" not in out and ".profile\n" not in out.replace(".bash_profile", ""), out)
 
-    zsh = shutil.which("zsh")
+
+def check_zsh(zsh: str, scripts: str, home: str) -> None:
+    startup_files(home, ".zshenv", ".zprofile", ".zshrc", ".zlogin")
+    with open(os.path.join(home, ".zshenv"), "a") as handle:
+        handle.write("skip_global_compinit=1\n")   # Ubuntu's may stop to ask
+    inject = {"ZDOTDIR": f"{scripts}/zsh", "FLICKTERM_ZDOTDIR": ""}
+    ask = ['echo "loaded=$__flickterm_loaded" >> ~/out']
+    out = run([zsh], inject, home, ask)
+    check("zsh: its startup files", out.split() == [".zshenv", ".zshrc", "loaded=1"], out)
+    out = run([zsh, "-l"], inject, home, ask)
+    check("zsh login: the login files too",
+          out.split() == [".zshenv", ".zprofile", ".zshrc", ".zlogin", "loaded=1"], out)
+
+
+def main() -> int:
+    if sys.platform == "win32":
+        print("skipped: no pseudo terminals")
+        return 77
+    scripts = os.path.abspath(sys.argv[1])
+    bash, zsh = shutil.which("bash"), shutil.which("zsh")
+    if sys.platform == "darwin" and bash == "/bin/bash":
+        bash = None   # Apple's has no $ENV start-up, and is started without the script
+    if bash is None and zsh is None:
+        print("skipped: no suitable shell")
+        return 77
+    home = tempfile.mkdtemp(prefix="flickterm-startup-")
+    if bash is not None:
+        check_bash(bash, scripts, home)
     if zsh is not None:
-        startup_files(".zshenv", ".zprofile", ".zshrc", ".zlogin")
-        with open(os.path.join(home, ".zshenv"), "a") as handle:
-            handle.write("skip_global_compinit=1\n")   # Ubuntu's may stop to ask
-        inject = {"ZDOTDIR": f"{scripts}/zsh", "FLICKTERM_ZDOTDIR": ""}
-        ask = ['echo "loaded=$__flickterm_loaded" >> ~/out']
-        out = run([zsh], inject, home, ask)
-        check("zsh: its startup files", out.split() == [".zshenv", ".zshrc", "loaded=1"], out)
-        out = run([zsh, "-l"], inject, home, ask)
-        check("zsh login: the login files too",
-              out.split() == [".zshenv", ".zprofile", ".zshrc", ".zlogin", "loaded=1"], out)
+        check_zsh(zsh, scripts, home)
     shutil.rmtree(home)
     return 1 if failures else 0
 
