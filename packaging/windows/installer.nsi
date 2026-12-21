@@ -51,11 +51,12 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 
 !macro StopRunning
   ; flickterm, and the session bus its gdbus.exe started, running from this
-  ; folder only (not another program's gdbus.exe): their files are in use.
+  ; folder's bin\ only: not another program's gdbus.exe, and not this
+  ; uninstaller, which runs from the folder itself.
   ; Windows lets go of a program's files only once it has fully exited.
   ; Win32_Process, not Get-Process: this installer is 32-bit, and so is the
   ; PowerShell it starts, which cannot read 64-bit programs' paths.
-  nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -like '$INSTDIR\*' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -like '$INSTDIR\bin\*' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; Wait-Process -Id $$_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"`
   Pop $0
 !macroend
 
