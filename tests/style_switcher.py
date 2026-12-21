@@ -49,15 +49,18 @@ def main() -> int:
         geometry = dict(line.split("=") for line in subprocess.run(
             ["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout.split())
         x0, y0, width = int(geometry["X"]), int(geometry["Y"]), int(geometry["WIDTH"])
-        time.sleep(1.5)
+        xdo("windowfocus", "--sync", window)
+        time.sleep(2)
         menu = (x0 + width - 143, y0 + 28)
         buttons = {"default": 650, "light": 759, "dark": 866}   # x on the screen: the menu opens at a fixed place
         check("it starts following the system", scheme() == "default")
         for value in ("dark", "light", "default"):
             xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1")
-            time.sleep(1)
+            time.sleep(1.5)   # the menu opens (slower when the machine is busy)
             xdo("mousemove", str(x0 + buttons[value]), str(y0 + 92), "click", "1")
-            time.sleep(1)
+            end = time.monotonic() + 4
+            while scheme() != value and time.monotonic() < end:
+                time.sleep(0.2)
             check(f"the {value} button sets it to {value}", scheme() == value)
             xdo("key", "Escape")
             time.sleep(0.5)
