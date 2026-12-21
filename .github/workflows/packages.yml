@@ -348,7 +348,14 @@ jobs:
           path: dist/*.dmg
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Published once the Linux and Windows packages pass. macOS runners are
+    # often unavailable for long: its .dmg is attached when it is built, and
+    # otherwise added later by re-running the macOS job and this one.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v')
+      && needs.deb.result == 'success' && needs.rpm.result == 'success'
+      && needs.arch.result == 'success' && needs.appimage.result == 'success'
+      && needs.windows.result == 'success'
     needs: [deb, rpm, arch, appimage, windows, macos]
     runs-on: ubuntu-24.04
     steps:
