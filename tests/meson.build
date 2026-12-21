@@ -170,3 +170,12 @@ test('keys-and-bell', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, on its own X display: selecting while the program redraws.
+test('selection', python,
+  args: [files('selection.py'), flickterm_exe],
+  env: env,
+  suite: 'gui',
+  timeout: 60,
+  is_parallel: false,
+)

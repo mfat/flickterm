@@ -154,6 +154,7 @@ struct _GtkGhosttyTerminal
   GhosttySelectionGesture gesture;
   GhosttySelectionGestureEvent gesture_press, gesture_drag, gesture_release, gesture_tick;
   gboolean selecting;
+  GByteArray *held_output;      /* fed while selecting, shown after; NULL when not holding */
   guint buttons_down;           /* bit per GDK button reported to the program */
   double pointer_x, pointer_y;
   double scroll_remainder;
@@ -2498,6 +2499,37 @@ stop_autoscroll (GtkGhosttyTerminal *self)
   g_clear_handle_id (&self->autoscroll_id, g_source_remove);
 }
 
+/* While a selection is dragged out the screen stays as it is, so the text
+ * under the pointer is the text that gets selected and copied, whatever the
+ * program redraws (as in VTE). Output waits here, up to a limit: past it,
+ * it is let through rather than fill the memory. */
+#define HELD_OUTPUT_MAX (8 * 1024 * 1024)
+
+static void
+release_output (GtkGhosttyTerminal *self)
+{
+  GByteArray *held = g_steal_pointer (&self->held_output);
+
+  if (held == NULL)
+    return;
+  gtk_ghostty_terminal_feed_data (self, held->data, held->len);
+  g_byte_array_unref (held);
+}
+
+static void
+hold_output (GtkGhosttyTerminal *self)
+{
+  if (self->held_output == NULL)
+    self->held_output = g_byte_array_new ();
+}
+
+static void
+end_selecting (GtkGhosttyTerminal *self)
+{
+  self->selecting = FALSE;
+  stop_autoscroll (self);
+}
+
 /* The context menu at (x, y), after the host has had its say. */
 static gboolean
 popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
@@ -2580,6 +2612,7 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
                                                GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_DISTANCE, &max_distance);
         }
       self->selecting = TRUE;
+      hold_output (self);
       /* A single press only anchors; double and triple clicks select word and line. */
       if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_press, &selection)
           == GHOSTTY_SUCCESS)
@@ -2607,13 +2640,25 @@ on_released (GtkGestureClick *click, int n_press, double x, double y, GtkGhostty
   if (button == GDK_BUTTON_PRIMARY && self->selecting)
     {
       GhosttyGridRef ref;
-      self->selecting = FALSE;
-      stop_autoscroll (self);
+      end_selecting (self);
       if (viewport_ref (self, x, y, &ref))
         ghostty_selection_gesture_event_set (self->gesture_release, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
       ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_release, NULL);
       copy_to (self, gtk_widget_get_primary_clipboard (GTK_WIDGET (self)));
+      release_output (self);   /* only now: it may change what is selected */
     }
+}
+
+/* The press ended without a release (another gesture took it, the window
+ * went away): the terminal must not stay held. */
+static void
+on_click_cancel (GtkGesture *click, GdkEventSequence *sequence, GtkGhosttyTerminal *self)
+{
+  if (!self->selecting)
+    return;
+  end_selecting (self);
+  ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_release, NULL);
+  release_output (self);
 }
 
 static void
@@ -2740,6 +2785,8 @@ gtk_ghostty_terminal_new (void)
  *
  * Feeds program output into the terminal. Replies the terminal generates
  * are emitted as #GtkGhosttyTerminal::reply after the bytes are processed.
+ * While the user drags out a selection the bytes wait, and are processed
+ * when the mouse button is let go.
  */
 void
 gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gsize length)
@@ -2747,6 +2794,13 @@ gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gs
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
   if (length == 0)
     return;
+  if (self->held_output != NULL)
+    {
+      g_byte_array_append (self->held_output, data, (guint) length);
+      if (self->held_output->len > HELD_OUTPUT_MAX)
+        release_output (self);
+      return;
+    }
   if (self->decoder != (GIConv) -1)
     {
       GByteArray *utf8 = decode_output (self, data, length);
@@ -3762,6 +3816,7 @@ void
 gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
 {
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  release_output (self);
   ghostty_terminal_reset (self->terminal);
   set_selection (self, NULL);
   flush_effects (self);
@@ -3784,6 +3839,7 @@ gtk_ghostty_terminal_clear (GtkGhosttyTerminal *self)
   static const guint8 clear[] = "\033[H\033[2J\033[3J";
 
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  release_output (self);
   set_selection (self, NULL);
   ghostty_terminal_vt_write (self->terminal, clear, sizeof clear - 1);
   flush_effects (self);
@@ -4320,6 +4376,7 @@ gtk_ghostty_terminal_dispose (GObject *object)
   g_clear_object (&self->context_menu_model);
   g_clear_handle_id (&self->animation_id, g_source_remove);
   stop_autoscroll (self);
+  g_clear_pointer (&self->held_output, g_byte_array_unref);
   if (self->vadjustment != NULL)
     g_signal_handlers_disconnect_by_data (self->vadjustment, self);
   g_clear_object (&self->vadjustment);
@@ -4787,6 +4844,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (click), 0);  /* every button */
   g_signal_connect (click, "pressed", G_CALLBACK (on_pressed), self);
   g_signal_connect (click, "released", G_CALLBACK (on_released), self);
+  g_signal_connect (click, "cancel", G_CALLBACK (on_click_cancel), self);
   gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (click));
 
   motion = gtk_event_controller_motion_new ();
