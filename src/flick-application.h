@@ -11,6 +11,12 @@ G_DECLARE_FINAL_TYPE (FlickApplication, flick_application, FLICK, APPLICATION, A
 FlickApplication *flick_application_new (void);
 
 typedef struct _FlickPane FlickPane;
+typedef struct _FlickWindow FlickWindow;
+
+/* @window is about to close: if it is the last, its layout is saved for
+ * session restore (when that is on). */
+void       flick_application_window_closing (FlickApplication *self,
+                                             FlickWindow      *window);
 
 /* A desktop notification about @pane; clicking it shows that terminal. */
 void       flick_application_notify       (FlickApplication *self,

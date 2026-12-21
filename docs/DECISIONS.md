@@ -59,8 +59,11 @@ update this file when one is made.
   hides them), and a "Leave Fullscreen" button replaces the window buttons.
 - Closing a tab or window with a program running in it (other than the idle
   shell) **asks first**, naming the program.
-- **Session restore**, optional: layout and each terminal's folder (scrollback
-  optionally).
+- **Session restore**, optional (restore-session, off by default): windows,
+  tabs, splits with their ratios and each terminal's folder, saved on Quit
+  and when the last window closes (~/.local/state/flickterm/session.gvariant),
+  restored on the first launch. Running programs are not restarted; no
+  scrollback yet.
 
 ## Settings
 

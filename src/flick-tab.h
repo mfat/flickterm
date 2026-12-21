@@ -50,4 +50,11 @@ FlickPane  *flick_tab_take_pane        (FlickTab        *self,
                                         FlickPane       *pane);
 gboolean    flick_tab_get_zoomed       (FlickTab        *self);
 
+/* Session restore: the split tree with each pane's directory, and a tab
+ * rebuilt from it (each pane a new shell in its directory). */
+GVariant   *flick_tab_save             (FlickTab           *self);
+FlickTab   *flick_tab_new_from_saved   (GVariant           *saved,
+                                        const char * const *env,
+                                        const char         *fallback_cwd);
+
 G_END_DECLS

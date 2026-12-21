@@ -202,6 +202,8 @@ behaviour_page (GSettings *settings)
                 _("After 10 seconds or more, in a terminal you are not looking at")),
     NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Startup"),
+    switch_row (settings, "restore-session", _("Restore Windows and Tabs"),
+                _("Reopen where you left off, each terminal in its directory")),
     switch_row (settings, "run-in-background", _("Run in Background"),
                 _("Start at login and keep running, so windows open at once")),
     switch_row (settings, "separate-processes", _("Separate Process for Each Window"),

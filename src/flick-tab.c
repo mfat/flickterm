@@ -572,3 +572,94 @@ flick_tab_equalize (FlickTab *self)
     flick_tab_toggle_zoom (self);
   equalize (adw_bin_get_child (ADW_BIN (self)));
 }
+
+/* Session restore. A node is a{sv}: a pane {"cwd": s}, or a split
+ * {"orientation": "horizontal"|"vertical", "ratio": d, "start": v, "end": v}. */
+
+static GVariant *
+save_node (GtkWidget *node)
+{
+  GVariantDict dict;
+
+  g_variant_dict_init (&dict, NULL);
+  if (GTK_IS_PANED (node))
+    {
+      GtkPaned *split = GTK_PANED (node);
+      gboolean horizontal = gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) == GTK_ORIENTATION_HORIZONTAL;
+      g_variant_dict_insert (&dict, "orientation", "s", horizontal ? "horizontal" : "vertical");
+      g_variant_dict_insert (&dict, "ratio", "d", get_ratio (node));
+      g_variant_dict_insert (&dict, "start", "v", save_node (gtk_paned_get_start_child (split)));
+      g_variant_dict_insert (&dict, "end", "v", save_node (gtk_paned_get_end_child (split)));
+    }
+  else if (FLICK_IS_PANE (node))
+    {
+      g_autofree char *cwd = flick_pane_get_directory (FLICK_PANE (node));
+      g_variant_dict_insert (&dict, "cwd", "s", cwd != NULL ? cwd : g_get_home_dir ());
+    }
+  return g_variant_dict_end (&dict);
+}
+
+GVariant *
+flick_tab_save (FlickTab *self)
+{
+  GtkWidget *root = adw_bin_get_child (ADW_BIN (self));
+  return root != NULL ? save_node (root) : NULL;
+}
+
+/* Build the tree under @slot; returns the active pane candidate (first). */
+static GtkWidget *
+restore_node (FlickTab *self, GVariant *node, const char * const *env, const char *fallback, int depth)
+{
+  GVariantDict dict;
+  const char *orientation = NULL, *cwd = NULL;
+  GtkWidget *widget = NULL;
+
+  g_variant_dict_init (&dict, node);
+  if (depth < 32 && g_variant_dict_lookup (&dict, "orientation", "&s", &orientation))
+    {
+      g_autoptr (GVariant) start = g_variant_dict_lookup_value (&dict, "start", G_VARIANT_TYPE_VARIANT);
+      g_autoptr (GVariant) end = g_variant_dict_lookup_value (&dict, "end", G_VARIANT_TYPE_VARIANT);
+      double ratio = 0.5;
+
+      g_variant_dict_lookup (&dict, "ratio", "d", &ratio);
+      if (start != NULL && end != NULL)
+        {
+          g_autoptr (GVariant) start_node = g_variant_get_variant (start);
+          g_autoptr (GVariant) end_node = g_variant_get_variant (end);
+          if (g_variant_is_of_type (start_node, G_VARIANT_TYPE_VARDICT)
+              && g_variant_is_of_type (end_node, G_VARIANT_TYPE_VARDICT))
+            {
+              widget = new_split (g_str_equal (orientation, "vertical") ? GTK_ORIENTATION_VERTICAL
+                                                                         : GTK_ORIENTATION_HORIZONTAL);
+              *(double *) g_object_get_data (G_OBJECT (widget), RATIO) = CLAMP (ratio, 0.05, 0.95);
+              gtk_paned_set_start_child (GTK_PANED (widget), restore_node (self, start_node, env, fallback, depth + 1));
+              gtk_paned_set_end_child (GTK_PANED (widget), restore_node (self, end_node, env, fallback, depth + 1));
+            }
+        }
+    }
+  if (widget == NULL)
+    {
+      FlickPane *pane;
+      if (!g_variant_dict_lookup (&dict, "cwd", "&s", &cwd))
+        cwd = fallback;
+      pane = flick_pane_new (NULL, env, cwd);
+      adopt (self, pane);
+      widget = GTK_WIDGET (pane);
+    }
+  g_variant_dict_clear (&dict);
+  return widget;
+}
+
+FlickTab *
+flick_tab_new_from_saved (GVariant           *saved,
+                          const char * const *env,
+                          const char         *fallback_cwd)
+{
+  FlickTab *self = g_object_new (FLICK_TYPE_TAB, NULL);
+  GtkWidget *root = restore_node (self, saved, env, fallback_cwd, 0);
+
+  adw_bin_set_child (ADW_BIN (self), root);
+  self->active = first_pane (root);
+  update_panes (self);
+  return self;
+}

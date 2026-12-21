@@ -250,6 +250,8 @@ flick_window_close_request (GtkWindow *window)
       if (!self->close_confirmed)
         return GDK_EVENT_STOP;
     }
+  /* The last window, closing: what the next start restores. */
+  flick_application_window_closing (FLICK_APPLICATION (gtk_window_get_application (window)), self);
   return GTK_WINDOW_CLASS (flick_window_parent_class)->close_request (window);
 }
 
@@ -485,9 +487,8 @@ on_page_detached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow 
 }
 
 static AdwTabPage *
-add_tab (FlickWindow *self, FlickPane *pane)
+add_tab_widget (FlickWindow *self, FlickTab *tab)
 {
-  FlickTab *tab = flick_tab_new (pane);
   /* Next to the current tab, as Ptyxis and Ghostty do, not at the end. */
   AdwTabPage *page = adw_tab_view_add_page (self->view, GTK_WIDGET (tab),
                                             adw_tab_view_get_selected_page (self->view));
@@ -496,6 +497,75 @@ add_tab (FlickWindow *self, FlickPane *pane)
   g_object_bind_property (tab, "title", page, "tooltip", G_BINDING_SYNC_CREATE);
   adw_tab_view_set_selected_page (self->view, page);
   return page;
+}
+
+static AdwTabPage *
+add_tab (FlickWindow *self, FlickPane *pane)
+{
+  return add_tab_widget (self, flick_tab_new (pane));
+}
+
+/* Session restore: a{sv} with "tabs" (av of trees, flick_tab_save()),
+ * "selected" (i), "width", "height" (i) and "maximized" (b). */
+GVariant *
+flick_window_save (FlickWindow *self)
+{
+  GVariantDict dict;
+  GVariantBuilder tabs;
+  int n = adw_tab_view_get_n_pages (self->view);
+  AdwTabPage *selected = adw_tab_view_get_selected_page (self->view);
+
+  g_variant_builder_init (&tabs, G_VARIANT_TYPE ("av"));
+  for (int i = 0; i < n; i++)
+    {
+      GVariant *tree = flick_tab_save (FLICK_TAB (adw_tab_page_get_child (adw_tab_view_get_nth_page (self->view, i))));
+      if (tree != NULL)
+        g_variant_builder_add (&tabs, "v", tree);
+    }
+  g_variant_dict_init (&dict, NULL);
+  g_variant_dict_insert_value (&dict, "tabs", g_variant_builder_end (&tabs));
+  g_variant_dict_insert (&dict, "selected", "i", selected != NULL ? adw_tab_view_get_page_position (self->view, selected) : 0);
+  g_variant_dict_insert (&dict, "width", "i", gtk_widget_get_width (GTK_WIDGET (self)));
+  g_variant_dict_insert (&dict, "height", "i", gtk_widget_get_height (GTK_WIDGET (self)));
+  g_variant_dict_insert (&dict, "maximized", "b", gtk_window_is_maximized (GTK_WINDOW (self)));
+  return g_variant_dict_end (&dict);
+}
+
+FlickWindow *
+flick_window_new_from_saved (FlickApplication   *app,
+                             GVariant           *saved,
+                             const char * const *envp)
+{
+  FlickWindow *self = flick_window_new (app, envp, g_get_home_dir ());
+  GVariantDict dict;
+  g_autoptr (GVariant) tabs = NULL;
+  int selected = 0, width = 0, height = 0;
+  gboolean maximized = FALSE;
+
+  g_variant_dict_init (&dict, saved);
+  tabs = g_variant_dict_lookup_value (&dict, "tabs", G_VARIANT_TYPE ("av"));
+  g_variant_dict_lookup (&dict, "selected", "i", &selected);
+  g_variant_dict_lookup (&dict, "width", "i", &width);
+  g_variant_dict_lookup (&dict, "height", "i", &height);
+  g_variant_dict_lookup (&dict, "maximized", "b", &maximized);
+  g_variant_dict_clear (&dict);
+
+  for (gsize i = 0; tabs != NULL && i < g_variant_n_children (tabs); i++)
+    {
+      g_autoptr (GVariant) boxed = g_variant_get_child_value (tabs, i);
+      g_autoptr (GVariant) tree = g_variant_get_variant (boxed);
+      if (g_variant_is_of_type (tree, G_VARIANT_TYPE_VARDICT))
+        add_tab_widget (self, flick_tab_new_from_saved (tree, (const char * const *) self->env, self->cwd));
+    }
+  if (adw_tab_view_get_n_pages (self->view) == 0)
+    flick_window_new_tab (self, NULL, NULL);   /* nothing usable saved: a fresh one */
+  if (selected >= 0 && selected < adw_tab_view_get_n_pages (self->view))
+    adw_tab_view_set_selected_page (self->view, adw_tab_view_get_nth_page (self->view, selected));
+  if (width > 200 && height > 120)
+    gtk_window_set_default_size (GTK_WINDOW (self), width, height);
+  if (maximized)
+    gtk_window_maximize (GTK_WINDOW (self));
+  return self;
 }
 
 FlickPane *

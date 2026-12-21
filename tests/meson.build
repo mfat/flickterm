@@ -72,3 +72,12 @@ test('shell-integration', python,
   timeout: 180,
   is_parallel: false,
 )
+
+# Linux: session restore, with throwaway settings and state.
+test('session', python,
+  args: [files('session.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

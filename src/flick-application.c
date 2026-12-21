@@ -21,6 +21,7 @@ struct _FlickApplication
   gboolean held;            /* running with no window: background mode */
   FlickWindow *spare;       /* background mode: built, realized, not shown (weak) */
   GHashTable *notified;     /* notification id -> GWeakRef to its FlickPane */
+  gboolean restore_tried;   /* session restore is for the first window only */
   guint spare_source;
   gboolean quitting;        /* app.quit: leave once the windows are gone */
 };
@@ -101,6 +102,7 @@ flick_application_local_command_line (GApplication   *app,
 }
 
 static int flick_application_command_line (GApplication *app, GApplicationCommandLine *cmdline);
+static gboolean session_restore (FlickApplication *self, const char * const *envp);
 
 /* Background mode: hold the application, so it outlives its windows. */
 static void schedule_spare (FlickApplication *self, guint delay_ms);
@@ -356,6 +358,12 @@ flick_application_command_line (GApplication            *app,
     }
 
   flick_startup_step ("command line handled");
+  /* The first window of the instance, with nothing particular asked for:
+   * the saved session, if restoring is on. */
+  if ((command == NULL || command[0] == NULL) && working_directory == NULL
+      && session_restore (FLICK_APPLICATION (app), g_application_command_line_get_environ (cmdline)))
+    return 0;
+  FLICK_APPLICATION (app)->restore_tried = TRUE;
   FlickWindow *window = flick_window_new (FLICK_APPLICATION (app),
                                           g_application_command_line_get_environ (cmdline),
                                           cwd);
@@ -430,6 +438,9 @@ flick_application_activate (GApplication *app)
       separate_processes (self) && spawn_new_process ())
     return;
 
+  g_auto (GStrv) restore_env = g_get_environ ();
+  if (session_restore (self, (const char * const *) restore_env))
+    return;
   FlickWindow *window = take_spare (self);
   if (window == NULL)
     {
@@ -473,6 +484,83 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 /* Close every window, as if one by one, rather than stopping the main loop
  * under them: each program is hung up on and each waiting launch gets its
  * status. The application ends with its last window. */
+/* Session restore (the restore-session setting): the windows, tabs,
+ * splits and directories, saved on Quit and when the last window closes,
+ * restored on the first launch. A readable GVariant text file in the
+ * user's state directory. */
+
+static char *
+session_path (void)
+{
+  return g_build_filename (g_get_user_state_dir (), "flickterm", "session.gvariant", NULL);
+}
+
+static gboolean
+restore_enabled (FlickApplication *self)
+{
+  GSettings *settings = flick_application_get_settings (self);
+  return settings != NULL && g_settings_get_boolean (settings, "restore-session");
+}
+
+static void
+session_save (FlickApplication *self, GList *windows)
+{
+  g_autofree char *path = session_path ();
+  g_autofree char *dir = g_path_get_dirname (path);
+  GVariantBuilder builder;
+
+  g_variant_builder_init (&builder, G_VARIANT_TYPE ("av"));
+  for (GList *l = windows; l != NULL; l = l->next)
+    if (FLICK_IS_WINDOW (l->data) && l->data != self->spare)
+      g_variant_builder_add (&builder, "v", flick_window_save (l->data));
+  g_autofree char *text = g_variant_print (g_variant_builder_end (&builder), TRUE);
+  if (g_mkdir_with_parents (dir, 0700) != 0 || !g_file_set_contents (path, text, -1, NULL))
+    g_warning ("cannot save the session to %s", path);
+  else
+    g_debug ("session saved: %s", path);
+}
+
+void
+flick_application_window_closing (FlickApplication *self,
+                                  FlickWindow      *window)
+{
+  if (!restore_enabled (self) || self->quitting)
+    return;
+  for (GList *l = gtk_application_get_windows (GTK_APPLICATION (self)); l != NULL; l = l->next)
+    if (l->data != window && l->data != self->spare && FLICK_IS_WINDOW (l->data))
+      return;   /* not the last: the others stay open */
+  GList one = { .data = window };
+  session_save (self, &one);
+}
+
+/* The saved windows, shown; FALSE if there was nothing to restore. */
+static gboolean
+session_restore (FlickApplication *self, const char * const *envp)
+{
+  g_autofree char *path = session_path ();
+  g_autofree char *text = NULL;
+  g_autoptr (GVariant) windows = NULL;
+  gboolean restored = FALSE;
+
+  if (self->restore_tried)
+    return FALSE;
+  self->restore_tried = TRUE;
+  if (!restore_enabled (self) || !g_file_get_contents (path, &text, NULL, NULL))
+    return FALSE;
+  windows = g_variant_parse (G_VARIANT_TYPE ("av"), text, NULL, NULL, NULL);
+  for (gsize i = 0; windows != NULL && i < g_variant_n_children (windows); i++)
+    {
+      g_autoptr (GVariant) boxed = g_variant_get_child_value (windows, i);
+      g_autoptr (GVariant) saved = g_variant_get_variant (boxed);
+      if (!g_variant_is_of_type (saved, G_VARIANT_TYPE_VARDICT))
+        continue;
+      gtk_window_present (GTK_WINDOW (flick_window_new_from_saved (self, saved, envp)));
+      restored = TRUE;
+    }
+  g_debug ("session %s", restored ? "restored" : "empty");
+  return restored;
+}
+
 /* Notifications name their terminal by an id, not a pointer: clicking one
  * comes back through D-Bus (app.show-terminal), where only ids we handed
  * out are accepted. */
@@ -543,9 +631,11 @@ quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
    * spare window, before the list of windows is taken), so the application
    * ends with its last window. */
   set_held (FLICK_APPLICATION (app), FALSE);
-  FLICK_APPLICATION (app)->quitting = TRUE;
 
   GList *windows = g_list_copy (gtk_application_get_windows (app));
+  if (restore_enabled (FLICK_APPLICATION (app)) && windows != NULL)
+    session_save (FLICK_APPLICATION (app), windows);
+  FLICK_APPLICATION (app)->quitting = TRUE;
   if (windows == NULL)
     g_application_quit (G_APPLICATION (app));
 
