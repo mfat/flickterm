@@ -191,7 +191,7 @@ jobs:
           timeout 60 xvfb-run -a dbus-run-session -- "$IMAGE" --gapplication-app-id=io.github.mfat.flickterm.AppImageCheck \
             -e sh -c "env > $OUT" || true
           test -s "$OUT"
-          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_APPIMAGE\|^APPDIR=" "$OUT"
+          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_BUNDLE\|^APPDIR=" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
 
       - uses: actions/upload-artifact@v4
@@ -266,15 +266,78 @@ jobs:
           name: windows-x86_64
           path: dist/*-setup.exe
 
+  macos:
+    # packaging/macos/build-app.sh: flickterm.app in a .dmg, then started
+    # from the mounted image to check it runs a command in a terminal.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew install meson ninja pkgconf gtk4 libadwaita librsvg adwaita-icon-theme dylibbundler \
+            gobject-introspection
+          brew install libpeas || true   # plugins, where Homebrew has libpeas 2
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/deps/ghostty-vt
+          key: ghostty-vt-macos-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        run: python3 _gtkghostty/packaging/windows/build-libghostty-vt.py --target native --prefix ~/deps/ghostty-vt
+
+      - name: Build
+        run: packaging/macos/build-app.sh ~/deps/ghostty-vt dist
+
+      - name: Check
+        run: |
+          set -eu
+          DMG=$(ls dist/*.dmg)
+          MOUNT=$(mktemp -d)
+          hdiutil attach "$DMG" -nobrowse -mountpoint "$MOUNT"
+          APP=$MOUNT/flickterm.app
+          otool -L "$APP/Contents/MacOS/flickterm"
+          ! otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib | grep -E "^\s+/(opt/homebrew|usr/local)/"
+          OUT=$RUNNER_TEMP/ran
+          "$APP/Contents/MacOS/flickterm" --gapplication-app-id=io.github.mfat.flickterm.AppCheck \
+            -e sh -c "env > $OUT" &
+          PID=$!
+          for _ in $(seq 60); do [ -s "$OUT" ] && break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          hdiutil detach "$MOUNT"
+          test -s "$OUT"
+          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_BUNDLE" "$OUT"
+          echo "ran in a terminal; the shell's environment is the user's"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ runner.arch }}
+          path: dist/*.dmg
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [deb, rpm, arch, appimage, windows]
+    needs: [deb, rpm, arch, appimage, windows, macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: '{deb,rpm,arch,appimage,windows}-*'
+          pattern: '{deb,rpm,arch,appimage,windows,macos}-*'
           merge-multiple: true
       - name: Attach to the release
         env:

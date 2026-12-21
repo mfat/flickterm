@@ -13,6 +13,7 @@
 
 #include "flick-appearance.h"
 #include "flick-host.h"
+#include "flick-bundle.h"
 #include "flick-pane.h"
 #include "flick-process.h"
 #include "flick-profile.h"
@@ -80,28 +81,10 @@ static char **
 child_environment (const char * const *envp)
 {
   char **env = g_strdupv ((char **) envp);
-  const char *changed = g_environ_getenv (env, "FLICKTERM_APPIMAGE_CHANGED");
 
-  /* The AppImage's AppRun points GTK at the bundle (schemas, loaders, ...)
-   * and lists what it changed; the shell gets the user's values back, so
-   * programs run in it don't load the bundle's libraries. */
-  if (changed != NULL)
-    {
-      g_auto (GStrv) names = g_strsplit (changed, ":", -1);
-      for (char **name = names; *name != NULL; name++)
-        {
-          g_autofree char *saved = g_strconcat ("FLICKTERM_APPIMAGE_ORIG_", *name, NULL);
-          const char *value = g_environ_getenv (env, saved);
-          if (**name == '\0')
-            continue;
-          env = value != NULL ? g_environ_setenv (env, *name, value, TRUE) : g_environ_unsetenv (env, *name);
-          env = g_environ_unsetenv (env, saved);
-        }
-      env = g_environ_unsetenv (env, "FLICKTERM_APPIMAGE_CHANGED");
-      for (const char * const *name = (const char * const[]) { "APPDIR", "APPIMAGE", "ARGV0", "OWD", NULL };
-           *name != NULL; name++)
-        env = g_environ_unsetenv (env, *name);
-    }
+  /* A bundle (AppImage, .app) points GTK at its own files; the shell gets
+   * the user's values back, so what runs in it doesn't load the bundle's. */
+  env = flick_bundle_child_environment (env);
   env = g_environ_setenv (env, "TERM", "xterm-256color", TRUE);
   env = g_environ_setenv (env, "COLORTERM", "truecolor", TRUE);
   env = g_environ_setenv (env, "TERM_PROGRAM", "flickterm", TRUE);

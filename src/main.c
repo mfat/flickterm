@@ -2,11 +2,13 @@
 #include <glib/gi18n.h>
 
 #include "flick-application.h"
+#include "flick-bundle.h"
 
 int
 main (int argc, char *argv[])
 {
   flick_startup_mark ();
+  flick_bundle_setup ();   /* before GLib reads its environment */
 
   g_autoptr (FlickApplication) app = flick_application_new ();
   flick_startup_step ("application object created");

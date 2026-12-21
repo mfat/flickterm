@@ -1,19 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Points GTK at the bundle, then starts flickterm. What it changes is listed
-# in FLICKTERM_APPIMAGE_CHANGED (the old values in FLICKTERM_APPIMAGE_ORIG_*),
+# in FLICKTERM_BUNDLE_CHANGED (the old values in FLICKTERM_BUNDLE_ORIG_*),
 # and flickterm gives the shells it starts the user's values back.
 set -eu
 SELF=$(readlink -f "$0")
 APPDIR=${APPDIR:-$(dirname "$SELF")}
 export APPDIR
-FLICKTERM_APPIMAGE_CHANGED=
+FLICKTERM_BUNDLE_CHANGED=
 
 bundled() { # NAME VALUE
   if eval "[ -n \"\${$1+set}\" ]"; then
-    eval "export FLICKTERM_APPIMAGE_ORIG_$1=\"\$$1\""
+    eval "export FLICKTERM_BUNDLE_ORIG_$1=\"\$$1\""
   fi
-  FLICKTERM_APPIMAGE_CHANGED="$FLICKTERM_APPIMAGE_CHANGED:$1"
+  FLICKTERM_BUNDLE_CHANGED="$FLICKTERM_BUNDLE_CHANGED:$1"
   export "$1=$2"
 }
 
@@ -28,5 +28,5 @@ if [ -f "$LOADERS/loaders.cache.in" ] && mkdir -p "$CACHE" 2>/dev/null \
   bundled GDK_PIXBUF_MODULEDIR "$LOADERS/loaders"
   bundled GDK_PIXBUF_MODULE_FILE "$CACHE/loaders.cache"
 fi
-export FLICKTERM_APPIMAGE_CHANGED
+export FLICKTERM_BUNDLE_CHANGED
 exec "$APPDIR/usr/bin/flickterm" "$@"

@@ -61,4 +61,6 @@ summary({'prefix': prefix,
          'gtkghostty': 'v0.8.0 (vendored, linked statically)'},
   section: 'flickterm')
 
-gnome.post_install(glib_compile_schemas: true, gtk_update_icon_cache: true, update_desktop_database: true)
+# (No desktop file database on Windows or macOS.)
+gnome.post_install(glib_compile_schemas: true, gtk_update_icon_cache: true,
+                   update_desktop_database: host_machine.system() not in ['windows', 'darwin'])

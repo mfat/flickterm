@@ -15,7 +15,7 @@
 # libpeas2 and gobject-introspection from MSYS2 (pacboy names in CI).
 set -euo pipefail
 
-VT=$(cygpath -u "$1")
+VT=$(cd "$(cygpath -u "$1")" && pwd)
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 OUTDIR=$(realpath -m "${2:-$ROOT/dist}")
 BUILD=$ROOT/build-windows
