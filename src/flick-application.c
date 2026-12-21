@@ -716,6 +716,19 @@ static const char css[] =
   ".pane-dim { background-color: alpha(black, 0.3); }"
   ".find-box { margin-top: 6px; padding: 4px; border-radius: 12px;"
   "  background-color: @popover_bg_color; box-shadow: 0 2px 8px alpha(black, 0.3); }"
+  /* The style switcher in the window menu: three round buttons, as in
+   * Ptyxis and Text Editor; the chosen one ringed and ticked. */
+  ".style-switcher { margin: 6px 9px; }"
+  ".style-switcher checkbutton { padding: 1px; min-width: 44px; min-height: 44px; border-radius: 9999px;"
+  "  background-clip: content-box; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15); }"
+  ".style-switcher checkbutton:checked { box-shadow: inset 0 0 0 2px var(--accent-bg-color); }"
+  ".style-switcher checkbutton.follow { background-image: linear-gradient(to bottom right, #fff 49.99%, #202020 50.01%); }"
+  ".style-switcher checkbutton.light { background-color: #fff; }"
+  ".style-switcher checkbutton.dark { background-color: #202020; }"
+  ".style-switcher checkbutton radio { -gtk-icon-source: none; border: none; background: none; box-shadow: none;"
+  "  min-width: 12px; min-height: 12px; padding: 2px; transform: translate(27px, 14px); }"
+  ".style-switcher checkbutton radio:checked { -gtk-icon-source: -gtk-icontheme('object-select-symbolic');"
+  "  background-color: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 9999px; }"
   /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
   "window.dropdown-overlay, window.dropdown-overlay.background { background: none; box-shadow: none; }"
   /* The dropdown placed by its X11 window (X11, XWayland): no shadow around
@@ -762,6 +775,13 @@ flick_application_startup (GApplication *app)
                 : (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
                 : "single instance");
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
+  /* The style switcher at the top of the window menu (follow, light, dark). */
+  if (flick_application_get_settings (FLICK_APPLICATION (app)) != NULL)
+    {
+      g_autoptr (GAction) scheme = g_settings_create_action (flick_application_get_settings (FLICK_APPLICATION (app)),
+                                                             "color-scheme");
+      g_action_map_add_action (G_ACTION_MAP (app), scheme);
+    }
   flick_plugins_set_host ();
   flick_plugins_start (FLICK_APPLICATION (app), FALSE);   /* only if one is enabled */
 

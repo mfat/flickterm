@@ -1172,6 +1172,55 @@ profiles_menu (void)
   return menu;
 }
 
+/* Follow the system, light, dark: app.color-scheme (the "color-scheme"
+ * setting, as Preferences > Appearance). "Follow" only where the system has
+ * a style to follow. */
+static void
+on_system_schemes (AdwStyleManager *style, GParamSpec *pspec, GtkWidget *follow)
+{
+  gtk_widget_set_visible (follow, adw_style_manager_get_system_supports_color_schemes (style));
+}
+
+static GtkWidget *
+build_style_switcher (void)
+{
+  static const struct { const char *value, *css, *tooltip; } styles[] = {
+    { "default", "follow", N_("Follow System Style") },
+    { "light", "light", N_("Light Style") },
+    { "dark", "dark", N_("Dark Style") },
+  };
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
+  GtkCheckButton *group = NULL;
+  AdwStyleManager *style = adw_style_manager_get_default ();
+
+  gtk_widget_add_css_class (box, "style-switcher");
+  gtk_widget_set_hexpand (box, TRUE);
+  for (gsize i = 0; i < G_N_ELEMENTS (styles); i++)
+    {
+      GtkWidget *button = gtk_check_button_new ();
+      gtk_widget_add_css_class (button, styles[i].css);
+      gtk_widget_set_hexpand (button, TRUE);
+      gtk_widget_set_halign (button, GTK_ALIGN_CENTER);
+      gtk_widget_set_focus_on_click (button, FALSE);
+      gtk_widget_set_tooltip_text (button, _(styles[i].tooltip));
+      gtk_accessible_update_property (GTK_ACCESSIBLE (button), GTK_ACCESSIBLE_PROPERTY_LABEL, _(styles[i].tooltip), -1);
+      gtk_actionable_set_action_name (GTK_ACTIONABLE (button), "app.color-scheme");
+      gtk_actionable_set_action_target (GTK_ACTIONABLE (button), "s", styles[i].value);
+      if (group != NULL)
+        gtk_check_button_set_group (GTK_CHECK_BUTTON (button), group);
+      else
+        group = GTK_CHECK_BUTTON (button);
+      gtk_box_append (GTK_BOX (box), button);
+      if (i == 0)
+        {
+          g_signal_connect_object (style, "notify::system-supports-color-schemes", G_CALLBACK (on_system_schemes),
+                                   button, 0);
+          on_system_schemes (style, NULL, button);
+        }
+    }
+  return box;
+}
+
 static GtkWidget *
 build_menu_button (void)
 {
@@ -1179,7 +1228,12 @@ build_menu_button (void)
   g_autoptr (GMenu) windows = g_menu_new ();
   g_autoptr (GMenu) splits = g_menu_new ();
   g_autoptr (GMenu) about = g_menu_new ();
+  g_autoptr (GMenu) style = g_menu_new ();
+  g_autoptr (GMenuItem) switcher = g_menu_item_new (NULL, NULL);
 
+  g_menu_item_set_attribute (switcher, "custom", "s", "style-switcher");
+  g_menu_append_item (style, switcher);
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (style));
   g_menu_append (windows, _("New Window"), "app.new-window");
   g_menu_append (windows, _("New Tab"), "win.new-tab");
   g_menu_append_submenu (windows, _("New Tab with Profile"), G_MENU_MODEL (profiles_menu ()));
@@ -1204,6 +1258,8 @@ build_menu_button (void)
   GtkWidget *button = gtk_menu_button_new ();
   gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "open-menu-symbolic");
   gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (menu));
+  gtk_popover_menu_add_child (GTK_POPOVER_MENU (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button))),
+                              build_style_switcher (), "style-switcher");
   gtk_menu_button_set_primary (GTK_MENU_BUTTON (button), TRUE);
   gtk_widget_set_tooltip_text (button, _("Main Menu"));
   return button;
