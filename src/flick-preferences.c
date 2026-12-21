@@ -329,6 +329,8 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "copy-on-select", _("Copy Selected Text Automatically"), NULL),
     switch_row (settings, "right-click-paste", _("Paste with Right-Click"),
                 _("Hold Shift and right-click to open the menu")),
+    switch_row (settings, "confirm-unsafe-paste", _("Ask Before Risky Pastes"),
+                _("When pasted text could run commands right away")),
     NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Bell"),
     switch_row (settings, "audible-bell", _("Audible Bell"), NULL),

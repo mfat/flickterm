@@ -120,6 +120,11 @@ the menu). In a program that takes the mouse, such as htop, hold Shift to
 select: the screen holds still until you let go. A selection goes away when
 the program changes its text.
 
+Pasting text that could run commands by itself asks first, as in Ghostty: text
+with line breaks, unless the program marks pastes and so does not run them
+(bash and zsh at their prompts, most editors). Preferences > Behavior turns
+the question off.
+
 ## Shell integration
 
 bash, zsh and fish started by Flickterm mark their prompts and report each

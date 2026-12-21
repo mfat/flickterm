@@ -204,6 +204,11 @@
       <summary>Ask before closing a terminal with a program running in it</summary>
       <description>When on, closing a terminal, tab or window asks first if a program other than the idle shell is still running there.</description>
     </key>
+    <key name="confirm-unsafe-paste" type="b">
+      <default>true</default>
+      <summary>Ask before pasting text that could run commands</summary>
+      <description>When on, pasting text with line breaks asks first, unless the program marks pastes (bracketed paste, as bash and zsh do at their prompts), as Ghostty's clipboard-paste-protection does.</description>
+    </key>
     <key name="run-in-background" type="b">
       <default>false</default>
       <summary>Keep running in the background and start at login</summary>

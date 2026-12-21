@@ -40,6 +40,7 @@ struct _FlickPane
   gint64 command_start;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
+  gboolean asking_paste;              /* the question about a paste is open */
   char *launch_command;               /* started instead of the shell, or NULL */
   char *title;                        /* shown: the program's, or a default */
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
@@ -605,6 +606,90 @@ flick_pane_class_init (FlickPaneClass *klass)
   gtk_widget_class_set_css_name (widget_class, "flick-pane");
 }
 
+/* A paste that could run commands by itself (gtkghostty judges it, as
+ * Ghostty does): show it and ask. */
+
+typedef struct {
+  FlickPane *pane;
+  char *text;
+  GtkCheckButton *dont_ask;
+} Paste;
+
+static GSettings *app_settings (void);
+
+static void
+on_paste_response (GObject *source, GAsyncResult *result, gpointer data)
+{
+  Paste *paste = data;
+  const char *response = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
+
+  paste->pane->asking_paste = FALSE;
+  if (g_str_equal (response, "paste"))
+    {
+      if (gtk_check_button_get_active (paste->dont_ask) && app_settings () != NULL)
+        g_settings_set_boolean (app_settings (), "confirm-unsafe-paste", FALSE);
+      gtk_ghostty_terminal_paste_text (paste->pane->terminal, paste->text);
+    }
+  g_debug ("paste: %s", response);
+  g_object_unref (paste->pane);
+  g_free (paste->text);
+  g_free (paste);
+}
+
+static gboolean
+on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self)
+{
+  enum { PREVIEW_CHARS = 5000 };
+  GSettings *settings = app_settings ();
+
+  if (settings != NULL && !g_settings_get_boolean (settings, "confirm-unsafe-paste"))
+    return FALSE;
+  if (self->asking_paste)
+    return TRUE;   /* one question at a time */
+
+  AdwDialog *dialog = adw_alert_dialog_new (_("Paste This Text?"),
+                                            _("It could run commands as soon as it is pasted."));
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
+  GtkWidget *view = gtk_text_view_new ();
+  GtkWidget *scrolled = gtk_scrolled_window_new ();
+  gboolean cut = g_utf8_strlen (text, -1) > PREVIEW_CHARS;
+  g_autofree char *start = cut ? g_utf8_substring (text, 0, PREVIEW_CHARS) : g_strdup (text);
+  g_autofree char *preview = g_strconcat (start, cut ? "…" : "", NULL);
+  Paste *paste = g_new0 (Paste, 1);
+
+  gtk_text_buffer_set_text (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view)), preview, -1);
+  gtk_text_view_set_editable (GTK_TEXT_VIEW (view), FALSE);
+  gtk_text_view_set_cursor_visible (GTK_TEXT_VIEW (view), FALSE);
+  gtk_text_view_set_monospace (GTK_TEXT_VIEW (view), TRUE);
+  gtk_text_view_set_left_margin (GTK_TEXT_VIEW (view), 12);
+  gtk_text_view_set_right_margin (GTK_TEXT_VIEW (view), 12);
+  gtk_text_view_set_top_margin (GTK_TEXT_VIEW (view), 12);
+  gtk_text_view_set_bottom_margin (GTK_TEXT_VIEW (view), 12);
+  gtk_widget_set_focusable (view, FALSE);   /* the buttons get the keyboard */
+  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), view);
+  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (scrolled), TRUE);
+  gtk_scrolled_window_set_max_content_height (GTK_SCROLLED_WINDOW (scrolled), 180);
+  gtk_widget_set_size_request (scrolled, 280, -1);
+  gtk_widget_add_css_class (scrolled, "card");
+  gtk_box_append (GTK_BOX (box), scrolled);
+  paste->dont_ask = GTK_CHECK_BUTTON (gtk_check_button_new_with_mnemonic (_("_Do not ask again")));
+  gtk_widget_set_halign (GTK_WIDGET (paste->dont_ask), GTK_ALIGN_CENTER);
+  gtk_box_append (GTK_BOX (box), GTK_WIDGET (paste->dont_ask));
+
+  adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), box);
+  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog), "cancel", _("_Cancel"), "paste", _("_Paste"), NULL);
+  adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "paste", ADW_RESPONSE_DESTRUCTIVE);
+  adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "cancel");
+  adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
+
+  paste->pane = g_object_ref (self);
+  paste->text = g_strdup (text);
+  self->asking_paste = TRUE;
+  g_debug ("paste: asking");
+  adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL, on_paste_response, paste);
+  return TRUE;
+}
+
 /* A program's bell: the system's alert sound and/or a flash, as set. */
 static gboolean
 end_flash (gpointer data)
@@ -644,6 +729,7 @@ flick_pane_init (FlickPane *self)
   g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
   g_signal_connect (self->terminal, "notification", G_CALLBACK (on_notification), self);
   g_signal_connect (self->terminal, "bell", G_CALLBACK (on_bell), self);
+  g_signal_connect (self->terminal, "unsafe-paste", G_CALLBACK (on_unsafe_paste), self);
   GtkEventController *keys = gtk_event_controller_key_new ();
   gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);

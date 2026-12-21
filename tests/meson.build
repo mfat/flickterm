@@ -208,3 +208,12 @@ test('palette', python,
   timeout: 90,
   is_parallel: false,
 )
+
+# Linux, on its own X display: the question before a risky paste.
+test('paste', python,
+  args: [files('paste.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 90,
+  is_parallel: false,
+)

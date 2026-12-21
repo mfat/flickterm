@@ -210,6 +210,7 @@ enum
   SIGNAL_COMMAND_FINISHED,
   SIGNAL_NOTIFICATION,
   SIGNAL_SETUP_CONTEXT_MENU,
+  SIGNAL_UNSAFE_PASTE,
   N_SIGNALS
 };
 
@@ -2491,6 +2492,20 @@ copy_to (GtkGhosttyTerminal *self, GdkClipboard *clipboard)
   g_free (text);
 }
 
+/* Whether @text could run commands by itself, as Ghostty judges it: line
+ * breaks, unless the program asked for pastes to be marked as such
+ * (bracketed), or an attempt to end that mark early. */
+static gboolean
+paste_is_unsafe (GtkGhosttyTerminal *self, const char *text)
+{
+  GhosttyTerminalModeConfig bracketed = { ghostty_mode_new (2004, false), false };
+
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MODE, &bracketed);
+  if (bracketed.value)
+    return strstr (text, "\033[201~") != NULL;
+  return !ghostty_paste_is_safe (text, strlen (text));
+}
+
 static void
 on_clipboard_text (GObject *source, GAsyncResult *result, gpointer data)
 {
@@ -2498,7 +2513,11 @@ on_clipboard_text (GObject *source, GAsyncResult *result, gpointer data)
   char *text = gdk_clipboard_read_text_finish (GDK_CLIPBOARD (source), result, NULL);
   if (text != NULL)
     {
-      gtk_ghostty_terminal_paste_text (self, text);
+      gboolean handled = FALSE;
+      if (paste_is_unsafe (self, text))
+        g_signal_emit (self, signals[SIGNAL_UNSAFE_PASTE], 0, text, &handled);
+      if (!handled)
+        gtk_ghostty_terminal_paste_text (self, text);
       g_free (text);
     }
   g_object_unref (self);
@@ -4104,8 +4123,8 @@ gtk_ghostty_terminal_copy_clipboard (GtkGhosttyTerminal *self)
  * @self: the terminal
  *
  * Reads the clipboard and pastes it as gtk_ghostty_terminal_paste_text()
- * does, without asking about unsafe text: check
- * gtk_ghostty_terminal_paste_is_safe() first if you want to confirm.
+ * does. For text that could run commands by itself,
+ * #GtkGhosttyTerminal::unsafe-paste is emitted first.
  */
 void
 gtk_ghostty_terminal_paste_clipboard (GtkGhosttyTerminal *self)
@@ -4849,6 +4868,24 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   signals[SIGNAL_SETUP_CONTEXT_MENU] = g_signal_new ("setup-context-menu", G_TYPE_FROM_CLASS (klass),
                                                      G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                      G_TYPE_NONE, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+  /**
+   * GtkGhosttyTerminal::unsafe-paste:
+   * @self: the terminal
+   * @text: what is about to be pasted
+   *
+   * Emitted when the user pastes text (a middle or right click, or
+   * gtk_ghostty_terminal_paste_clipboard()) that could run commands by
+   * itself: it has line breaks, and the program did not ask for pastes to be
+   * marked as such, or it tries to end that mark. A host that wants to ask
+   * first returns %TRUE and, once the user agrees, calls
+   * gtk_ghostty_terminal_paste_text().
+   *
+   * Returns: %TRUE to stop the paste, %FALSE to let it through
+   */
+  signals[SIGNAL_UNSAFE_PASTE] = g_signal_new ("unsafe-paste", G_TYPE_FROM_CLASS (klass),
+                                               G_SIGNAL_RUN_LAST, 0,
+                                               g_signal_accumulator_true_handled, NULL, NULL,
+                                               G_TYPE_BOOLEAN, 1, G_TYPE_STRING);
 
   /* Process-wide: PNG images for every terminal. */
   ghostty_sys_set (GHOSTTY_SYS_OPT_DECODE_PNG, (const void *) decode_png);
