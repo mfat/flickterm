@@ -119,11 +119,12 @@ draw_sample (GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer 
   /* The 16 colors along the bottom. */
   {
     double size = (width - 20.0) / 16.0;
+    double strip = MIN (size * 0.6, 10.0);   /* a wide preview must not grow it over the text */
     for (guint i = 0; i < 16; i++)
       {
         GdkRGBA color = color_of (theme, i);
         gdk_cairo_set_source_rgba (cr, &color);
-        cairo_rectangle (cr, 10 + i * size, height - 8 - size * 0.6, size, size * 0.6);
+        cairo_rectangle (cr, 10 + i * size, height - 8 - strip, size, strip);
         cairo_fill (cr);
       }
   }
@@ -142,7 +143,8 @@ sample_free (gpointer data)
 static void
 reload (Sample *sample_data, GtkWidget *area)
 {
-  g_autofree char *name = g_settings_get_string (sample_data->settings, sample_data->key);
+  gboolean same = g_settings_get_boolean (sample_data->settings, "theme-same");
+  g_autofree char *name = g_settings_get_string (sample_data->settings, same ? "theme-light" : sample_data->key);
   g_clear_pointer (&sample_data->theme, flick_theme_free);
   sample_data->theme = flick_theme_load (name);
   gtk_widget_queue_draw (area);
@@ -160,11 +162,24 @@ static void
 on_dark_changed (AdwStyleManager *style, GParamSpec *pspec, GtkWidget *card)
 {
   gboolean dark = adw_style_manager_get_dark (style);
+  GSettings *settings = g_object_get_data (G_OBJECT (card), "flick-settings");
+  gboolean same = g_settings_get_boolean (settings, "theme-same");
   GtkLabel *light_label = g_object_get_data (G_OBJECT (card), "flick-light-label");
   GtkLabel *dark_label = g_object_get_data (G_OBJECT (card), "flick-dark-label");
 
-  gtk_label_set_label (light_label, dark ? _("Light Style") : _("Light Style · In Use"));
+  /* One theme for both: one sample. */
+  gtk_widget_set_visible (gtk_widget_get_parent (GTK_WIDGET (dark_label)), !same);
+  if (same)
+    gtk_label_set_label (light_label, _("Light and Dark Style"));
+  else
+    gtk_label_set_label (light_label, dark ? _("Light Style") : _("Light Style · In Use"));
   gtk_label_set_label (dark_label, dark ? _("Dark Style · In Use") : _("Dark Style"));
+}
+
+static void
+on_same_changed (GSettings *settings, const char *key, GtkWidget *card)
+{
+  on_dark_changed (adw_style_manager_get_default (), NULL, card);
 }
 
 static GtkWidget *
@@ -180,11 +195,14 @@ sample_box (GSettings *settings, const char *key, const char *title)
   sample_data->key = key;
   gtk_widget_add_css_class (label, "caption-heading");
   gtk_widget_set_halign (label, GTK_ALIGN_START);
-  gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (area), 132);
+  gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (area), 146);
   gtk_widget_set_hexpand (area, TRUE);
   g_object_set_data_full (G_OBJECT (area), "flick-sample", sample_data, sample_free);
   gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (area), draw_sample, sample_data, NULL);
   g_signal_connect_object (settings, signal, G_CALLBACK (on_theme_changed), area, 0);
+  g_signal_connect_object (settings, "changed::theme-same", G_CALLBACK (on_theme_changed), area, 0);
+  if (g_str_equal (key, "theme-dark"))   /* with "same", the light theme draws here too */
+    g_signal_connect_object (settings, "changed::theme-light", G_CALLBACK (on_theme_changed), area, 0);
   reload (sample_data, area);
   gtk_box_append (GTK_BOX (box), label);
   gtk_box_append (GTK_BOX (box), area);
@@ -206,7 +224,9 @@ flick_theme_preview_new (GSettings *settings)
   gtk_box_append (GTK_BOX (card), dark);
   g_object_set_data (G_OBJECT (card), "flick-light-label", g_object_get_data (G_OBJECT (light), "flick-label"));
   g_object_set_data (G_OBJECT (card), "flick-dark-label", g_object_get_data (G_OBJECT (dark), "flick-label"));
+  g_object_set_data (G_OBJECT (card), "flick-settings", settings);
   g_signal_connect_object (style, "notify::dark", G_CALLBACK (on_dark_changed), card, 0);
+  g_signal_connect_object (settings, "changed::theme-same", G_CALLBACK (on_same_changed), card, 0);
   on_dark_changed (style, NULL, card);
   return card;
 }

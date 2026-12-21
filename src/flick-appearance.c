@@ -53,8 +53,9 @@ reload (FlickAppearance *self)
                                              : ADW_COLOR_SCHEME_DEFAULT);
 
   gboolean dark = adw_style_manager_get_dark (style);
-  g_autofree char *name = dark ? get_string (self, "theme-dark", FLICK_DEFAULT_DARK_THEME)
-                               : get_string (self, "theme-light", FLICK_DEFAULT_LIGHT_THEME);
+  gboolean same = self->settings != NULL && g_settings_get_boolean (self->settings, "theme-same");
+  g_autofree char *name = dark && !same ? get_string (self, "theme-dark", FLICK_DEFAULT_DARK_THEME)
+                                        : get_string (self, "theme-light", FLICK_DEFAULT_LIGHT_THEME);
   g_clear_pointer (&self->theme, flick_theme_free);
   self->theme = flick_theme_load (name);
   if (self->theme == NULL)   /* gone (a user theme deleted): the default for this style */
@@ -128,7 +129,7 @@ static void
 on_setting_changed (GSettings *settings, const char *key, FlickAppearance *self)
 {
   static const char * const keys[] = {
-    "color-scheme", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
+    "color-scheme", "theme-same", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
     "scrollback-lines", "window-follows-theme", NULL
   };
   if (g_strv_contains (keys, key))

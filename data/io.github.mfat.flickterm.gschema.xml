@@ -12,6 +12,11 @@
       <summary>Style</summary>
       <description>"default" follows the system's light or dark style; "light" and "dark" choose one. The terminal uses the light or the dark theme to match.</description>
     </key>
+    <key name="theme-same" type="b">
+      <default>false</default>
+      <summary>Same theme in the light and the dark style</summary>
+      <description>Use theme-light in both styles (theme-dark is then ignored).</description>
+    </key>
     <key name="theme-light" type="s">
       <default>"Adwaita"</default>
       <summary>Theme in the light style</summary>

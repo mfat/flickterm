@@ -149,6 +149,15 @@ group (const char *title, ...)
   return group;
 }
 
+/* One theme for both styles: one row, called just "Theme". */
+static void
+on_theme_same (GSettings *settings, const char *key, GtkWidget *light)
+{
+  gboolean same = g_settings_get_boolean (settings, "theme-same");
+  gtk_widget_set_visible (g_object_get_data (G_OBJECT (light), "flick-dark-row"), !same);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (light), same ? _("Theme") : _("Light Theme"));
+}
+
 static GtkWidget *
 appearance_page (GSettings *settings)
 {
@@ -174,9 +183,13 @@ appearance_page (GSettings *settings)
     }
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Appearance"));
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "applications-graphics-symbolic");
+  GtkWidget *same = switch_row (settings, "theme-same", _("Same Theme in Light and Dark"), NULL);
+  g_signal_connect_object (settings, "changed::theme-same", G_CALLBACK (on_theme_same), light, 0);
+  g_object_set_data (G_OBJECT (light), "flick-dark-row", dark);
+  on_theme_same (settings, "theme-same", light);
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Colors"),
     choice_row (settings, "color-scheme", _("Style"), schemes, scheme_labels, FALSE),
-    light, dark,
+    same, light, dark,
     switch_row (settings, "window-follows-theme", _("Color the Window to Match"),
                 _("The header bar and tabs take the theme's colors")),
     NULL)));
