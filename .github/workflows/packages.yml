@@ -341,7 +341,9 @@ jobs:
           PID=$!
           for _ in $(seq 60); do [ -s "$OUT" ] && break; sleep 1; done
           kill $PID 2>/dev/null || true
-          hdiutil detach "$MOUNT"
+          wait $PID 2>/dev/null || true
+          sleep 2
+          hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           test -s "$OUT"
           ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_BUNDLE" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"

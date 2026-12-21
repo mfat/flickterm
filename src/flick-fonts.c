@@ -3,6 +3,9 @@
 
 #include "flick-fonts.h"
 #include "flick-resources.h"
+#ifdef __APPLE__
+# include "flick-macos.h"
+#endif
 
 #include <pango/pangocairo.h>
 #if !PANGO_VERSION_CHECK (1, 56, 0) && defined(HAVE_FONTCONFIG)
@@ -29,8 +32,13 @@ flick_fonts_ensure (void)
   for (gsize i = 0; fonts[i] != NULL; i++)
     {
       g_autofree char *path = g_build_filename (dir, fonts[i], NULL);
-#if PANGO_VERSION_CHECK (1, 56, 0)
-      /* Every backend: fontconfig, DirectWrite, CoreText. */
+#if defined(__APPLE__)
+      /* Pango's CoreText font map adds no font files: CoreText itself does. */
+      (void) map;
+      if (!flick_macos_register_font (path))
+        return FALSE;
+#elif PANGO_VERSION_CHECK (1, 56, 0)
+      /* fontconfig, DirectWrite. */
       g_autoptr (GError) error = NULL;
       if (!pango_font_map_add_font_file (map, path, &error))
         {

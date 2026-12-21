@@ -54,7 +54,7 @@ macos_deps = []
 if host_machine.system() == 'darwin'
   add_languages('objc', native: false)
   macos_sources = files('flick-macos.m')
-  macos_deps = [dependency('appleframeworks', modules: ['Cocoa', 'Carbon']), dependency('gtk4-macos')]
+  macos_deps = [dependency('appleframeworks', modules: ['Cocoa', 'Carbon', 'CoreText']), dependency('gtk4-macos')]
 endif
 
 flickterm_exe = executable('flickterm',

@@ -15,5 +15,7 @@ gboolean flick_macos_hotkey_start   (guint            keyval,
 void     flick_macos_hotkey_stop    (void);
 void     flick_macos_place_dropdown (GdkSurface      *surface,
                                      int              height_percent);
+/* A font file for this process only (Pango's CoreText backend cannot add one). */
+gboolean flick_macos_register_font  (const char      *path);
 
 G_END_DECLS

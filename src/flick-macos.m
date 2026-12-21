@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#import <CoreText/CoreText.h>
 
 #include <gdk/macos/gdkmacos.h>
 
@@ -134,4 +135,24 @@ flick_macos_place_dropdown (GdkSurface *surface, int height_percent)
     }
   g_debug ("dropdown: placed on macOS at %.0f,%.0f %.0fx%.0f", frame.origin.x, frame.origin.y,
            frame.size.width, frame.size.height);
+}
+
+/* ---------------------------------------------- fonts */
+
+gboolean
+flick_macos_register_font (const char *path)
+{
+  CFErrorRef error = NULL;
+  NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+  gboolean done = CTFontManagerRegisterFontsForURL ((__bridge CFURLRef) url, kCTFontManagerScopeProcess, &error);
+
+  if (!done && error != NULL)
+    {
+      /* Already registered (a second call) is fine. */
+      done = CFErrorGetCode (error) == kCTFontManagerErrorAlreadyRegistered;
+      if (!done)
+        g_warning ("%s: CoreText would not register it (error %ld)", path, (long) CFErrorGetCode (error));
+      CFRelease (error);
+    }
+  return done;
 }

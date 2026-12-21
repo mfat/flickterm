@@ -1273,6 +1273,7 @@ flick_window_dispose (GObject *object)
   g_clear_pointer (&self->title_binding, g_binding_unbind);
   g_clear_weak_pointer (&self->menu_page);
   g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
+  g_clear_handle_id (&self->save_size_id, g_source_remove);   /* it would find the window gone */
   G_OBJECT_CLASS (flick_window_parent_class)->dispose (object);
 }
 
