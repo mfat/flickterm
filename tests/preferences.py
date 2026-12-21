@@ -90,7 +90,10 @@ def main() -> int:
         time.sleep(0.5)
         xdo("type", "--delay", "20", "htop")
         check("typing in a setting stays there", wait_for(lambda: "'command': <'htop'>" in profiles()))
-        check("no warnings", not any(word in log() for word in ("CRITICAL", "Gtk-WARNING", "Adwaita-WARNING")))
+        # CI's containers have no accessibility bus, which GTK mentions.
+        warnings = [line for line in log().splitlines() if "accessibility bus" not in line
+                    and any(word in line for word in ("CRITICAL", "Gtk-WARNING", "Adwaita-WARNING"))]
+        check("no warnings" + "".join(f"\n     {line}" for line in warnings), not warnings)
     finally:
         proc.terminate()
         try:
