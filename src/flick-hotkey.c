@@ -170,45 +170,51 @@ create_session (void)
   call_with_request ("CreateSession", g_variant_new ("(@a{sv})", g_variant_builder_end (&options)), token, on_session);
 }
 
-/* An AppImage installs nothing, but the desktop knows apps by their
- * desktop file: put one in the user's applications (pointing at the image)
- * when the hotkey needs it. */
+/* The desktop knows apps by their desktop file, which a package installs.
+ * A copy that was not installed (an AppImage, a build tree) adds one to the
+ * user's applications when the hotkey needs it: for an AppImage a real
+ * entry that starts the image, otherwise a hidden one. */
 static gboolean
-integrate_appimage (void)
+add_desktop_file (void)
 {
   const char *image = g_getenv ("APPIMAGE");
   const char *appdir = g_getenv ("APPDIR");
+  gboolean appimage = image != NULL && appdir != NULL && g_path_is_absolute (image);
+  g_autofree char *exe = NULL;
   g_autofree char *apps = g_build_filename (g_get_user_data_dir (), "applications", NULL);
-  g_autofree char *icons = g_build_filename (g_get_user_data_dir (), "icons", "hicolor", "scalable", "apps", NULL);
   g_autofree char *desktop = g_build_filename (apps, APP_ID ".desktop", NULL);
-  g_autofree char *icon = g_build_filename (icons, APP_ID ".svg", NULL);
   g_autofree char *quoted = NULL;
   g_autofree char *contents = NULL;
   g_autoptr (GError) error = NULL;
 
-  if (image == NULL || appdir == NULL || !g_path_is_absolute (image))
+#ifdef __linux__
+  exe = appimage ? g_strdup (image) : g_file_read_link ("/proc/self/exe", NULL);
+#endif
+  if (exe == NULL || g_file_test (desktop, G_FILE_TEST_EXISTS) || g_mkdir_with_parents (apps, 0755) != 0)
     return FALSE;
-  if (g_mkdir_with_parents (apps, 0755) != 0 || g_mkdir_with_parents (icons, 0755) != 0)
-    return FALSE;
-  {
-    g_autofree char *bundled = g_build_filename (appdir, APP_ID ".svg", NULL);
-    g_autofree char *svg = NULL;
-    gsize length;
-    if (g_file_get_contents (bundled, &svg, &length, NULL))
-      g_file_set_contents (icon, svg, length, NULL);
-  }
-  quoted = g_shell_quote (image);
+  if (appimage)
+    {
+      g_autofree char *icons = g_build_filename (g_get_user_data_dir (), "icons", "hicolor", "scalable", "apps", NULL);
+      g_autofree char *icon = g_build_filename (icons, APP_ID ".svg", NULL);
+      g_autofree char *bundled = g_build_filename (appdir, APP_ID ".svg", NULL);
+      g_autofree char *svg = NULL;
+      gsize length;
+      if (g_mkdir_with_parents (icons, 0755) == 0 && g_file_get_contents (bundled, &svg, &length, NULL))
+        g_file_set_contents (icon, svg, length, NULL);
+    }
+  quoted = g_shell_quote (exe);
   contents = g_strdup_printf ("[Desktop Entry]\n"
                               "Type=Application\n"
                               "Name=flickterm\n"
-                              "Comment=Terminal (AppImage)\n"
+                              "Comment=%s\n"
                               "Exec=%s\n"
                               "Icon=" APP_ID "\n"
                               "Terminal=false\n"
                               "Categories=System;TerminalEmulator;\n"
                               "StartupWMClass=" APP_ID "\n"
-                              "X-AppImage-Path=%s\n",
-                              quoted, image);
+                              "%s",
+                              appimage ? "Terminal (AppImage)" : "Terminal (not installed: for its dropdown hotkey)",
+                              quoted, appimage ? "" : "NoDisplay=true\n");
   if (!g_file_set_contents (desktop, contents, -1, &error))
     {
       g_warning ("dropdown hotkey: %s", error->message);
@@ -235,7 +241,7 @@ on_registered (GObject *source, GAsyncResult *result, gpointer retry)
 
   if (portal_bus == NULL)
     return;   /* stopped meanwhile */
-  if (reply == NULL && GPOINTER_TO_INT (retry) && integrate_appimage ())
+  if (reply == NULL && GPOINTER_TO_INT (retry) && add_desktop_file ())
     {
       /* Give the desktop a moment to notice the new file. */
       g_timeout_add_seconds_once (2, register_again, NULL);
@@ -253,8 +259,8 @@ on_registered (GObject *source, GAsyncResult *result, gpointer retry)
       if (g_strcmp0 (remote, "org.freedesktop.DBus.Error.UnknownMethod") != 0
           && g_strcmp0 (remote, "org.freedesktop.DBus.Error.UnknownInterface") != 0)
         {
-          g_warning ("dropdown hotkey: the desktop does not know flickterm (%s); install it as a package, or bind "
-                     "“flickterm --dropdown” in the system's shortcut settings", error->message);
+          g_warning ("dropdown hotkey: the desktop does not know flickterm (%s); bind “flickterm --dropdown” in the "
+                     "system's shortcut settings instead", error->message);
           return;
         }
     }
