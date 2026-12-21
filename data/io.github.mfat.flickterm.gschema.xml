@@ -84,6 +84,46 @@
       <summary>Lines of scrollback</summary>
       <description>How many lines a terminal keeps above what is on the screen.</description>
     </key>
+    <key name="scroll-on-keystroke" type="b">
+      <default>true</default>
+      <summary>Scroll on keystroke</summary>
+      <description>Typing scrolls back to the bottom.</description>
+    </key>
+    <key name="scroll-on-output" type="b">
+      <default>false</default>
+      <summary>Scroll on output</summary>
+      <description>New output scrolls back to the bottom.</description>
+    </key>
+    <key name="backspace-binding" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="ascii-backspace"/>
+        <choice value="ascii-delete"/>
+        <choice value="delete-sequence"/>
+      </choices>
+      <default>"auto"</default>
+      <summary>What the Backspace key sends</summary>
+    </key>
+    <key name="delete-binding" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="ascii-backspace"/>
+        <choice value="ascii-delete"/>
+        <choice value="delete-sequence"/>
+      </choices>
+      <default>"auto"</default>
+      <summary>What the Delete key sends</summary>
+    </key>
+    <key name="audible-bell" type="b">
+      <default>false</default>
+      <summary>Audible bell</summary>
+      <description>A program's bell plays the system's alert sound.</description>
+    </key>
+    <key name="visual-bell" type="b">
+      <default>true</default>
+      <summary>Visual bell</summary>
+      <description>A program's bell briefly flashes its terminal.</description>
+    </key>
     <key name="shell-integration" type="b">
       <default>true</default>
       <summary>Shell integration</summary>

@@ -88,6 +88,9 @@ struct _GtkGhosttyTerminal
   guint padding_x, padding_y;    /* around the grid, in the background color */
   guint natural_columns, natural_rows;   /* the size asked for: set_grid_size() */
   int sized_cell_width, sized_cell_height;   /* the cell size libghostty-vt last got */
+  gboolean scroll_on_keystroke;  /* typing goes back to the bottom (default) */
+  gboolean scroll_on_output;     /* new output goes back to the bottom */
+  GtkGhosttyEraseBinding backspace_binding, delete_binding;
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
@@ -174,6 +177,10 @@ enum
   PROP_CONTEXT_MENU_MODEL,
   PROP_PADDING_X,
   PROP_PADDING_Y,
+  PROP_SCROLL_ON_KEYSTROKE,
+  PROP_SCROLL_ON_OUTPUT,
+  PROP_BACKSPACE_BINDING,
+  PROP_DELETE_BINDING,
   N_PROPS,
   /* GtkScrollable, overridden */
   PROP_HADJUSTMENT = N_PROPS,
@@ -209,6 +216,12 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyOptionAsAlt, gtk_ghostty_option_as_alt,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS, "always"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_OPTION_AS_ALT_LEFT, "left"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_OPTION_AS_ALT_RIGHT, "right"))
+
+G_DEFINE_ENUM_TYPE (GtkGhosttyEraseBinding, gtk_ghostty_erase_binding,
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_ERASE_AUTO, "auto"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_ERASE_ASCII_BACKSPACE, "ascii-backspace"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_ERASE_ASCII_DELETE, "ascii-delete"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_ERASE_DELETE_SEQUENCE, "delete-sequence"))
 
 G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_BLOCK, "block"),
@@ -1915,6 +1928,28 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
   size_t written = 0;
   GhosttyResult result;
 
+  /* Backspace and Delete as set (not with Control, which programs read). */
+  if (action != GHOSTTY_KEY_ACTION_RELEASE && !(state & GDK_CONTROL_MASK))
+    {
+      GtkGhosttyEraseBinding binding = GTK_GHOSTTY_ERASE_AUTO;
+      if (keyval == GDK_KEY_BackSpace)
+        binding = self->backspace_binding;
+      else if (keyval == GDK_KEY_Delete || keyval == GDK_KEY_KP_Delete)
+        binding = self->delete_binding;
+      if (binding != GTK_GHOSTTY_ERASE_AUTO)
+        {
+          GString *out = g_string_new ((state & GDK_ALT_MASK) ? "\033" : "");
+          g_string_append (out, binding == GTK_GHOSTTY_ERASE_ASCII_BACKSPACE ? "\010"
+                                : binding == GTK_GHOSTTY_ERASE_ASCII_DELETE ? "\177" : "\033[3~");
+          if (self->scroll_on_keystroke)
+            scroll_to_bottom (self);
+          restart_blink (self);
+          emit_input (self, (const guint8 *) out->str, out->len);
+          g_string_free (out, TRUE);
+          return TRUE;
+        }
+    }
+
   key = gtk_ghostty_key_from_name (gdk_keyval_name (keyval));
   mods = mods_from_state (state);
   if ((mods & GHOSTTY_MODS_ALT) && self->alt_right)
@@ -1982,7 +2017,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
   result = ghostty_key_encoder_encode (self->key_encoder, event, buf, sizeof buf, &written);
   if (written > 0 && action != GHOSTTY_KEY_ACTION_RELEASE)
     {
-      scroll_to_bottom (self);  /* typing jumps back to the prompt */
+      if (self->scroll_on_keystroke)
+        scroll_to_bottom (self);  /* typing jumps back to the prompt */
       restart_blink (self);
     }
   if (result == GHOSTTY_SUCCESS)
@@ -2031,7 +2067,8 @@ filter_through_im (GtkGhosttyTerminal *self, GtkEventController *controller, gbo
       if (composing || !passed_through)
         {
           /* A finished composition: text, as the input method meant it. */
-          scroll_to_bottom (self);
+          if (self->scroll_on_keystroke)
+            scroll_to_bottom (self);
           emit_input (self, (const guint8 *) self->key_commit->str, self->key_commit->len);
           *raw_sent = TRUE;
         }
@@ -2120,7 +2157,8 @@ on_im_commit (GtkIMContext *im, const char *text, GtkGhosttyTerminal *self)
       g_string_append (self->key_commit, text);
       return;
     }
-  scroll_to_bottom (self);
+  if (self->scroll_on_keystroke)
+    scroll_to_bottom (self);
   emit_input (self, (const guint8 *) text, strlen (text));
 }
 
@@ -2717,6 +2755,8 @@ gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gs
     }
   else
     ghostty_terminal_vt_write (self->terminal, data, length);
+  if (self->scroll_on_output)
+    scroll_to_bottom (self);
   apply_pending_cursor_reset (self);
   if (self->blink_source != 0 || self->blink_off)
     restart_blink (self);
@@ -3781,6 +3821,115 @@ gtk_ghostty_terminal_set_padding (GtkGhosttyTerminal *self, guint x, guint y)
   gtk_widget_queue_resize (GTK_WIDGET (self));
 }
 
+#define BOOL_PROPERTY(name, field, prop) \
+void \
+gtk_ghostty_terminal_set_##name (GtkGhosttyTerminal *self, gboolean value) \
+{ \
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self)); \
+  value = !!value; \
+  if (self->field == value) \
+    return; \
+  self->field = value; \
+  g_object_notify_by_pspec (G_OBJECT (self), properties[prop]); \
+} \
+\
+gboolean \
+gtk_ghostty_terminal_get_##name (GtkGhosttyTerminal *self) \
+{ \
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE); \
+  return self->field; \
+}
+
+/**
+ * gtk_ghostty_terminal_set_scroll_on_keystroke:
+ * @self: the terminal
+ * @value: whether typing scrolls back to the bottom
+ *
+ * Sets #GtkGhosttyTerminal:scroll-on-keystroke.
+ */
+/**
+ * gtk_ghostty_terminal_get_scroll_on_keystroke:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:scroll-on-keystroke
+ */
+BOOL_PROPERTY (scroll_on_keystroke, scroll_on_keystroke, PROP_SCROLL_ON_KEYSTROKE)
+
+/**
+ * gtk_ghostty_terminal_set_scroll_on_output:
+ * @self: the terminal
+ * @value: whether new output scrolls back to the bottom
+ *
+ * Sets #GtkGhosttyTerminal:scroll-on-output.
+ */
+/**
+ * gtk_ghostty_terminal_get_scroll_on_output:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:scroll-on-output
+ */
+BOOL_PROPERTY (scroll_on_output, scroll_on_output, PROP_SCROLL_ON_OUTPUT)
+
+/**
+ * gtk_ghostty_terminal_set_backspace_binding:
+ * @self: the terminal
+ * @binding: what the Backspace key sends
+ *
+ * Sets #GtkGhosttyTerminal:backspace-binding.
+ */
+void
+gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal *self, GtkGhosttyEraseBinding binding)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  if (self->backspace_binding == binding)
+    return;
+  self->backspace_binding = binding;
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_BACKSPACE_BINDING]);
+}
+
+/**
+ * gtk_ghostty_terminal_get_backspace_binding:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:backspace-binding
+ */
+GtkGhosttyEraseBinding
+gtk_ghostty_terminal_get_backspace_binding (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), GTK_GHOSTTY_ERASE_AUTO);
+  return self->backspace_binding;
+}
+
+/**
+ * gtk_ghostty_terminal_set_delete_binding:
+ * @self: the terminal
+ * @binding: what the Delete key sends
+ *
+ * Sets #GtkGhosttyTerminal:delete-binding.
+ */
+void
+gtk_ghostty_terminal_set_delete_binding (GtkGhosttyTerminal *self, GtkGhosttyEraseBinding binding)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  if (self->delete_binding == binding)
+    return;
+  self->delete_binding = binding;
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_DELETE_BINDING]);
+}
+
+/**
+ * gtk_ghostty_terminal_get_delete_binding:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:delete-binding
+ */
+GtkGhosttyEraseBinding
+gtk_ghostty_terminal_get_delete_binding (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), GTK_GHOSTTY_ERASE_AUTO);
+  return self->delete_binding;
+}
+
 /**
  * gtk_ghostty_terminal_copy_clipboard:
  * @self: the terminal
@@ -4090,6 +4239,10 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_OPTION_AS_ALT: g_value_set_enum (value, self->option_as_alt); break;
     case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
     case PROP_PADDING_X: g_value_set_uint (value, self->padding_x); break;
+    case PROP_SCROLL_ON_KEYSTROKE: g_value_set_boolean (value, self->scroll_on_keystroke); break;
+    case PROP_SCROLL_ON_OUTPUT: g_value_set_boolean (value, self->scroll_on_output); break;
+    case PROP_BACKSPACE_BINDING: g_value_set_enum (value, self->backspace_binding); break;
+    case PROP_DELETE_BINDING: g_value_set_enum (value, self->delete_binding); break;
     case PROP_PADDING_Y: g_value_set_uint (value, self->padding_y); break;
     case PROP_HADJUSTMENT: g_value_set_object (value, self->hadjustment); break;
     case PROP_VADJUSTMENT: g_value_set_object (value, self->vadjustment); break;
@@ -4115,6 +4268,10 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_OPTION_AS_ALT: gtk_ghostty_terminal_set_option_as_alt (self, g_value_get_enum (value)); break;
     case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
     case PROP_PADDING_X: gtk_ghostty_terminal_set_padding (self, g_value_get_uint (value), self->padding_y); break;
+    case PROP_SCROLL_ON_KEYSTROKE: gtk_ghostty_terminal_set_scroll_on_keystroke (self, g_value_get_boolean (value)); break;
+    case PROP_SCROLL_ON_OUTPUT: gtk_ghostty_terminal_set_scroll_on_output (self, g_value_get_boolean (value)); break;
+    case PROP_BACKSPACE_BINDING: gtk_ghostty_terminal_set_backspace_binding (self, g_value_get_enum (value)); break;
+    case PROP_DELETE_BINDING: gtk_ghostty_terminal_set_delete_binding (self, g_value_get_enum (value)); break;
     case PROP_PADDING_Y: gtk_ghostty_terminal_set_padding (self, self->padding_x, g_value_get_uint (value)); break;
     case PROP_ALLOW_CLIPBOARD_WRITE:
       if (self->allow_clipboard_write != g_value_get_boolean (value))
@@ -4358,6 +4515,39 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   properties[PROP_PADDING_Y] =
     g_param_spec_uint ("padding-y", NULL, NULL, 0, 200, 0,
                        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:scroll-on-keystroke:
+   *
+   * Typing scrolls back to the bottom. On by default.
+   */
+  properties[PROP_SCROLL_ON_KEYSTROKE] =
+    g_param_spec_boolean ("scroll-on-keystroke", NULL, NULL, TRUE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:scroll-on-output:
+   *
+   * New output scrolls back to the bottom. Off by default: a view scrolled
+   * back stays where it is.
+   */
+  properties[PROP_SCROLL_ON_OUTPUT] =
+    g_param_spec_boolean ("scroll-on-output", NULL, NULL, FALSE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:backspace-binding:
+   *
+   * What the Backspace key sends.
+   */
+  properties[PROP_BACKSPACE_BINDING] =
+    g_param_spec_enum ("backspace-binding", NULL, NULL, GTK_GHOSTTY_TYPE_ERASE_BINDING, GTK_GHOSTTY_ERASE_AUTO,
+                       G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:delete-binding:
+   *
+   * What the Delete key sends.
+   */
+  properties[PROP_DELETE_BINDING] =
+    g_param_spec_enum ("delete-binding", NULL, NULL, GTK_GHOSTTY_TYPE_ERASE_BINDING, GTK_GHOSTTY_ERASE_AUTO,
+                       G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   g_object_class_install_properties (object_class, N_PROPS, properties);
   g_object_class_override_property (object_class, PROP_HADJUSTMENT, "hadjustment");
   g_object_class_override_property (object_class, PROP_VADJUSTMENT, "vadjustment");
@@ -4494,6 +4684,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
 
   self->columns = DEFAULT_COLUMNS;
   self->n_rows = DEFAULT_ROWS;
+  self->scroll_on_keystroke = TRUE;
   self->natural_columns = DEFAULT_COLUMNS;
   self->natural_rows = DEFAULT_ROWS;
   self->hover_row = -1;

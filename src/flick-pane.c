@@ -30,6 +30,8 @@ struct _FlickPane
   GtkWidget *title_label;
   AdwSplitButton *zoom_button;
   GtkWidget *dim;                     /* over the terminal while inactive */
+  GtkWidget *flash;                   /* the visual bell, for a moment */
+  guint flash_id;
   GtkRevealer *find_revealer;         /* the find box, top right */
   GtkSearchEntry *find_entry;
   GtkToggleButton *find_regex, *find_case;
@@ -421,6 +423,7 @@ flick_pane_dispose (GObject *object)
   FlickPane *self = FLICK_PANE (object);
 
   g_signal_handlers_disconnect_by_func (flick_appearance_get_default (), on_appearance_changed, self);
+  g_clear_handle_id (&self->flash_id, g_source_remove);
 
   /* Gone before the program ended: it was hung up on, 128 + SIGHUP. */
   release_command_line (self, 129);
@@ -495,6 +498,33 @@ flick_pane_class_init (FlickPaneClass *klass)
   gtk_widget_class_set_css_name (widget_class, "flick-pane");
 }
 
+/* A program's bell: the system's alert sound and/or a flash, as set. */
+static gboolean
+end_flash (gpointer data)
+{
+  FlickPane *self = data;
+  self->flash_id = 0;
+  gtk_widget_set_visible (self->flash, FALSE);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_bell (GtkGhosttyTerminal *terminal, FlickPane *self)
+{
+  GApplication *app = g_application_get_default ();
+  GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+
+  if (settings != NULL && g_settings_get_boolean (settings, "audible-bell"))
+    gtk_widget_error_bell (GTK_WIDGET (terminal));   /* follows the desktop's alert sound setting */
+  if (settings == NULL || g_settings_get_boolean (settings, "visual-bell"))
+    {
+      gtk_widget_set_visible (self->flash, TRUE);
+      g_clear_handle_id (&self->flash_id, g_source_remove);
+      self->flash_id = g_timeout_add (150, end_flash, self);
+    }
+  g_debug ("bell");
+}
+
 static void
 flick_pane_init (FlickPane *self)
 {
@@ -505,6 +535,7 @@ flick_pane_init (FlickPane *self)
   g_signal_connect (self->terminal, "command-started", G_CALLBACK (on_command_started), self);
   g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
   g_signal_connect (self->terminal, "notification", G_CALLBACK (on_notification), self);
+  g_signal_connect (self->terminal, "bell", G_CALLBACK (on_bell), self);
   GtkEventController *keys = gtk_event_controller_key_new ();
   gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);
@@ -548,6 +579,12 @@ flick_pane_init (FlickPane *self)
   GtkWidget *overlay = gtk_overlay_new ();
   gtk_overlay_set_child (GTK_OVERLAY (overlay), scrolled);
   gtk_overlay_add_overlay (GTK_OVERLAY (overlay), self->dim);
+  self->flash = gtk_drawing_area_new ();
+  gtk_widget_add_css_class (self->flash, "pane-flash");
+  gtk_widget_set_can_target (self->flash, FALSE);
+  gtk_widget_set_can_focus (self->flash, FALSE);
+  gtk_widget_set_visible (self->flash, FALSE);
+  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), self->flash);
   gtk_overlay_add_overlay (GTK_OVERLAY (overlay), build_find (self));
 
   GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);

@@ -56,6 +56,30 @@ typedef enum
 GTK_GHOSTTY_API
 GType gtk_ghostty_option_as_alt_get_type (void);
 
+/**
+ * GtkGhosttyEraseBinding:
+ * @GTK_GHOSTTY_ERASE_AUTO: what the terminal's mode says (Backspace: DEL,
+ *   or BS under DECBKM; Delete: the escape sequence)
+ * @GTK_GHOSTTY_ERASE_ASCII_BACKSPACE: Control-H (0x08)
+ * @GTK_GHOSTTY_ERASE_ASCII_DELETE: ASCII DEL (0x7f)
+ * @GTK_GHOSTTY_ERASE_DELETE_SEQUENCE: the Delete escape sequence (CSI 3 ~)
+ *
+ * What the Backspace or Delete key sends; see
+ * gtk_ghostty_terminal_set_backspace_binding() and
+ * gtk_ghostty_terminal_set_delete_binding().
+ */
+typedef enum
+{
+  GTK_GHOSTTY_ERASE_AUTO,
+  GTK_GHOSTTY_ERASE_ASCII_BACKSPACE,
+  GTK_GHOSTTY_ERASE_ASCII_DELETE,
+  GTK_GHOSTTY_ERASE_DELETE_SEQUENCE,
+} GtkGhosttyEraseBinding;
+
+#define GTK_GHOSTTY_TYPE_ERASE_BINDING (gtk_ghostty_erase_binding_get_type ())
+GTK_GHOSTTY_API
+GType gtk_ghostty_erase_binding_get_type (void);
+
 #define GTK_GHOSTTY_TYPE_TERMINAL (gtk_ghostty_terminal_get_type ())
 GTK_GHOSTTY_API
 G_DECLARE_FINAL_TYPE (GtkGhosttyTerminal, gtk_ghostty_terminal, GTK_GHOSTTY, TERMINAL, GtkWidget)
@@ -99,6 +123,26 @@ GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_reset              (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear              (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_scroll_on_keystroke (GtkGhosttyTerminal    *self,
+                                                          gboolean               scroll);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_scroll_on_keystroke (GtkGhosttyTerminal    *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_scroll_on_output (GtkGhosttyTerminal       *self,
+                                                       gboolean                  scroll);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_scroll_on_output (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal      *self,
+                                                        GtkGhosttyEraseBinding   binding);
+GTK_GHOSTTY_API
+GtkGhosttyEraseBinding gtk_ghostty_terminal_get_backspace_binding (GtkGhosttyTerminal *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_delete_binding (GtkGhosttyTerminal         *self,
+                                                     GtkGhosttyEraseBinding      binding);
+GTK_GHOSTTY_API
+GtkGhosttyEraseBinding gtk_ghostty_terminal_get_delete_binding (GtkGhosttyTerminal *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_get_cell_size      (GtkGhosttyTerminal         *self,
                                                      guint                      *width,

@@ -155,3 +155,12 @@ test('images', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, on its own X display: Backspace and Delete settings, the bell.
+test('keys-and-bell', python,
+  args: [files('keys_and_bell.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

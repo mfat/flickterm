@@ -740,6 +740,7 @@ static const char css[] =
   ".pane-header button, .pane-header splitbutton > button, .pane-header splitbutton > menubutton > button"
   "  { min-height: 20px; min-width: 20px; padding: 1px 3px; }"
   ".pane-dim { background-color: alpha(black, 0.3); }"
+  ".pane-flash { background-color: alpha(currentColor, 0.15); }"
   ".find-box { margin-top: 6px; padding: 4px; border-radius: 12px;"
   "  background-color: @popover_bg_color; box-shadow: 0 2px 8px alpha(black, 0.3); }"
   /* The style switcher in the window menu: three round buttons, as in

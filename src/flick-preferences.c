@@ -321,6 +321,20 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "confirm-close-running", _("Ask Before Closing"),
                 _("When a program is still running")),
     scrollback, NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Scrolling"),
+    switch_row (settings, "scroll-on-keystroke", _("Scroll on Keystroke"), NULL),
+    switch_row (settings, "scroll-on-output", _("Scroll on Output"), NULL),
+    NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Bell"),
+    switch_row (settings, "audible-bell", _("Audible Bell"), NULL),
+    switch_row (settings, "visual-bell", _("Visual Bell"), NULL),
+    NULL)));
+  static const char * const erase_values[] = { "auto", "ascii-backspace", "ascii-delete", "delete-sequence", NULL };
+  const char * const erase_labels[] = { _("Automatic"), _("Control-H"), _("ASCII DEL"), _("Escape Sequence"), NULL };
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Keys"),
+    choice_row (settings, "backspace-binding", _("Backspace Key"), erase_values, erase_labels, FALSE),
+    choice_row (settings, "delete-binding", _("Delete Key"), erase_values, erase_labels, FALSE),
+    NULL)));
   GtkWidget *columns = adw_spin_row_new_with_range (20, 500, 1);
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (columns), _("Columns"));
   g_settings_bind (settings, "default-columns", columns, "value", G_SETTINGS_BIND_DEFAULT);

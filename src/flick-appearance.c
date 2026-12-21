@@ -18,6 +18,8 @@ struct _FlickAppearance
   gboolean cursor_blink;
   guint scrollback_lines;
   guint padding;
+  gboolean scroll_on_keystroke, scroll_on_output;
+  GtkGhosttyEraseBinding backspace, delete;
 };
 
 G_DEFINE_FINAL_TYPE (FlickAppearance, flick_appearance, G_TYPE_OBJECT)
@@ -41,6 +43,16 @@ get_string (FlickAppearance *self, const char *key, const char *fallback)
 static void update_window_css (FlickAppearance *self);
 
 /* Follow the settings (and the style: light or dark). */
+static GtkGhosttyEraseBinding
+erase_binding (FlickAppearance *self, const char *key)
+{
+  g_autofree char *value = get_string (self, key, "auto");
+  return g_str_equal (value, "ascii-backspace") ? GTK_GHOSTTY_ERASE_ASCII_BACKSPACE
+         : g_str_equal (value, "ascii-delete") ? GTK_GHOSTTY_ERASE_ASCII_DELETE
+         : g_str_equal (value, "delete-sequence") ? GTK_GHOSTTY_ERASE_DELETE_SEQUENCE
+         : GTK_GHOSTTY_ERASE_AUTO;
+}
+
 static void
 reload (FlickAppearance *self)
 {
@@ -72,6 +84,10 @@ reload (FlickAppearance *self)
                        : GTK_GHOSTTY_CURSOR_SHAPE_BLOCK;
   self->cursor_blink = self->settings == NULL || g_settings_get_boolean (self->settings, "cursor-blink");
   self->padding = self->settings != NULL ? g_settings_get_uint (self->settings, "padding") : 8;
+  self->scroll_on_keystroke = self->settings == NULL || g_settings_get_boolean (self->settings, "scroll-on-keystroke");
+  self->scroll_on_output = self->settings != NULL && g_settings_get_boolean (self->settings, "scroll-on-output");
+  self->backspace = erase_binding (self, "backspace-binding");
+  self->delete = erase_binding (self, "delete-binding");
   self->scrollback_lines = self->settings != NULL ? g_settings_get_uint (self->settings, "scrollback-lines")
                                                   : 10000;
   update_window_css (self);
@@ -132,7 +148,8 @@ on_setting_changed (GSettings *settings, const char *key, FlickAppearance *self)
 {
   static const char * const keys[] = {
     "color-scheme", "theme-same", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
-    "scrollback-lines", "window-follows-theme", "padding", NULL
+    "scrollback-lines", "window-follows-theme", "padding", "scroll-on-keystroke", "scroll-on-output",
+    "backspace-binding", "delete-binding", NULL
   };
   if (g_strv_contains (keys, key))
     on_changed (self);
@@ -200,6 +217,10 @@ flick_appearance_apply (FlickAppearance    *self,
   gtk_ghostty_terminal_set_cursor_blink (terminal, self->cursor_blink);
   gtk_ghostty_terminal_set_scrollback_lines (terminal, self->scrollback_lines);
   gtk_ghostty_terminal_set_padding (terminal, self->padding, self->padding);
+  gtk_ghostty_terminal_set_scroll_on_keystroke (terminal, self->scroll_on_keystroke);
+  gtk_ghostty_terminal_set_scroll_on_output (terminal, self->scroll_on_output);
+  gtk_ghostty_terminal_set_backspace_binding (terminal, self->backspace);
+  gtk_ghostty_terminal_set_delete_binding (terminal, self->delete);
 }
 
 void
