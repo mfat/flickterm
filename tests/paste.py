@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,46 @@ def main() -> int:
         xdo("key", "alt+d")
         xdo("key", "alt+p")
         check("Do not ask again turns it off", wait_for(lambda: setting("confirm-unsafe-paste") == "false"))
+
+        # The clipboard's owner is stopped, so it answers late: first with the
+        # terminal still there (the answer does come), then once it has
+        # closed, when nobody is left to ask.
+        setting("confirm-unsafe-paste", "true")
+        xdo("key", "ctrl+shift+t")   # Flickterm goes on with this one
+        time.sleep(1.5)
+        xdo("key", "alt+1")
+        risky = lambda: read(log_path).count("paste: could run commands\n")
+        children = lambda: len(subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True,
+                                              text=True).stdout.split())
+        for close in (False, True):
+            owner = subprocess.Popen(["xclip", "-i", "-quiet", "-selection", "clipboard"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            owner.stdin.write(b"\x1b[201~late\n")   # risky to this program, which marks pastes
+            owner.stdin.close()
+            time.sleep(0.8)
+            before, terminals = risky(), children()
+            owner.send_signal(signal.SIGSTOP)
+            try:
+                xdo("key", "ctrl+shift+v")
+                time.sleep(0.5)
+                waiting = risky() == before
+                if close:
+                    xdo("key", "ctrl+shift+w")
+                    check("the terminal closes before the clipboard answers",
+                          waiting and wait_for(lambda: children() == terminals - 1))
+                    time.sleep(0.5)
+            finally:
+                owner.send_signal(signal.SIGCONT)
+            if close:
+                time.sleep(1)
+                check("the late answer does not reach the closed terminal", risky() == before)
+                check("and Flickterm goes on", proc.poll() is None)
+            else:
+                check("a late answer asks, too", waiting and wait_for(lambda: risky() == before + 1))
+                time.sleep(0.6)
+                xdo("key", "Escape")
+                time.sleep(0.6)
+            owner.kill()
         check("no warnings", "CRITICAL" not in read(log_path))
     finally:
         proc.terminate()

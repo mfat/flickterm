@@ -642,6 +642,8 @@ on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self
   enum { PREVIEW_CHARS = 5000 };
   GSettings *settings = app_settings ();
 
+  g_debug ("paste: could run commands");
+
   if (settings != NULL && !g_settings_get_boolean (settings, "confirm-unsafe-paste"))
     return FALSE;
   if (self->asking_paste)
@@ -722,14 +724,16 @@ flick_pane_init (FlickPane *self)
 {
   self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
   g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
-  g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
-  g_signal_connect (self->terminal, "notify::current-directory-uri", G_CALLBACK (on_title_changed), self);
-  g_signal_connect (self->terminal, "shell-prompt", G_CALLBACK (on_shell_prompt), self);
-  g_signal_connect (self->terminal, "command-started", G_CALLBACK (on_command_started), self);
-  g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
-  g_signal_connect (self->terminal, "notification", G_CALLBACK (on_notification), self);
-  g_signal_connect (self->terminal, "bell", G_CALLBACK (on_bell), self);
-  g_signal_connect (self->terminal, "unsafe-paste", G_CALLBACK (on_unsafe_paste), self);
+  /* As objects: a clipboard read keeps the terminal beyond this pane, and a
+   * late answer must not find its handlers. */
+  g_signal_connect_object (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self, 0);
+  g_signal_connect_object (self->terminal, "notify::current-directory-uri", G_CALLBACK (on_title_changed), self, 0);
+  g_signal_connect_object (self->terminal, "shell-prompt", G_CALLBACK (on_shell_prompt), self, 0);
+  g_signal_connect_object (self->terminal, "command-started", G_CALLBACK (on_command_started), self, 0);
+  g_signal_connect_object (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self, 0);
+  g_signal_connect_object (self->terminal, "notification", G_CALLBACK (on_notification), self, 0);
+  g_signal_connect_object (self->terminal, "bell", G_CALLBACK (on_bell), self, 0);
+  g_signal_connect_object (self->terminal, "unsafe-paste", G_CALLBACK (on_unsafe_paste), self, 0);
   GtkEventController *keys = gtk_event_controller_key_new ();
   gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key_pressed), self);
