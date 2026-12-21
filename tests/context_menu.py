@@ -102,11 +102,13 @@ def main() -> int:
         check("a right click on a URL opens the menu with the link",
               wait_for(lambda: f"link {URL}\n" in log()))
         xdo("key", "Escape")
+        time.sleep(1)   # the menu closes before the next click, or the click only closes it
         xdo("mousemove", *map(str, on_text))
         xdo("click", "3")
         check("on plain text, without one", wait_for(lambda: log().count("context menu at") == 2)
               and log().count(f"link {URL}") == 1)
         xdo("key", "Escape")
+        time.sleep(1)   # the menu closes before the next click, or the click only closes it
 
         xdo("mousemove", *map(str, on_url))
         xdo("keydown", "ctrl", "click", "1", "keyup", "ctrl")
@@ -124,6 +126,7 @@ def main() -> int:
         xdo("keydown", "shift", "click", "3", "keyup", "shift")
         check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == 3))
         xdo("key", "Escape")
+        time.sleep(1)   # the menu closes before the next click, or the click only closes it
 
         xdo("key", "ctrl+shift+k")
         check("Ctrl+Shift+K clears the terminal", wait_for(lambda: "terminal cleared" in log()))
