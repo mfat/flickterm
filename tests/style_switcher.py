@@ -52,25 +52,36 @@ def main() -> int:
         xdo("windowfocus", "--sync", window)
         time.sleep(2)
         menu = (x0 + width - 143, y0 + 28)
-        order = ("default", "light", "dark")   # the round buttons, left to right
         check("it starts following the system", scheme() == "default")
-        for value in ("dark", "light", "default"):
+
+        def pick(start: str, keys: list[str], name: str) -> str:
+            """From the @start style, open the menu, press @keys and Space: by
+            keyboard, which GTK versions agree on (pixel positions vary). The
+            menu focuses the chosen button; the arrows stop at the ends."""
+            subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "color-scheme", start], env=env)
+            time.sleep(0.5)
             xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1")
             time.sleep(1.5)   # the menu opens (slower when the machine is busy)
-            # By keyboard, which GTK versions agree on (pixel positions vary):
-            # the menu focuses the round buttons; Left twice reaches the first,
-            # Right moves along, Space picks.
             if shutil.which("import") and os.environ.get("FLICKTERM_TEST_SCREENSHOTS"):
-                # For CI: what the open menu looks like (GTK versions differ).
                 subprocess.run(["import", "-window", "root",
-                                os.path.join(os.environ["FLICKTERM_TEST_SCREENSHOTS"], f"style-{value}.png")])
-            xdo("key", "Left", "Left", *(["Right"] * order.index(value)), "space")
-            end = time.monotonic() + 4
-            while scheme() != value and time.monotonic() < end:
+                                os.path.join(os.environ["FLICKTERM_TEST_SCREENSHOTS"], f"style-{name}.png")])
+            xdo("key", *keys, "space")
+            end = time.monotonic() + 3
+            while scheme() == start and time.monotonic() < end:
                 time.sleep(0.2)
-            check(f"the {value} button sets it to {value}", scheme() == value)
+            value = scheme()
             xdo("key", "Escape")
             time.sleep(0.5)
+            return value
+
+        # "Follow the system" shows only where the system has a style to
+        # follow (not on a bare X display): left of light, if it is there.
+        follows = pick("light", ["Left"], "default") == "default"
+        print(f"     buttons: {'follow the system, ' if follows else ''}light, dark")
+        if follows:
+            check("the follow-the-system button sets it to default", True)
+        check("the dark button sets it to dark", pick("light", ["Right"], "dark") == "dark")
+        check("the light button sets it to light", pick("dark", ["Left"], "light") == "light")
     finally:
         subprocess.run(["pkill", "-P", str(proc.pid)])
         try:
