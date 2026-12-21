@@ -569,6 +569,18 @@ flick_window_new_from_saved (FlickApplication   *app,
 }
 
 FlickPane *
+flick_window_new_tab_with_profile (FlickWindow        *self,
+                                   const char * const *command,
+                                   const char         *cwd,
+                                   const FlickProfile *profile)
+{
+  FlickPane *pane = flick_pane_new_with_profile (command, (const char * const *) self->env,
+                                                 cwd != NULL ? cwd : self->cwd, profile);
+  add_tab (self, pane);
+  return pane;
+}
+
+FlickPane *
 flick_window_new_tab (FlickWindow        *self,
                       const char * const *command,
                       const char         *cwd)
@@ -684,6 +696,19 @@ prompt_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data
     flick_pane_scroll_to_prompt (pane, g_str_equal (g_action_get_name (G_ACTION (action)), "prompt-previous") ? -1 : 1);
 }
 
+/* new-tab-profile(s): a tab with the profile of that id. */
+static void
+new_tab_profile_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  g_autoptr (FlickProfile) profile = flick_profiles_find (
+    flick_application_get_settings (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)))),
+    g_variant_get_string (parameter, NULL));
+  g_autofree char *dir = new_terminal_directory (self);
+
+  add_tab (self, flick_pane_new_with_profile (NULL, (const char * const *) self->env, dir, profile));
+}
+
 static void
 new_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
@@ -703,7 +728,19 @@ split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
   if (tab == NULL || flick_tab_get_active (tab) == NULL)
     return;
   dir = new_terminal_directory (self);
-  flick_tab_split (tab, flick_pane_new (NULL, (const char * const *) self->env, dir),
+  /* A split keeps the profile of the terminal it splits (not its command
+   * or directory: those of the terminal it is next to). */
+  g_autoptr (FlickProfile) profile = flick_profiles_find (
+    flick_application_get_settings (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)))),
+    flick_pane_get_profile_id (flick_tab_get_active (tab)));
+  if (profile != NULL)
+    {
+      g_clear_pointer (&profile->command, g_free);
+      g_clear_pointer (&profile->directory, g_free);
+      profile->command = g_strdup ("");
+      profile->directory = g_strdup ("");
+    }
+  flick_tab_split (tab, flick_pane_new_with_profile (NULL, (const char * const *) self->env, dir, profile),
                    g_str_equal (name, "split-right") ? FLICK_SPLIT_RIGHT
                    : g_str_equal (name, "split-down") ? FLICK_SPLIT_DOWN : FLICK_SPLIT_AUTO);
 }
@@ -880,6 +917,7 @@ static const GActionEntry window_actions[] = {
   { .name = "zoom-out", .activate = zoom_activated },
   { .name = "zoom-reset", .activate = zoom_activated },
   { .name = "new-tab", .activate = new_tab_activated },
+  { .name = "new-tab-profile", .activate = new_tab_profile_activated, .parameter_type = "s" },
   { .name = "find", .activate = find_activated },
   { .name = "prompt-previous", .activate = prompt_activated },
   { .name = "prompt-next", .activate = prompt_activated },
@@ -943,6 +981,46 @@ on_realize (GtkWidget *widget, gpointer data)
 
 /* GObject. */
 
+/* "New Tab with Profile": one item per profile, kept up to date. */
+static void
+fill_profiles_menu (GMenu *menu)
+{
+  GApplication *app = g_application_get_default ();
+  GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+  g_autoptr (GPtrArray) profiles = flick_profiles_load (settings);
+
+  g_menu_remove_all (menu);
+  for (guint i = 0; i < profiles->len; i++)
+    {
+      const FlickProfile *p = profiles->pdata[i];
+      g_autoptr (GMenuItem) item = g_menu_item_new (p->name, NULL);
+      g_menu_item_set_action_and_target (item, "win.new-tab-profile", "s", p->id);
+      g_menu_append_item (menu, item);
+    }
+  if (profiles->len == 0)
+    {
+      g_autoptr (GMenuItem) item = g_menu_item_new (_("Add Profiles in Preferences"), "app.preferences");
+      g_menu_append_item (menu, item);
+    }
+}
+
+static GMenu *
+profiles_menu (void)
+{
+  static GMenu *menu;
+
+  if (menu == NULL)
+    {
+      GApplication *app = g_application_get_default ();
+      GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+      menu = g_menu_new ();
+      fill_profiles_menu (menu);
+      if (settings != NULL)
+        g_signal_connect_swapped (settings, "changed::profiles", G_CALLBACK (fill_profiles_menu), menu);
+    }
+  return menu;
+}
+
 static GtkWidget *
 build_menu_button (void)
 {
@@ -953,6 +1031,7 @@ build_menu_button (void)
 
   g_menu_append (windows, _("New Window"), "app.new-window");
   g_menu_append (windows, _("New Tab"), "win.new-tab");
+  g_menu_append_submenu (windows, _("New Tab with Profile"), G_MENU_MODEL (profiles_menu ()));
   /* One of the two shows, as in Ptyxis. */
   g_autoptr (GMenuItem) enter = g_menu_item_new (_("_Fullscreen"), "win.fullscreen");
   g_menu_item_set_attribute (enter, "hidden-when", "s", "action-disabled");

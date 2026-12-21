@@ -594,7 +594,10 @@ save_node (GtkWidget *node)
   else if (FLICK_IS_PANE (node))
     {
       g_autofree char *cwd = flick_pane_get_directory (FLICK_PANE (node));
+      const char *profile = flick_pane_get_profile_id (FLICK_PANE (node));
       g_variant_dict_insert (&dict, "cwd", "s", cwd != NULL ? cwd : g_get_home_dir ());
+      if (profile != NULL)
+        g_variant_dict_insert (&dict, "profile", "s", profile);
     }
   return g_variant_dict_end (&dict);
 }
@@ -640,9 +643,22 @@ restore_node (FlickTab *self, GVariant *node, const char * const *env, const cha
   if (widget == NULL)
     {
       FlickPane *pane;
+      const char *profile_id = NULL;
+      GApplication *app = g_application_get_default ();
+      GSettings *settings = FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+      g_autoptr (FlickProfile) profile = NULL;
+
       if (!g_variant_dict_lookup (&dict, "cwd", "&s", &cwd))
         cwd = fallback;
-      pane = flick_pane_new (NULL, env, cwd);
+      if (g_variant_dict_lookup (&dict, "profile", "&s", &profile_id))
+        profile = flick_profiles_find (settings, profile_id);
+      /* Its saved directory, not the profile's: where it was left. */
+      if (profile != NULL)
+        {
+          g_free (profile->directory);
+          profile->directory = g_strdup ("");
+        }
+      pane = flick_pane_new_with_profile (NULL, env, cwd, profile);
       adopt (self, pane);
       widget = GTK_WIDGET (pane);
     }

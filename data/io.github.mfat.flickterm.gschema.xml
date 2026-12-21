@@ -61,6 +61,16 @@
       <summary>Notify when a long command finishes</summary>
       <description>A desktop notification when a command that ran for 10 seconds or more finishes in a terminal you are not looking at (needs shell integration).</description>
     </key>
+    <key name="profiles" type="aa{sv}">
+      <default>[]</default>
+      <summary>Profiles</summary>
+      <description>Named sets of settings: id, name, command (empty: your shell), directory, font, theme-light and theme-dark (empty: the global ones). Edited in Preferences > Profiles.</description>
+    </key>
+    <key name="default-profile" type="s">
+      <default>""</default>
+      <summary>Default profile</summary>
+      <description>The id of the profile new terminals use; empty for none.</description>
+    </key>
     <key name="restore-session" type="b">
       <default>false</default>
       <summary>Restore windows and tabs</summary>

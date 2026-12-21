@@ -22,4 +22,12 @@ FlickAppearance *flick_appearance_get_default (void);
 void             flick_appearance_apply       (FlickAppearance    *self,
                                                GtkGhosttyTerminal *terminal);
 
+/* The current look with a profile's font and themes over it (empty
+ * strings: the global ones). */
+void             flick_appearance_apply_profile (FlickAppearance    *self,
+                                                 GtkGhosttyTerminal *terminal,
+                                                 const char         *font,
+                                                 const char         *theme_light,
+                                                 const char         *theme_dark);
+
 G_END_DECLS

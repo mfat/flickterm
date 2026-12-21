@@ -73,7 +73,10 @@ update this file when one is made.
   themes in ~/.config/flickterm/themes or ~/.config/ghostty/themes come
   first. A light and a dark theme; the style follows the system unless set.
   Selection colours wait for gtkghostty to take them.
-- **Profiles**: named sets of settings (font, colors, command) for new tabs.
+- **Profiles**: named sets of settings (command, directory, font, light and
+  dark themes) for new tabs; one can be the default. New Tab with Profile,
+  --profile NAME; a split keeps its pane's profile (not its command);
+  session restore keeps each pane's. Preferences > Profiles.
 - **Rebindable shortcuts**, in preferences.
 
 ## Features

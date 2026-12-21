@@ -197,3 +197,30 @@ flick_appearance_apply (FlickAppearance    *self,
   gtk_ghostty_terminal_set_cursor_blink (terminal, self->cursor_blink);
   gtk_ghostty_terminal_set_scrollback_lines (terminal, self->scrollback_lines);
 }
+
+void
+flick_appearance_apply_profile (FlickAppearance    *self,
+                                GtkGhosttyTerminal *terminal,
+                                const char         *font,
+                                const char         *theme_light,
+                                const char         *theme_dark)
+{
+  gboolean dark = adw_style_manager_get_dark (adw_style_manager_get_default ());
+  const char *name = dark ? theme_dark : theme_light;
+  g_autoptr (FlickTheme) theme = name != NULL && *name != '\0' ? flick_theme_load (name) : NULL;
+
+  flick_appearance_apply (self, terminal);
+  if (theme != NULL)
+    gtk_ghostty_terminal_set_colors (terminal,
+                                     theme->has_foreground ? &theme->foreground : NULL,
+                                     theme->has_background ? &theme->background : NULL,
+                                     theme->has_cursor ? &theme->cursor : NULL,
+                                     theme->palette_size > 0 ? theme->palette : NULL,
+                                     theme->palette_size);
+  if (font != NULL && *font != '\0')
+    {
+      PangoFontDescription *desc = pango_font_description_from_string (font);
+      gtk_ghostty_terminal_set_font_desc (terminal, desc);
+      pango_font_description_free (desc);
+    }
+}

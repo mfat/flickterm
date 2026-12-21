@@ -45,6 +45,7 @@ flickterm -w ~/src              # in a directory
 flickterm -e htop               # a command (also: flickterm -- htop); waits, returns its status
 flickterm --new-process         # its own process, not the running instance
 flickterm --background          # run without a window: later windows open at once
+flickterm --profile Work        # a terminal with the profile "Work"
 FLICKTERM_STARTUP_TIME=1 flickterm   # print time to first frame
 gsettings set io.github.mfat.flickterm separate-processes true   # every window its own process
 gsettings set io.github.mfat.flickterm run-in-background true    # stay running, start at login

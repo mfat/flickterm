@@ -28,6 +28,12 @@ FlickPane   *flick_window_new_tab (FlickWindow        *self,
  * now: FLICKTERM_STARTUP_TIME measures from here. */
 void         flick_window_note_request (FlickWindow *self);
 
+/* A tab with @profile (NULL: none, not even the default). */
+FlickPane   *flick_window_new_tab_with_profile (FlickWindow        *self,
+                                                const char * const *command,
+                                                const char         *cwd,
+                                                const FlickProfile *profile);
+
 /* Session restore: the window's tabs, splits, directories and size, and
  * a window rebuilt from them. */
 GVariant    *flick_window_save           (FlickWindow        *self);

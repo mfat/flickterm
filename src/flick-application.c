@@ -8,6 +8,7 @@
 #include "flick-autostart.h"
 #include "flick-instance.h"
 #include "flick-preferences.h"
+#include "flick-profile.h"
 #include "flick-window.h"
 
 struct _FlickApplication
@@ -146,7 +147,7 @@ on_background_changed (GSettings *settings, const char *key, FlickApplication *s
 }
 
 /* flickterm's own options, as handle_local_options() sees them. */
-static const char * const option_names[] = { "working-directory", "new-process", "background", G_OPTION_REMAINING };
+static const char * const option_names[] = { "working-directory", "new-process", "background", "profile", G_OPTION_REMAINING };
 
 /* The launch as a GApplicationCommandLine would carry it over D-Bus. The
  * options are copied entry by entry: g_variant_dict_end() would leave the
@@ -361,6 +362,7 @@ flick_application_command_line (GApplication            *app,
   /* The first window of the instance, with nothing particular asked for:
    * the saved session, if restoring is on. */
   if ((command == NULL || command[0] == NULL) && working_directory == NULL
+      && !g_variant_dict_contains (options, "profile")
       && session_restore (FLICK_APPLICATION (app), g_application_command_line_get_environ (cmdline)))
     return 0;
   FLICK_APPLICATION (app)->restore_tried = TRUE;
@@ -368,7 +370,20 @@ flick_application_command_line (GApplication            *app,
                                           g_application_command_line_get_environ (cmdline),
                                           cwd);
   flick_startup_step ("window built");
-  FlickPane *pane = flick_window_new_tab (window, (const char * const *) command, NULL);
+  /* --profile NAME (or id). */
+  const char *profile_name = NULL;
+  g_autoptr (FlickProfile) profile = NULL;
+  FlickPane *pane;
+  if (g_variant_dict_lookup (options, "profile", "&s", &profile_name))
+    {
+      profile = flick_profiles_find (flick_application_get_settings (FLICK_APPLICATION (app)), profile_name);
+      if (profile == NULL)
+        g_application_command_line_printerr (cmdline, _("flickterm: no profile “%s”\n"), profile_name);
+    }
+  if (profile != NULL)
+    pane = flick_window_new_tab_with_profile (window, (const char * const *) command, NULL, profile);
+  else
+    pane = flick_window_new_tab (window, (const char * const *) command, NULL);
   flick_startup_step ("tab built, shell started");
   /* With a command (-e, --), the launch waits for it and exits with its
    * status, as x-terminal-emulator callers (git, file managers, scripts)
@@ -747,6 +762,8 @@ flick_application_class_init (FlickApplicationClass *klass)
 static const GOptionEntry options[] = {
   { "new-process", 0, 0, G_OPTION_ARG_NONE, NULL,
     N_("Run in a new process instead of the running instance"), NULL },
+  { "profile", 'p', 0, G_OPTION_ARG_STRING, NULL,
+    N_("Open the terminal with the profile NAME"), N_("NAME") },
   { "background", 0, 0, G_OPTION_ARG_NONE, NULL,
     N_("Start without a window and keep running, so windows open at once"), NULL },
   { "working-directory", 'w', 0, G_OPTION_ARG_FILENAME, NULL,

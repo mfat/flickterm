@@ -5,6 +5,7 @@
 #include <gtkghostty.h>
 
 #include "flick-application.h"
+#include "flick-profile.h"
 
 G_BEGIN_DECLS
 
@@ -23,6 +24,14 @@ G_DECLARE_FINAL_TYPE (FlickPane, flick_pane, FLICK, PANE, AdwBin)
 FlickPane          *flick_pane_new               (const char * const *command,
                                                   const char * const *envp,
                                                   const char         *cwd);
+
+/* With a profile (flick-profile.h); flick_pane_new() uses the default
+ * profile, if any. */
+FlickPane          *flick_pane_new_with_profile  (const char * const *command,
+                                                  const char * const *envp,
+                                                  const char         *cwd,
+                                                  const FlickProfile *profile);
+const char         *flick_pane_get_profile_id    (FlickPane          *self);
 
 GtkGhosttyTerminal *flick_pane_get_terminal      (FlickPane          *self);
 const char         *flick_pane_get_title         (FlickPane          *self);

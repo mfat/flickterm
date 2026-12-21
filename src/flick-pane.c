@@ -15,6 +15,7 @@
 #include "flick-host.h"
 #include "flick-pane.h"
 #include "flick-process.h"
+#include "flick-profile.h"
 #include "flick-shell-integration.h"
 #include "flick-window.h"
 
@@ -31,6 +32,7 @@ struct _FlickPane
   GtkSearchEntry *find_entry;
   GtkToggleButton *find_regex, *find_case;
   char *command;                      /* running, from shell integration */
+  FlickProfile *profile;              /* started with, or NULL */
   gint64 command_start;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
@@ -392,9 +394,19 @@ on_focus_enter (GtkEventControllerFocus *controller, FlickPane *self)
 }
 
 static void
+apply_appearance (FlickPane *self)
+{
+  if (self->profile != NULL)
+    flick_appearance_apply_profile (flick_appearance_get_default (), self->terminal, self->profile->font,
+                                    self->profile->theme_light, self->profile->theme_dark);
+  else
+    flick_appearance_apply (flick_appearance_get_default (), self->terminal);
+}
+
+static void
 on_appearance_changed (FlickAppearance *appearance, FlickPane *self)
 {
-  flick_appearance_apply (appearance, self->terminal);
+  apply_appearance (self);
 }
 
 static void
@@ -420,6 +432,7 @@ flick_pane_finalize (GObject *object)
 {
   g_free (FLICK_PANE (object)->spawn_cwd);
   g_free (FLICK_PANE (object)->command);
+  flick_profile_free (FLICK_PANE (object)->profile);
   G_OBJECT_CLASS (flick_pane_parent_class)->finalize (object);
 }
 
@@ -480,7 +493,6 @@ static void
 flick_pane_init (FlickPane *self)
 {
   self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
-  flick_appearance_apply (flick_appearance_get_default (), self->terminal);
   g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
   g_signal_connect (self->terminal, "shell-prompt", G_CALLBACK (on_shell_prompt), self);
@@ -521,12 +533,49 @@ flick_pane_init (FlickPane *self)
   adw_bin_set_child (ADW_BIN (self), box);
 }
 
+static GSettings *
+app_settings (void)
+{
+  GApplication *app = g_application_get_default ();
+  return FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+}
+
 FlickPane *
 flick_pane_new (const char * const *command,
                 const char * const *envp,
                 const char         *cwd)
 {
+  g_autoptr (FlickProfile) profile = flick_profiles_default (app_settings ());
+  return flick_pane_new_with_profile (command, envp, cwd, profile);
+}
+
+const char *
+flick_pane_get_profile_id (FlickPane *self)
+{
+  return self->profile != NULL ? self->profile->id : NULL;
+}
+
+FlickPane *
+flick_pane_new_with_profile (const char * const *command,
+                             const char * const *envp,
+                             const char         *cwd,
+                             const FlickProfile *profile)
+{
   FlickPane *self = g_object_new (FLICK_TYPE_PANE, NULL);
+  g_auto (GStrv) profile_argv = NULL;
+
+  /* The profile's font and themes; its command and directory unless the
+   * launch named its own command. */
+  self->profile = profile != NULL ? flick_profile_copy (profile) : NULL;
+  apply_appearance (self);
+  if (profile != NULL && (command == NULL || command[0] == NULL))
+    {
+      profile_argv = flick_profile_argv (profile);
+      if (profile_argv != NULL)
+        command = (const char * const *) profile_argv;
+      if (profile->directory != NULL && *profile->directory != '\0')
+        cwd = profile->directory;
+    }
   g_autofree char *shell = NULL;
   g_auto (GStrv) env = child_environment (envp);
   const char *shell_argv[2] = { NULL, NULL };
