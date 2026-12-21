@@ -32,8 +32,14 @@ Depends: ${shlibs:Depends},
          ${misc:Depends}
 Recommends: python3-gi,
             gir1.2-gtk-4.0
-Description: fast terminal with tabs, splits and plugins
- flickterm is a terminal that opens new windows at once. It has tabs and
- split views, profiles, a dropdown terminal on a hotkey, notifications when
- long commands finish, hundreds of color themes, images, and plugins that
- add side panels.
+Description: fast, modern terminal
+ flickterm is a fast, modern terminal. New windows open instantly, so a
+ shell is always a keystroke away.
+ .
+  * Tabs and split views, all driven from the keyboard
+  * A dropdown terminal that slides in with a single key
+  * A notification when a long command finishes in the background
+  * Profiles with their own command, folder, font and colors
+  * Hundreds of color themes for light and dark styles
+  * Pictures right in the terminal, for tools that show them
+  * Plugins that add panels, such as a list of files

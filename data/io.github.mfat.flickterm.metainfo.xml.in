@@ -8,11 +8,18 @@
   <summary>Your terminal, in an instant</summary>
   <description>
     <p>
-      flickterm is a terminal that opens new windows at once. It has tabs and
-      split views, profiles, a dropdown terminal on a hotkey, notifications when
-      long commands finish, hundreds of color themes, images, and plugins that
-      add side panels.
+      flickterm is a fast, modern terminal. New windows open instantly, so a
+      shell is always a keystroke away.
     </p>
+    <ul>
+      <li>Tabs and split views, all driven from the keyboard</li>
+      <li>A dropdown terminal that slides in with a single key</li>
+      <li>A notification when a long command finishes in the background</li>
+      <li>Profiles with their own command, folder, font and colors</li>
+      <li>Hundreds of color themes for light and dark styles</li>
+      <li>Pictures right in the terminal, for tools that show them</li>
+      <li>Plugins that add panels, such as a list of files</li>
+    </ul>
   </description>
   <developer id="io.github.mfat">
     <name>mFat</name>

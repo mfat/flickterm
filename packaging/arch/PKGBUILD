@@ -5,7 +5,7 @@
 pkgname=flickterm
 pkgver=0.1.2
 pkgrel=1
-pkgdesc='Fast terminal with tabs, splits and plugins'
+pkgdesc='Fast, modern terminal'
 arch=('x86_64' 'aarch64')
 url='https://github.com/mfat/flickterm'
 license=('GPL-3.0-or-later' 'LGPL-2.1-or-later' 'MIT' 'OFL-1.1')
