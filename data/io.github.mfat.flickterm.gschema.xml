@@ -137,7 +137,7 @@
     <key name="profiles" type="aa{sv}">
       <default>[]</default>
       <summary>Profiles</summary>
-      <description>Named sets of settings: id, name, command (empty: your shell), directory, font, theme-light and theme-dark (empty: the global ones). Edited in Preferences > Profiles.</description>
+      <description>Named sets of settings: id, name, command (empty: your shell), directory, font, theme-light and theme-dark (empty: the global ones), and login-shell (a boolean: start your shell as a login shell; by default only on macOS). Edited in Preferences > Profiles.</description>
     </key>
     <key name="default-profile" type="s">
       <default>""</default>

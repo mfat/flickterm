@@ -86,6 +86,24 @@ def main() -> int:
         check("a split keeps the profile but starts the shell, not the profile's command",
               wait_for(lambda: len(children(processes[0].pid)) == before + 1) and not runs(3))
 
+        # Two profiles for the user's shell, one with the login switch on.
+        def shells(profile: str) -> list[str]:
+            known = set(children(processes[0].pid))
+            action(app, "new-tab-profile", f"[<'{profile}'>]")
+            new = lambda: [p for p in children(processes[0].pid) if p not in known]
+            args = lambda p: open(f"/proc/{p}/cmdline").read().split("\0")[:-1]
+            wait_for(lambda: any(args(p)[:1] == ["/bin/sh"] for p in new()))
+            return [args(p) for p in new()]
+
+        more = profiles[:-1] + (", {'id': <'plain'>, 'name': <'Plain'>}"
+                                ", {'id': <'login'>, 'name': <'Login'>, 'login-shell': <true>}]")
+        subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "profiles", more], env=env, check=True)
+        time.sleep(0.5)
+        got = shells("plain")
+        check(f"a profile's shell is not a login shell by default {got}", got == [["/bin/sh"]])
+        got = shells("login")
+        check(f"and is one with the switch on {got}", got == [["/bin/sh", "-l"]])
+
         subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "default-profile", "p1"], env=env, check=True)
         app2 = f"io.github.mfat.flickterm.Prof2{os.getpid()}"
         processes.append(launch(app2))

@@ -13,10 +13,20 @@ if [ -n "${FLICKTERM_BASH_INJECT-}" ]; then
     # file of its own. History is read after this script, so it's not too late.
     builtin shopt -u inherit_errexit 2>/dev/null
     if [ "${HISTFILE-}" = "$HOME/.sh_history" ]; then HISTFILE="$HOME/.bash_history"; fi
-    # bash built with a system bashrc (Debian, Ubuntu, Arch) reads it first;
-    # Fedora's is sourced by ~/.bashrc itself.
-    if [ -r /etc/bash.bashrc ]; then builtin source /etc/bash.bashrc; fi
-    if [ -r "$HOME/.bashrc" ]; then builtin source "$HOME/.bashrc"; fi
+    if builtin shopt -q login_shell; then
+        # The system's profile, then the first of the user's: as bash does,
+        # it is for these to read .bashrc.
+        if [ -r /etc/profile ]; then builtin source /etc/profile; fi
+        if [ -r "$HOME/.bash_profile" ]; then builtin source "$HOME/.bash_profile"
+        elif [ -r "$HOME/.bash_login" ]; then builtin source "$HOME/.bash_login"
+        elif [ -r "$HOME/.profile" ]; then builtin source "$HOME/.profile"
+        fi
+    else
+        # bash built with a system bashrc (Debian, Ubuntu, Arch) reads it
+        # first; Fedora's is sourced by ~/.bashrc itself.
+        if [ -r /etc/bash.bashrc ]; then builtin source /etc/bash.bashrc; fi
+        if [ -r "$HOME/.bashrc" ]; then builtin source "$HOME/.bashrc"; fi
+    fi
 fi
 
 if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then

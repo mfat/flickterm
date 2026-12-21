@@ -14,6 +14,7 @@ flick_profile_new (const char *name)
   profile->font = g_strdup ("");
   profile->theme_light = g_strdup ("");
   profile->theme_dark = g_strdup ("");
+  profile->login_shell = FLICK_LOGIN_SHELL_DEFAULT;
   return profile;
 }
 
@@ -28,6 +29,7 @@ flick_profile_copy (const FlickProfile *p)
   copy->font = g_strdup (p->font);
   copy->theme_light = g_strdup (p->theme_light);
   copy->theme_dark = g_strdup (p->theme_dark);
+  copy->login_shell = p->login_shell;
   return copy;
 }
 
@@ -73,6 +75,8 @@ flick_profiles_load (GSettings *settings)
       p->font = lookup (&dict, "font");
       p->theme_light = lookup (&dict, "theme-light");
       p->theme_dark = lookup (&dict, "theme-dark");
+      if (!g_variant_dict_lookup (&dict, "login-shell", "b", &p->login_shell))
+        p->login_shell = FLICK_LOGIN_SHELL_DEFAULT;
       g_variant_dict_clear (&dict);
       if (*p->id == '\0')
         flick_profile_free (p);
@@ -102,6 +106,7 @@ flick_profiles_save (GSettings *settings,
       g_variant_dict_insert (&dict, "font", "s", p->font);
       g_variant_dict_insert (&dict, "theme-light", "s", p->theme_light);
       g_variant_dict_insert (&dict, "theme-dark", "s", p->theme_dark);
+      g_variant_dict_insert (&dict, "login-shell", "b", p->login_shell);
       g_variant_builder_add_value (&builder, g_variant_dict_end (&dict));
     }
   g_settings_set_value (settings, "profiles", g_variant_builder_end (&builder));

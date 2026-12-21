@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Profiles: named sets of settings a terminal can start with. Each may set
  * a command (empty: the user's shell), a directory (empty: as usual), a
- * font and the light and dark themes (empty: the global ones). Stored in
+ * font and the light and dark themes (empty: the global ones), and whether
+ * the shell is a login shell. Stored in
  * the "profiles" setting (aa{sv}); "default-profile" names the one new
  * terminals use. */
 #pragma once
@@ -18,7 +19,17 @@ typedef struct {
   char *font;
   char *theme_light;
   char *theme_dark;
+  gboolean login_shell;   /* the user's shell, when it runs, as a login shell */
 } FlickProfile;
+
+/* Whether shells are login shells unless a profile says otherwise: as
+ * terminals do on macOS, where setups count on it (an app there starts with
+ * a bare PATH, and /etc/zprofile and ~/.zprofile add the rest). */
+#ifdef __APPLE__
+# define FLICK_LOGIN_SHELL_DEFAULT TRUE
+#else
+# define FLICK_LOGIN_SHELL_DEFAULT FALSE
+#endif
 
 FlickProfile *flick_profile_new        (const char *name);
 FlickProfile *flick_profile_copy       (const FlickProfile *profile);

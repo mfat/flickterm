@@ -16,7 +16,12 @@ G_BEGIN_DECLS
  * host sees too. */
 const char *flick_shell_integration_dir   (void);
 
-/* Set up @argv (the shell, alone) and @env for the integration of the
+/* Make @argv (the shell, alone) start as a login shell, if it is a shell
+ * known to take -l. By option, not by a "-" before its name: the shells the
+ * host starts for Flatpak cannot be given another name. */
+void        flick_shell_make_login        (GStrv *argv);
+
+/* Set up @argv (the shell, and -l if it is a login shell) and @env for the integration of the
  * shell @argv[0] is, if it is one flickterm knows. TRUE if it did. */
 gboolean    flick_shell_integration_apply (GStrv *argv,
                                            GStrv *env);

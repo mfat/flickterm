@@ -121,7 +121,12 @@ That gives notifications when a long command (10 s or more) finishes in a
 terminal you are not looking at (clicking one brings you back to it), a mark
 on that tab, jumping between prompts, and new tabs in the shell's directory.
 Turn it off in Preferences > Behavior. Programs' own notification requests
-(OSC 9, OSC 777) show too, labelled with their terminal.
+(OSC 9, OSC 777) show too, labelled with their terminal. The bash that comes
+with macOS (`/bin/bash`) starts without it.
+
+On macOS your shell starts as a login shell, as in other terminals there; on
+Linux it doesn't, unless a profile turns on Use Login Shell
+(Preferences > Profiles). Commands (`-e`, or a profile's own) run as given.
 
 ## Themes
 

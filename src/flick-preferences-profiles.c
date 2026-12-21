@@ -83,6 +83,30 @@ entry_row (Page *page, FlickProfile *p, const char *field, const char *title, co
   return row;
 }
 
+#ifndef G_OS_WIN32
+static void
+on_login_shell_changed (AdwSwitchRow *row, GParamSpec *pspec, Page *page)
+{
+  FlickProfile *p = find (page, g_object_get_data (G_OBJECT (row), "flick-profile"));
+
+  if (p == NULL)
+    return;
+  p->login_shell = adw_switch_row_get_active (row);
+  save (page);
+}
+
+static GtkWidget *
+login_shell_row (Page *page, FlickProfile *p)
+{
+  GtkWidget *row = adw_switch_row_new ();
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("Use Login Shell"));
+  adw_switch_row_set_active (ADW_SWITCH_ROW (row), p->login_shell);
+  g_object_set_data_full (G_OBJECT (row), "flick-profile", g_strdup (p->id), g_free);
+  g_signal_connect (row, "notify::active", G_CALLBACK (on_login_shell_changed), page);
+  return row;
+}
+#endif
+
 /* Theme rows: the first entry is "the global one" (""). */
 static void
 on_theme_selected (AdwComboRow *row, GParamSpec *pspec, Page *page)
@@ -194,6 +218,9 @@ rebuild (Page *page)
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander), entry_row (page, p, "name", _("Name"), p->name));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),
                                 entry_row (page, p, "command", _("Command"), p->command));
+#ifndef G_OS_WIN32
+      adw_expander_row_add_row (ADW_EXPANDER_ROW (expander), login_shell_row (page, p));
+#endif
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),
                                 entry_row (page, p, "directory", _("Folder"), p->directory));
       adw_expander_row_add_row (ADW_EXPANDER_ROW (expander),

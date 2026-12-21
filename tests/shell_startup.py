@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""How the integration scripts leave bash once it has started: the user's
-own history file, and none of POSIX mode. No window: bash runs on a pseudo
+"""How the integration scripts leave a shell once it has started: bash with
+the user's own history file and none of POSIX mode, bash and zsh with the
+right startup files, as login shells too. No window: the shells run on a pseudo
 terminal, started as src/flick-shell-integration.c starts it, in a
 throwaway home.
 
@@ -80,6 +81,40 @@ def main() -> int:
     run([bash, "--posix"], inject, home, ["echo in-mine"])
     check("bash: a history file set in .bashrc is kept",
           os.path.exists(f"{home}/mine") and "in-mine" in open(f"{home}/mine").read())
+
+    # Each file says it was read; "out" lists them in order.
+    def startup_files(*names: str) -> None:
+        for name in names:
+            with open(os.path.join(home, name), "w") as handle:
+                handle.write(f"echo {name} >> ~/out\n")
+
+    startup_files(".bashrc", ".profile")
+    login = [bash, "--posix", "-l"]
+    ask = ["shopt login_shell >> ~/out", 'echo "loaded=$__flickterm_loaded" >> ~/out']
+    out = run(login, inject, home, ask)
+    check("bash login: .profile, and not .bashrc", out.splitlines()[0] == ".profile" and ".bashrc" not in out, out)
+    check("bash login: a login shell, with the integration",
+          out.split()[-2:] == ["on", "loaded=1"], out)
+    startup_files(".bash_login")
+    out = run(login, inject, home, ask)
+    check("bash login: .bash_login before .profile", out.splitlines()[0] == ".bash_login" and ".profile" not in out, out)
+    startup_files(".bash_profile")
+    out = run(login, inject, home, ask)
+    check("bash login: .bash_profile before both",
+          out.splitlines()[0] == ".bash_profile" and ".bash_login" not in out and ".profile\n" not in out.replace(".bash_profile", ""), out)
+
+    zsh = shutil.which("zsh")
+    if zsh is not None:
+        startup_files(".zshenv", ".zprofile", ".zshrc", ".zlogin")
+        with open(os.path.join(home, ".zshenv"), "a") as handle:
+            handle.write("skip_global_compinit=1\n")   # Ubuntu's may stop to ask
+        inject = {"ZDOTDIR": f"{scripts}/zsh", "FLICKTERM_ZDOTDIR": ""}
+        ask = ['echo "loaded=$__flickterm_loaded" >> ~/out']
+        out = run([zsh], inject, home, ask)
+        check("zsh: its startup files", out.split() == [".zshenv", ".zshrc", "loaded=1"], out)
+        out = run([zsh, "-l"], inject, home, ask)
+        check("zsh login: the login files too",
+              out.split() == [".zshenv", ".zprofile", ".zshrc", ".zlogin", "loaded=1"], out)
     shutil.rmtree(home)
     return 1 if failures else 0
 

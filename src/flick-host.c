@@ -19,19 +19,22 @@
 
 /* The host's idea of the user's shell, chosen on the host: the sandbox's
  * $SHELL is the runtime's. */
-static const char *const login_shell[] = {
+static const char *const user_shell[] = {
   "/bin/sh", "-c",
   "s=$(getent passwd \"$(id -un)\" | cut -d: -f7); s=${s:-${SHELL:-/bin/sh}}\n"
+  /* A login shell if flickterm asked: flick_shell_make_login()'s list. */
+  "l=${FLICKTERM_LOGIN_SHELL:+-l}; unset FLICKTERM_LOGIN_SHELL\n"
+  "case \"${s##*/}\" in bash|zsh|fish|sh|dash|ksh|mksh|tcsh|csh|nu) ;; *) l= ;; esac\n"
   /* Shell integration, as src/flick-shell-integration.c sets it up, when
    * flickterm passed the scripts' directory (which the host sees). */
   "d=${FLICKTERM_SHELL_INTEGRATION-}; unset FLICKTERM_SHELL_INTEGRATION\n"
   "if [ -n \"$d\" ]; then case \"${s##*/}\" in\n"
-  "  bash) export ENV=\"$d/bash/flickterm.bash\" FLICKTERM_BASH_INJECT=1; exec \"$s\" --posix ;;\n"
+  "  bash) export ENV=\"$d/bash/flickterm.bash\" FLICKTERM_BASH_INJECT=1; exec \"$s\" --posix $l ;;\n"
   "  zsh) export FLICKTERM_ZDOTDIR=\"${ZDOTDIR-}\" ZDOTDIR=\"$d/zsh\" ;;\n"
   "  fish) export FLICKTERM_XDG_DATA_DIRS=\"${XDG_DATA_DIRS-}\""
   " XDG_DATA_DIRS=\"$d:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\" ;;\n"
   "esac; fi\n"
-  "exec \"$s\"",
+  "exec \"$s\" $l",
   NULL
 };
 
@@ -136,7 +139,7 @@ flick_host_spawn (const char * const *argv,
   reply = g_dbus_connection_call_with_unix_fd_list_sync (
     connection, FLATPAK_BUS, FLATPAK_PATH, FLATPAK_IFACE, "HostCommand",
     g_variant_new ("(^ay^aay@a{uh}@a{ss}u)", cwd != NULL ? cwd : g_get_home_dir (),
-                   argv != NULL && argv[0] != NULL ? argv : login_shell,
+                   argv != NULL && argv[0] != NULL ? argv : user_shell,
                    g_variant_builder_end (&fd_map), g_variant_builder_end (&env_map), (guint32) WATCH_BUS),
     G_VARIANT_TYPE ("(u)"), G_DBUS_CALL_FLAGS_NONE, -1, fds, NULL, NULL, error);
   if (reply == NULL)

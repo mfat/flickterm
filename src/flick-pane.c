@@ -706,13 +706,15 @@ flick_pane_new_with_profile (const char * const *command,
   g_autofree char *shell = NULL;
   g_auto (GStrv) env = child_environment (envp);
   const char *shell_argv[2] = { NULL, NULL };
-  g_auto (GStrv) integrated_argv = NULL;
+  g_auto (GStrv) full_argv = NULL;
   g_autoptr (GError) error = NULL;
 
   /* Start the program now, before the pane is even mapped: the shell loads
    * its rc files while GTK lays out and paints. attach() resizes it to the
    * real grid once the widget has its size. */
   gboolean integrate = command == NULL || command[0] == NULL ? shell_integration_enabled () : FALSE;
+
+  gboolean login = profile != NULL ? profile->login_shell : FLICK_LOGIN_SHELL_DEFAULT;
 
   if (flick_host_is_sandboxed ())
     {
@@ -723,12 +725,17 @@ flick_pane_new_with_profile (const char * const *command,
       g_autofree char *si = integrate && flick_shell_integration_dir () != NULL
                             ? g_strconcat ("FLICKTERM_SHELL_INTEGRATION=", flick_shell_integration_dir (), NULL)
                             : NULL;
-      const char * const term_env[] = {
+      const char *term_env[] = {
         "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=flickterm",
-        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, si, NULL
+        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, NULL, NULL, NULL
       };
+      gsize n = 4;
+      if (si != NULL)
+        term_env[n++] = si;
+      if (login && (command == NULL || command[0] == NULL))
+        term_env[n++] = "FLICKTERM_LOGIN_SHELL=1";
       self->spawn_cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
-      self->pty = flick_host_spawn (command, term_env, self->spawn_cwd,
+      self->pty = flick_host_spawn (command, (const char * const *) term_env, self->spawn_cwd,
                                     gtk_ghostty_terminal_get_columns (self->terminal),
                                     gtk_ghostty_terminal_get_rows (self->terminal),
                                     &error);
@@ -745,12 +752,12 @@ flick_pane_new_with_profile (const char * const *command,
           shell = user_shell (envp);
           shell_argv[0] = shell;
           command = shell_argv;
+          full_argv = g_strdupv ((char **) shell_argv);
+          if (login)
+            flick_shell_make_login (&full_argv);
           if (integrate)
-            {
-              integrated_argv = g_strdupv ((char **) shell_argv);
-              if (flick_shell_integration_apply (&integrated_argv, &env))
-                command = (const char * const *) integrated_argv;
-            }
+            flick_shell_integration_apply (&full_argv, &env);
+          command = (const char * const *) full_argv;
         }
       if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
         cwd = g_get_home_dir ();

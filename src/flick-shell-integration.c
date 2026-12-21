@@ -28,6 +28,26 @@ flick_shell_integration_dir (void)
   return dir;
 }
 
+void
+flick_shell_make_login (GStrv *argv)
+{
+  /* Flatpak's twin of this list is in src/flick-host.c. */
+  static const char * const known[] = {
+    "bash", "zsh", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", NULL
+  };
+
+  if (*argv == NULL || (*argv)[0] == NULL)
+    return;
+  g_autofree char *name = g_path_get_basename ((*argv)[0]);
+  if (!g_strv_contains (known, name))
+    return;
+  g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
+  g_strv_builder_addv (builder, (const char **) *argv);
+  g_strv_builder_add (builder, "-l");
+  g_strfreev (*argv);
+  *argv = g_strv_builder_end (builder);
+}
+
 gboolean
 flick_shell_integration_apply (GStrv *argv,
                                GStrv *env)
@@ -41,11 +61,18 @@ flick_shell_integration_apply (GStrv *argv,
 
   if (g_str_equal (name, "bash"))
     {
+#ifdef __APPLE__
+      /* Apple's bash has no $ENV start-up: it would stay in POSIX mode and
+       * read none of the user's files. */
+      if (g_str_equal ((*argv)[0], "/bin/bash"))
+        return FALSE;
+#endif
       /* POSIX mode reads $ENV, which reads the usual files, then hooks in. */
       g_autofree char *script = g_build_filename (dir, "bash", "flickterm.bash", NULL);
       g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
       g_strv_builder_add (builder, (*argv)[0]);
-      g_strv_builder_add (builder, "--posix");
+      g_strv_builder_add (builder, "--posix");   /* long options go first */
+      g_strv_builder_addv (builder, (const char **) *argv + 1);
       g_strfreev (*argv);
       *argv = g_strv_builder_end (builder);
       *env = g_environ_setenv (*env, "ENV", script, TRUE);

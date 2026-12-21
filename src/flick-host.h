@@ -13,7 +13,7 @@ G_BEGIN_DECLS
 /* Running in a Flatpak sandbox. */
 gboolean       flick_host_is_sandboxed (void);
 
-/* Start @argv (NULL: the user's login shell, as the host's passwd says) on
+/* Start @argv (NULL: the user's shell, as the host's passwd says) on
  * the host in @cwd, with @env (NULL-terminated "KEY=VALUE") added to the
  * host session's environment. Exit and status come as for a spawned
  * program (GtkGhosttyPty::exited). */

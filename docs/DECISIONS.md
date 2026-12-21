@@ -80,6 +80,9 @@ update this file when one is made.
   dark themes) for new tabs; one can be the default. New Tab with Profile,
   --profile NAME; a split keeps its pane's profile (not its command);
   session restore keeps each pane's. Preferences > Profiles.
+- **Login shells**: a switch per profile (as Ptyxis), on by default on macOS
+  only (as Ghostty). By `-l`, not through macOS' login(1) as Ghostty does:
+  the shell stays our own child, which the busy check relies on.
 - **Rebindable shortcuts**, in preferences: Preferences > Shortcuts records a
   new combination per action (Backspace: none), a combination moves from
   the action that had it, reset per action or all; the "shortcuts" setting
