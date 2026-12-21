@@ -89,6 +89,16 @@
       <summary>Scroll on keystroke</summary>
       <description>Typing scrolls back to the bottom.</description>
     </key>
+    <key name="copy-on-select" type="b">
+      <default>false</default>
+      <summary>Copy selected text automatically</summary>
+      <description>Text selected with the mouse goes to the clipboard at once. The primary selection (middle click) gets it either way.</description>
+    </key>
+    <key name="right-click-paste" type="b">
+      <default>false</default>
+      <summary>Paste with right-click</summary>
+      <description>A right click pastes the clipboard; Shift+right click opens the menu. A program that takes the mouse still gets plain right clicks.</description>
+    </key>
     <key name="scroll-on-output" type="b">
       <default>false</default>
       <summary>Scroll on output</summary>

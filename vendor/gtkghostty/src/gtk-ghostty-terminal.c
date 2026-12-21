@@ -90,6 +90,8 @@ struct _GtkGhosttyTerminal
   int sized_cell_width, sized_cell_height;   /* the cell size libghostty-vt last got */
   gboolean scroll_on_keystroke;  /* typing goes back to the bottom (default) */
   gboolean scroll_on_output;     /* new output goes back to the bottom */
+  gboolean copy_on_select;       /* selecting copies to the clipboard too */
+  gboolean right_click_paste;    /* a secondary click pastes; with Shift, the menu */
   GtkGhosttyEraseBinding backspace_binding, delete_binding;
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
@@ -154,6 +156,9 @@ struct _GtkGhosttyTerminal
   GhosttySelectionGesture gesture;
   GhosttySelectionGestureEvent gesture_press, gesture_drag, gesture_release, gesture_tick;
   gboolean selecting;
+  char *selected_before;        /* the selected text before output came, to see it change */
+  guint selection_check_id;
+  gint64 selection_check_cost;  /* microseconds the last look took */
   GByteArray *held_output;      /* fed while selecting, shown after; NULL when not holding */
   guint buttons_down;           /* bit per GDK button reported to the program */
   double pointer_x, pointer_y;
@@ -180,6 +185,8 @@ enum
   PROP_PADDING_Y,
   PROP_SCROLL_ON_KEYSTROKE,
   PROP_SCROLL_ON_OUTPUT,
+  PROP_COPY_ON_SELECT,
+  PROP_RIGHT_CLICK_PASTE,
   PROP_BACKSPACE_BINDING,
   PROP_DELETE_BINDING,
   N_PROPS,
@@ -2357,6 +2364,8 @@ report_mouse (GtkGhosttyTerminal *self, GhosttyMouseAction action, GhosttyMouseB
 static void
 set_selection (GtkGhosttyTerminal *self, const GhosttySelection *selection)
 {
+  g_clear_pointer (&self->selected_before, g_free);
+  g_clear_handle_id (&self->selection_check_id, g_source_remove);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, selection);
   gtk_widget_queue_draw (GTK_WIDGET (self));
   g_signal_emit (self, signals[SIGNAL_SELECTION_CHANGED], 0);
@@ -2405,6 +2414,54 @@ static char *
 selected_text (GtkGhosttyTerminal *self)
 {
   return format_selection (self, GHOSTTY_FORMATTER_FORMAT_PLAIN);
+}
+
+/* A selection whose text the program changed is dropped, as in VTE: it would
+ * cover, and copy, something the user never picked. Redrawing the same text
+ * keeps it. */
+static void
+check_selection (GtkGhosttyTerminal *self)
+{
+  gint64 start = g_get_monotonic_time ();
+  char *text;
+
+  g_clear_handle_id (&self->selection_check_id, g_source_remove);
+  if (self->selected_before == NULL || self->selecting)
+    return;
+  text = selected_text (self);
+  if (text == NULL)
+    g_clear_pointer (&self->selected_before, g_free);   /* gone, or on the other screen */
+  else if (strcmp (text, self->selected_before) != 0)
+    set_selection (self, NULL);
+  g_free (text);
+  self->selection_check_cost = g_get_monotonic_time () - start;
+}
+
+static gboolean
+on_selection_check (gpointer data)
+{
+  GtkGhosttyTerminal *self = data;
+  self->selection_check_id = 0;
+  check_selection (self);
+  return G_SOURCE_REMOVE;
+}
+
+/* Around each write: note the selected text before the first, look again
+ * soon after. Not at every write: with a long history all selected, reading
+ * it is slow, so the looks take a tenth of the time at most. */
+static void
+before_output (GtkGhosttyTerminal *self)
+{
+  if (self->selected_before == NULL && !self->selecting)
+    self->selected_before = selected_text (self);
+}
+
+static void
+after_output (GtkGhosttyTerminal *self)
+{
+  if (self->selected_before != NULL && self->selection_check_id == 0)
+    self->selection_check_id = g_timeout_add ((guint) MAX (16, self->selection_check_cost / 100),
+                                              on_selection_check, self);
 }
 
 /* Plain text and, for editors that take it, HTML that keeps the colours. */
@@ -2575,6 +2632,13 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
       return;
     }
 
+  if (button == GDK_BUTTON_SECONDARY && self->right_click_paste && !(state & GDK_SHIFT_MASK))
+    {
+      gtk_gesture_set_state (GTK_GESTURE (click), GTK_EVENT_SEQUENCE_CLAIMED);
+      paste_from (self, gtk_widget_get_clipboard (GTK_WIDGET (self)));
+      return;
+    }
+
   /* Secondary click: the host's menu (programs that want the mouse get the
    * click instead, unless Shift is held; see reporting_mouse()). */
   if (button == GDK_BUTTON_SECONDARY && popup_context_menu (self, widget_x, widget_y))
@@ -2645,6 +2709,8 @@ on_released (GtkGestureClick *click, int n_press, double x, double y, GtkGhostty
         ghostty_selection_gesture_event_set (self->gesture_release, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
       ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_release, NULL);
       copy_to (self, gtk_widget_get_primary_clipboard (GTK_WIDGET (self)));
+      if (self->copy_on_select)
+        copy_to (self, gtk_widget_get_clipboard (GTK_WIDGET (self)));
       release_output (self);   /* only now: it may change what is selected */
     }
 }
@@ -2801,6 +2867,7 @@ gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gs
         release_output (self);
       return;
     }
+  before_output (self);
   if (self->decoder != (GIConv) -1)
     {
       GByteArray *utf8 = decode_output (self, data, length);
@@ -2809,6 +2876,7 @@ gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gs
     }
   else
     ghostty_terminal_vt_write (self->terminal, data, length);
+  after_output (self);
   if (self->scroll_on_output)
     scroll_to_bottom (self);
   apply_pending_cursor_reset (self);
@@ -3927,6 +3995,36 @@ BOOL_PROPERTY (scroll_on_keystroke, scroll_on_keystroke, PROP_SCROLL_ON_KEYSTROK
 BOOL_PROPERTY (scroll_on_output, scroll_on_output, PROP_SCROLL_ON_OUTPUT)
 
 /**
+ * gtk_ghostty_terminal_set_copy_on_select:
+ * @self: the terminal
+ * @value: the setting
+ *
+ * Sets #GtkGhosttyTerminal:copy-on-select.
+ */
+/**
+ * gtk_ghostty_terminal_get_copy_on_select:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:copy-on-select
+ */
+BOOL_PROPERTY (copy_on_select, copy_on_select, PROP_COPY_ON_SELECT)
+
+/**
+ * gtk_ghostty_terminal_set_right_click_paste:
+ * @self: the terminal
+ * @value: the setting
+ *
+ * Sets #GtkGhosttyTerminal:right-click-paste.
+ */
+/**
+ * gtk_ghostty_terminal_get_right_click_paste:
+ * @self: the terminal
+ *
+ * Returns: #GtkGhosttyTerminal:right-click-paste
+ */
+BOOL_PROPERTY (right_click_paste, right_click_paste, PROP_RIGHT_CLICK_PASTE)
+
+/**
  * gtk_ghostty_terminal_set_backspace_binding:
  * @self: the terminal
  * @binding: what the Backspace key sends
@@ -3997,6 +4095,7 @@ void
 gtk_ghostty_terminal_copy_clipboard (GtkGhosttyTerminal *self)
 {
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  check_selection (self);
   copy_to (self, gtk_widget_get_clipboard (GTK_WIDGET (self)));
 }
 
@@ -4296,6 +4395,8 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
     case PROP_PADDING_X: g_value_set_uint (value, self->padding_x); break;
     case PROP_SCROLL_ON_KEYSTROKE: g_value_set_boolean (value, self->scroll_on_keystroke); break;
+    case PROP_COPY_ON_SELECT: g_value_set_boolean (value, self->copy_on_select); break;
+    case PROP_RIGHT_CLICK_PASTE: g_value_set_boolean (value, self->right_click_paste); break;
     case PROP_SCROLL_ON_OUTPUT: g_value_set_boolean (value, self->scroll_on_output); break;
     case PROP_BACKSPACE_BINDING: g_value_set_enum (value, self->backspace_binding); break;
     case PROP_DELETE_BINDING: g_value_set_enum (value, self->delete_binding); break;
@@ -4325,6 +4426,8 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
     case PROP_PADDING_X: gtk_ghostty_terminal_set_padding (self, g_value_get_uint (value), self->padding_y); break;
     case PROP_SCROLL_ON_KEYSTROKE: gtk_ghostty_terminal_set_scroll_on_keystroke (self, g_value_get_boolean (value)); break;
+    case PROP_COPY_ON_SELECT: gtk_ghostty_terminal_set_copy_on_select (self, g_value_get_boolean (value)); break;
+    case PROP_RIGHT_CLICK_PASTE: gtk_ghostty_terminal_set_right_click_paste (self, g_value_get_boolean (value)); break;
     case PROP_SCROLL_ON_OUTPUT: gtk_ghostty_terminal_set_scroll_on_output (self, g_value_get_boolean (value)); break;
     case PROP_BACKSPACE_BINDING: gtk_ghostty_terminal_set_backspace_binding (self, g_value_get_enum (value)); break;
     case PROP_DELETE_BINDING: gtk_ghostty_terminal_set_delete_binding (self, g_value_get_enum (value)); break;
@@ -4377,6 +4480,8 @@ gtk_ghostty_terminal_dispose (GObject *object)
   g_clear_handle_id (&self->animation_id, g_source_remove);
   stop_autoscroll (self);
   g_clear_pointer (&self->held_output, g_byte_array_unref);
+  g_clear_handle_id (&self->selection_check_id, g_source_remove);
+  g_clear_pointer (&self->selected_before, g_free);
   if (self->vadjustment != NULL)
     g_signal_handlers_disconnect_by_data (self->vadjustment, self);
   g_clear_object (&self->vadjustment);
@@ -4588,6 +4693,26 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    */
   properties[PROP_SCROLL_ON_OUTPUT] =
     g_param_spec_boolean ("scroll-on-output", NULL, NULL, FALSE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * GtkGhosttyTerminal:copy-on-select:
+   *
+   * Whether text selected with the mouse goes to the clipboard as well.
+   * The primary selection gets it in any case.
+   */
+  properties[PROP_COPY_ON_SELECT] =
+    g_param_spec_boolean ("copy-on-select", NULL, NULL, FALSE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * GtkGhosttyTerminal:right-click-paste:
+   *
+   * Whether a secondary click pastes the clipboard. With Shift held it
+   * opens the context menu instead, if there is one.
+   */
+  properties[PROP_RIGHT_CLICK_PASTE] =
+    g_param_spec_boolean ("right-click-paste", NULL, NULL, FALSE,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   /**
    * GtkGhosttyTerminal:backspace-binding:

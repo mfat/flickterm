@@ -16,6 +16,8 @@ endif
 env = environment()
 env.set('FLICKTERM_STARTUP_TIME', '1')
 env.set('GSETTINGS_BACKEND', 'memory')   # never the user's settings
+# Nor an installed flickterm's schema, which may lack this one's keys.
+env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 vt_prefix = libghostty_vt.get_variable(pkgconfig: 'prefix')
 if host_machine.system() == 'windows'
   env.prepend('PATH', vt_prefix / 'bin')
@@ -173,7 +175,7 @@ test('keys-and-bell', python,
 
 # Linux, on its own X display: selecting while the program redraws.
 test('selection', python,
-  args: [files('selection.py'), flickterm_exe],
+  args: [files('selection.py'), flickterm_exe, meson.project_build_root() / 'data'],
   env: env,
   suite: 'gui',
   timeout: 60,

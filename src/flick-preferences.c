@@ -325,6 +325,11 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "scroll-on-keystroke", _("Scroll on Keystroke"), NULL),
     switch_row (settings, "scroll-on-output", _("Scroll on Output"), NULL),
     NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Copy and Paste"),
+    switch_row (settings, "copy-on-select", _("Copy Selected Text Automatically"), NULL),
+    switch_row (settings, "right-click-paste", _("Paste with Right-Click"),
+                _("Hold Shift and right-click to open the menu")),
+    NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Bell"),
     switch_row (settings, "audible-bell", _("Audible Bell"), NULL),
     switch_row (settings, "visual-bell", _("Visual Bell"), NULL),

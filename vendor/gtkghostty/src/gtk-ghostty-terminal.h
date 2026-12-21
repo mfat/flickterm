@@ -125,14 +125,24 @@ GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear              (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_scroll_on_keystroke (GtkGhosttyTerminal    *self,
-                                                          gboolean               scroll);
+                                                          gboolean               value);
 GTK_GHOSTTY_API
 gboolean    gtk_ghostty_terminal_get_scroll_on_keystroke (GtkGhosttyTerminal    *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_scroll_on_output (GtkGhosttyTerminal       *self,
-                                                       gboolean                  scroll);
+                                                       gboolean                  value);
 GTK_GHOSTTY_API
 gboolean    gtk_ghostty_terminal_get_scroll_on_output (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_copy_on_select (GtkGhosttyTerminal         *self,
+                                                     gboolean                    value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_copy_on_select (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_right_click_paste (GtkGhosttyTerminal      *self,
+                                                        gboolean                 value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_right_click_paste (GtkGhosttyTerminal       *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal      *self,
                                                         GtkGhosttyEraseBinding   binding);

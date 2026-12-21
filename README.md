@@ -112,6 +112,13 @@ header with its title, a maximize button (its menu moves the terminal to a new
 tab or window) and a close button; a tab's context menu moves, detaches and
 closes tabs.
 
+Text selected with the mouse can be pasted with a middle click (Linux). Two
+settings in Preferences > Behavior, both off by default, copy it to the
+clipboard as well and paste with a right click (Shift+right click then opens
+the menu). In a program that takes the mouse, such as htop, hold Shift to
+select: the screen holds still until you let go. A selection goes away when
+the program changes its text.
+
 ## Shell integration
 
 bash, zsh and fish started by Flickterm mark their prompts and report each
