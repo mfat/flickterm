@@ -17,33 +17,10 @@ import tempfile
 import time
 
 
-def top_windows() -> dict[str, tuple[int, int, int, int]]:
-    """Mapped top-level windows (menus are their own windows on X11): id -> x, y, width, height."""
-    out = subprocess.run(["xwininfo", "-root", "-children"], capture_output=True, text=True).stdout
-    found = {}
-    for line in out.splitlines():
-        line = line.strip()
-        if not line.startswith("0x"):
-            continue
-        wid = line.split()[0]
-        info = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True).stdout
-        if "IsViewable" not in info:
-            continue
-        values = {}
-        for key in ("Absolute upper-left X", "Absolute upper-left Y", "Width", "Height"):
-            for row in info.splitlines():
-                if row.strip().startswith(key + ":"):
-                    values[key] = int(row.split(":")[1])
-        if len(values) == 4:
-            found[wid] = (values["Absolute upper-left X"], values["Absolute upper-left Y"],
-                          values["Width"], values["Height"])
-    return found
-
-
 def main() -> int:
     if not sys.platform.startswith("linux") or shutil.which("xdotool") is None or os.environ.get("WAYLAND_DISPLAY") \
-            or "DISPLAY" not in os.environ or shutil.which("xwininfo") is None:
-        print("skipped: needs Linux, xdotool, xwininfo and an X display of its own")
+            or "DISPLAY" not in os.environ:
+        print("skipped: needs Linux, xdotool and an X display of its own")
         return 77
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     home = tempfile.mkdtemp(prefix="flickterm-style-")
@@ -75,27 +52,15 @@ def main() -> int:
         xdo("windowfocus", "--sync", window)
         time.sleep(2)
         menu = (x0 + width - 143, y0 + 28)
-        # The three round buttons share the menu's width (margins aside), in
-        # its first row: found from the menu's own window, not fixed offsets
-        # (GTK versions lay the menu out a little differently).
-        order = ("default", "light", "dark")
+        order = ("default", "light", "dark")   # the round buttons, left to right
         check("it starts following the system", scheme() == "default")
         for value in ("dark", "light", "default"):
-            before = top_windows()
             xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1")
-            popup = None
-            end = time.monotonic() + 5
-            while popup is None and time.monotonic() < end:
-                time.sleep(0.3)
-                new = {k: v for k, v in top_windows().items() if k not in before and v[2] > 100}
-                popup = max(new.values(), key=lambda g: g[2] * g[3]) if new else None
-            if popup is None:
-                check(f"the menu opens for {value}", False)
-                continue
-            px, py, pw, ph = popup
-            inner = pw - 2 * 30          # popover padding and the switcher's margins
-            bx = px + 30 + inner * (2 * order.index(value) + 1) // 6
-            xdo("mousemove", str(bx), str(py + 46), "click", "1")
+            time.sleep(1.5)   # the menu opens (slower when the machine is busy)
+            # By keyboard, which GTK versions agree on (pixel positions vary):
+            # the menu focuses the round buttons; Left twice reaches the first,
+            # Right moves along, Space picks.
+            xdo("key", "Left", "Left", *(["Right"] * order.index(value)), "space")
             end = time.monotonic() + 4
             while scheme() != value and time.monotonic() < end:
                 time.sleep(0.2)

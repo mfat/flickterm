@@ -1570,8 +1570,10 @@ gather_images (GtkGhosttyTerminal *self)
   gpointer key;
 
   g_array_set_size (self->placements, 0);
-  if (ghostty_render_state_get (self->render_state, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &self->images)
-      == GHOSTTY_SUCCESS)
+  /* No iterator (a libghostty-vt built without Kitty graphics): no images. */
+  if (self->images != NULL
+      && ghostty_render_state_get (self->render_state, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &self->images)
+         == GHOSTTY_SUCCESS)
     while (ghostty_render_state_image_iterator_next (self->images))
       {
         ImagePlacement placement = { 0 };
@@ -4175,7 +4177,8 @@ gtk_ghostty_terminal_finalize (GObject *object)
   g_clear_pointer (&self->row_cache, g_ptr_array_unref);
   ghostty_render_state_row_cells_free (self->cells);
   ghostty_render_state_row_iterator_free (self->rows);
-  ghostty_render_state_image_iterator_free (self->images);
+  if (self->images != NULL)
+    ghostty_render_state_image_iterator_free (self->images);
   g_clear_pointer (&self->placements, g_array_unref);
   g_clear_pointer (&self->textures, g_hash_table_unref);
   ghostty_render_state_free (self->render_state);
@@ -4512,7 +4515,8 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
     g_error ("ghostty_terminal_new failed");
   ghostty_render_state_new (NULL, &self->render_state);
   ghostty_render_state_row_iterator_new (NULL, &self->rows);
-  ghostty_render_state_image_iterator_new (NULL, &self->images);
+  if (ghostty_render_state_image_iterator_new (NULL, &self->images) != GHOSTTY_SUCCESS)
+    self->images = NULL;
   self->placements = g_array_new (FALSE, TRUE, sizeof (ImagePlacement));
   self->textures = g_hash_table_new_full (NULL, NULL, NULL, cached_image_free);
   {

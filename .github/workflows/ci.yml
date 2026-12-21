@@ -106,6 +106,15 @@ jobs:
       - name: Test
         run: meson test -C build --print-errorlogs --verbose
 
+      - name: Crash reports
+        # A crash on macOS leaves its stack in a report: show it.
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/flickterm*; do
+            [ -e "$f" ] || continue
+            echo "== $f"; head -c 30000 "$f"; echo
+          done
+
   windows:
     # MSYS2 UCRT64 (GCC: flickterm uses g_autoptr, which MSVC lacks), with
     # libghostty-vt built for the MinGW ABI by gtkghostty's pinned Zig script.

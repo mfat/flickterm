@@ -58,7 +58,7 @@ endif
 summary({'prefix': prefix,
          'libghostty-vt': libghostty_vt.version(),
          'bundled libghostty-vt': bundle_libghostty_vt ? private_libdir : 'no',
-         'gtkghostty': 'v0.9.0+44d804a (vendored, linked statically)'},
+         'gtkghostty': 'v0.9.0+4ba0c70 (vendored, linked statically)'},
   section: 'flickterm')
 
 # (No desktop file database on Windows or macOS.)
