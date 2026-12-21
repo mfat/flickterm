@@ -163,6 +163,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev libwayland-dev wayland-protocols \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-glib-2.0 \
             gobject-introspection libgirepository1.0-dev libx11-dev libfontconfig-dev patchelf \
             librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
             libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus
@@ -197,6 +198,9 @@ jobs:
           ldd "$ROOT/usr/bin/flickterm" | grep -q "libadwaita-1.so.0 => $ROOT/"
           ldd "$ROOT/usr/bin/flickterm" | grep -q "libghostty-vt.so.1 => $ROOT/"
           ldd "$ROOT/usr/bin/flickterm" | grep -q "libgtk4-layer-shell.so.0 => $ROOT/"
+          # The bundled GTK's typelibs, for Python plugins on the host's PyGObject.
+          test -f "$ROOT/usr/lib/girepository-1.0/Gtk-4.0.typelib"
+          test -f "$ROOT/usr/lib/girepository-1.0/Adw-1.typelib"
           ! ldd "$ROOT/usr/bin/flickterm" | grep -q "not found"
           # It starts, and a terminal runs a command with the user's environment.
           OUT=$RUNNER_TEMP/ran

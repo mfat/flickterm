@@ -80,6 +80,11 @@ log "data"
 QUERY_LOADERS=$(command -v gdk-pixbuf-query-loaders || pkg-config --variable=gdk_pixbuf_query_loaders gdk-pixbuf-2.0)
 GDK_PIXBUF_MODULEDIR=$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders "$QUERY_LOADERS" \
   | sed "s|$APPDIR|@APPDIR@|g" > "$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.in"
+# Python plugins run on the host's Python and PyGObject, which read
+# typelibs to know GTK: they must be the bundled GTK's, not the host's
+# (a newer host GTK's describe types the bundled one lacks).
+mkdir -p "$APPDIR/usr/lib/girepository-1.0"
+cp "$SYSLIB"/girepository-1.0/*.typelib "$APPDIR/usr/lib/girepository-1.0/"
 cp /usr/share/glib-2.0/schemas/org.gtk.gtk4.*.xml "$APPDIR/usr/share/glib-2.0/schemas/"
 glib-compile-schemas "$APPDIR/usr/share/glib-2.0/schemas"
 mkdir -p "$APPDIR/usr/share/icons"

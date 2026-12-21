@@ -20,6 +20,8 @@ bundled() { # NAME VALUE
 bundled XDG_DATA_DIRS "$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 bundled GSETTINGS_SCHEMA_DIR "$APPDIR/usr/share/glib-2.0/schemas"
 bundled GIO_MODULE_DIR "$APPDIR/usr/lib/gio/modules"
+# The bundled GTK's typelibs first, for Python plugins (flickterm adds its own).
+bundled GI_TYPELIB_PATH "$APPDIR/usr/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
 # The image loaders' cache names absolute paths: written for this mount.
 LOADERS="$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0"
 CACHE="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/flickterm/appimage"
