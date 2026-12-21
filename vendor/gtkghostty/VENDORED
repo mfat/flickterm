@@ -1,3 +1,3 @@
 https://github.com/mfat/gtkghostty
-e39e6fe416333451759523cece9f2d18091f614c
-v0.9.0 + padding, natural grid size, Kitty graphics (e39e6fe, not released yet; CI builds libghostty-vt from v0.9.0, whose build script is the same)
+99be5ad67bc89cbeabcbe0f35ce5df10cd088e08
+v0.9.0 + padding, natural grid size, Kitty graphics (99be5ad, not released yet; CI builds libghostty-vt from v0.9.0, whose build script is the same)

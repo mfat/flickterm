@@ -4524,13 +4524,14 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
      * shared memory (faster for big ones, used by local programs). Reading
      * any file a program names stays off: something running over SSH must
      * not get local files shown. */
-#ifndef __APPLE__
-    /* Not on macOS: there libghostty-vt 1.0.0 crashed (in memmove) while
-     * the terminal was made with these on; images still come inline. */
+    /* The temporary file medium takes the directory such files may be in
+     * (a GhosttyString, copied), not a switch: passing a bool* there made
+     * libghostty-vt read a string at address 0x1 (a crash on macOS). */
+    const char *tmp = g_get_tmp_dir ();
+    GhosttyString tmp_dir = { (const uint8_t *) tmp, strlen (tmp) };
     bool on = true;
-    ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, &on);
+    ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, &tmp_dir);
     ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, &on);
-#endif
   }
   {
     /* Register the renderer's fallback colours as the terminal's defaults,
