@@ -16,7 +16,23 @@ typedef struct {
 const FlickShortcut *flick_shortcuts_get_defaults (gsize *n_shortcuts);
 
 /* A controller that runs the shortcuts in the capture phase, before the
- * terminal (which takes every key it is given) sees them. */
+ * terminal (which takes every key it is given) sees them. It follows the
+ * user's changes ("shortcuts" setting). */
 GtkEventController  *flick_shortcuts_new_controller (void);
+
+/* The keys for the shortcut at @index of the table: the user's (from the
+ * "shortcuts" setting, a{ss} of action to keys, "" for none) or the
+ * default. */
+char                *flick_shortcuts_get_accels     (gsize       index);
+/* Set the user's keys for @index ("" for none, NULL for the default); a
+ * shortcut already using @accels loses it. Returns that one's title, or
+ * NULL. */
+const char          *flick_shortcuts_set_accels     (gsize       index,
+                                                     const char *accels);
+void                 flick_shortcuts_reset_all      (void);
+
+/* While a new key combination is being recorded: no window runs its
+ * shortcuts. */
+void                 flick_shortcuts_set_paused     (gboolean    paused);
 
 G_END_DECLS

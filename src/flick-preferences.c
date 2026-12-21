@@ -221,6 +221,9 @@ flick_preferences_new (GSettings *settings)
   adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog), ADW_PREFERENCES_PAGE (behaviour_page (settings)));
   adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog),
                               ADW_PREFERENCES_PAGE (flick_preferences_profiles_page (settings)));
+  adw_preferences_dialog_add (ADW_PREFERENCES_DIALOG (dialog),
+                              ADW_PREFERENCES_PAGE (flick_preferences_shortcuts_page (settings,
+                                                                                      ADW_PREFERENCES_DIALOG (dialog))));
   adw_preferences_dialog_set_search_enabled (ADW_PREFERENCES_DIALOG (dialog), TRUE);
   return dialog;
 }

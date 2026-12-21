@@ -12,4 +12,8 @@ AdwDialog *flick_preferences_new (GSettings *settings);
 /* The Profiles page (flick-preferences-profiles.c). */
 GtkWidget *flick_preferences_profiles_page (GSettings *settings);
 
+/* The Shortcuts page (flick-preferences-shortcuts.c). */
+GtkWidget *flick_preferences_shortcuts_page (GSettings            *settings,
+                                             AdwPreferencesDialog *dialog);
+
 G_END_DECLS

@@ -71,6 +71,11 @@
       <summary>Default profile</summary>
       <description>The id of the profile new terminals use; empty for none.</description>
     </key>
+    <key name="shortcuts" type="a{ss}">
+      <default>{}</default>
+      <summary>Changed keyboard shortcuts</summary>
+      <description>Action name to keys (GTK trigger syntax, "|" between alternatives; "" for none), over flickterm's defaults. Edited in Preferences > Shortcuts.</description>
+    </key>
     <key name="restore-session" type="b">
       <default>false</default>
       <summary>Restore windows and tabs</summary>

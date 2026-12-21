@@ -90,3 +90,12 @@ test('profiles', python,
   timeout: 120,
   is_parallel: false,
 )
+
+# Linux, on its own display: rebinding shortcuts.
+test('shortcuts', python,
+  args: [files('shortcuts.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)

@@ -77,7 +77,11 @@ update this file when one is made.
   dark themes) for new tabs; one can be the default. New Tab with Profile,
   --profile NAME; a split keeps its pane's profile (not its command);
   session restore keeps each pane's. Preferences > Profiles.
-- **Rebindable shortcuts**, in preferences.
+- **Rebindable shortcuts**, in preferences: Preferences > Shortcuts records a
+  new combination per action (Backspace: none), a combination moves from
+  the action that had it, reset per action or all; the "shortcuts" setting
+  holds the changes over the table in src/flick-shortcuts.c, live in every
+  window.
 
 ## Features
 

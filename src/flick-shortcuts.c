@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <glib/gi18n.h>
 
+#include "flick-application.h"
 #include "flick-shortcuts.h"
 
 /* Splits follow Ghostty's defaults (same core, familiar keys); tabs follow
@@ -60,29 +61,181 @@ flick_shortcuts_get_defaults (gsize *n_shortcuts)
   return defaults;
 }
 
-GtkEventController *
-flick_shortcuts_new_controller (void)
+static GSettings *
+settings (void)
 {
-  GtkEventController *controller = gtk_shortcut_controller_new ();
+  GApplication *app = g_application_get_default ();
+  return FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+}
 
-  gtk_event_controller_set_propagation_phase (controller, GTK_PHASE_CAPTURE);
-  gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller), GTK_SHORTCUT_SCOPE_MANAGED);
+char *
+flick_shortcuts_get_accels (gsize index)
+{
+  GSettings *s = settings ();
+  g_autoptr (GVariant) map = s != NULL ? g_settings_get_value (s, "shortcuts") : NULL;
+  const char *custom = NULL;
+
+  g_return_val_if_fail (index < G_N_ELEMENTS (defaults), NULL);
+  if (map != NULL && g_variant_lookup (map, defaults[index].action, "&s", &custom))
+    return g_strdup (custom);
+  return g_strdup (defaults[index].accels);
+}
+
+/* The keys of one trigger string, normalised, for comparing. */
+static gboolean
+accels_overlap (const char *a, const char *b)
+{
+  g_auto (GStrv) left = g_strsplit (a, "|", -1);
+  g_auto (GStrv) right = g_strsplit (b, "|", -1);
+
+  for (char **x = left; *x != NULL; x++)
+    for (char **y = right; *y != NULL; y++)
+      {
+        guint kx = 0, ky = 0;
+        GdkModifierType mx = 0, my = 0;
+        if (gtk_accelerator_parse (*x, &kx, &mx) && gtk_accelerator_parse (*y, &ky, &my)
+            && kx != 0 && gdk_keyval_to_lower (kx) == gdk_keyval_to_lower (ky) && mx == my)
+          return TRUE;
+      }
+  return FALSE;
+}
+
+const char *
+flick_shortcuts_set_accels (gsize       index,
+                            const char *accels)
+{
+  GSettings *s = settings ();
+  g_autoptr (GVariant) old_map = NULL;
+  g_autoptr (GHashTable) map = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  const char *displaced = NULL;
+  GVariantIter iter;
+  const char *key, *value;
+  GVariantBuilder builder;
+
+  g_return_val_if_fail (index < G_N_ELEMENTS (defaults), NULL);
+  if (s == NULL)
+    return NULL;
+
+  /* The setting is a{ss}: built as such (GVariantDict would make a{sv}). */
+  old_map = g_settings_get_value (s, "shortcuts");
+  g_variant_iter_init (&iter, old_map);
+  while (g_variant_iter_next (&iter, "{&s&s}", &key, &value))
+    g_hash_table_insert (map, g_strdup (key), g_strdup (value));
+
+  if (accels == NULL)
+    g_hash_table_remove (map, defaults[index].action);
+  else
+    {
+      /* One combination, one action: whoever had it loses it. */
+      for (gsize i = 0; i < G_N_ELEMENTS (defaults) && *accels != '\0'; i++)
+        {
+          g_autofree char *current = NULL;
+          if (i == index)
+            continue;
+          current = flick_shortcuts_get_accels (i);
+          if (accels_overlap (current, accels))
+            {
+              g_hash_table_insert (map, g_strdup (defaults[i].action), g_strdup (""));
+              displaced = defaults[i].title;
+            }
+        }
+      g_hash_table_insert (map, g_strdup (defaults[index].action), g_strdup (accels));
+    }
+
+  g_variant_builder_init (&builder, G_VARIANT_TYPE ("a{ss}"));
+  GHashTableIter entries;
+  gpointer k, v;
+  g_hash_table_iter_init (&entries, map);
+  while (g_hash_table_iter_next (&entries, &k, &v))
+    g_variant_builder_add (&builder, "{ss}", k, v);
+  g_settings_set_value (s, "shortcuts", g_variant_builder_end (&builder));
+  return displaced;
+}
+
+void
+flick_shortcuts_reset_all (void)
+{
+  GSettings *s = settings ();
+  if (s != NULL)
+    g_settings_reset (s, "shortcuts");
+}
+
+static GPtrArray *controllers;   /* weak: every window's */
+static gboolean paused;
+
+static void
+fill (GtkShortcutController *controller)
+{
+  GListModel *model = G_LIST_MODEL (controller);
+
+  while (g_list_model_get_n_items (model) > 0)
+    {
+      g_autoptr (GtkShortcut) shortcut = g_list_model_get_item (model, 0);
+      gtk_shortcut_controller_remove_shortcut (controller, shortcut);
+    }
   for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
     {
       g_autofree char *name = NULL;
+      g_autofree char *accels = flick_shortcuts_get_accels (i);
       g_autoptr (GVariant) target = NULL;
       g_autoptr (GError) error = NULL;
+      GtkShortcutTrigger *trigger;
 
+      if (accels == NULL || *accels == '\0')
+        continue;   /* turned off */
       if (!g_action_parse_detailed_name (defaults[i].action, &name, &target, &error))
         {
           g_critical ("shortcut %s: %s", defaults[i].action, error->message);
           continue;
         }
-      GtkShortcut *shortcut = gtk_shortcut_new (gtk_shortcut_trigger_parse_string (defaults[i].accels),
-                                                gtk_named_action_new (name));
+      trigger = gtk_shortcut_trigger_parse_string (accels);
+      if (trigger == NULL)
+        continue;   /* a setting that does not parse */
+      GtkShortcut *shortcut = gtk_shortcut_new (trigger, gtk_named_action_new (name));
       if (target != NULL)
         gtk_shortcut_set_arguments (shortcut, target);
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller), shortcut);
+      gtk_shortcut_controller_add_shortcut (controller, shortcut);
+    }
+}
+
+static void
+on_shortcuts_changed (GSettings *s, const char *key, gpointer data)
+{
+  for (guint i = 0; controllers != NULL && i < controllers->len; i++)
+    fill (controllers->pdata[i]);
+}
+
+static void
+on_controller_gone (gpointer data, GObject *where_it_was)
+{
+  g_ptr_array_remove (controllers, where_it_was);
+}
+
+GtkEventController *
+flick_shortcuts_new_controller (void)
+{
+  GtkEventController *controller = gtk_shortcut_controller_new ();
+  static gboolean connected;
+
+  gtk_event_controller_set_propagation_phase (controller, paused ? GTK_PHASE_NONE : GTK_PHASE_CAPTURE);
+  gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller), GTK_SHORTCUT_SCOPE_MANAGED);
+  fill (GTK_SHORTCUT_CONTROLLER (controller));
+  if (controllers == NULL)
+    controllers = g_ptr_array_new ();
+  g_ptr_array_add (controllers, controller);
+  g_object_weak_ref (G_OBJECT (controller), on_controller_gone, NULL);
+  if (!connected && settings () != NULL)
+    {
+      connected = TRUE;
+      g_signal_connect (settings (), "changed::shortcuts", G_CALLBACK (on_shortcuts_changed), NULL);
     }
   return controller;
+}
+
+void
+flick_shortcuts_set_paused (gboolean pause)
+{
+  paused = pause;
+  for (guint i = 0; controllers != NULL && i < controllers->len; i++)
+    gtk_event_controller_set_propagation_phase (controllers->pdata[i], pause ? GTK_PHASE_NONE : GTK_PHASE_CAPTURE);
 }

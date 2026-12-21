@@ -71,7 +71,8 @@ gsettings set io.github.mfat.flickterm run-in-background true    # stay running,
 | Fullscreen (bars come back at the top edge) | F11 |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 
-All defaults live in `src/flick-shortcuts.c`. In a split, each terminal has a
+All defaults live in `src/flick-shortcuts.c`; change any of them in
+Preferences > Shortcuts. In a split, each terminal has a
 header with its title, a maximize button (its menu moves the terminal to a new
 tab or window) and a close button; a tab's context menu moves, detaches and
 closes tabs.
