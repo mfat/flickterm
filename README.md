@@ -8,6 +8,19 @@ that is handed to the running instance over D-Bus, so new windows open at once.
 
 ## Install
 
+From the [latest release](https://github.com/mfat/flickterm/releases/latest) (0.1.0):
+
+| Platform | File |
+|---|---|
+| Ubuntu 24.04 or newer | [`flickterm_0.1.0_amd64.deb`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm_0.1.0_amd64.deb) / [`_arm64.deb`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm_0.1.0_arm64.deb) |
+| Fedora 43 | [`flickterm-0.1.0-1.fc43.x86_64.rpm`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-1.fc43.x86_64.rpm) / [`.aarch64.rpm`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-1.fc43.aarch64.rpm) |
+| Arch | [`flickterm-0.1.0-1-x86_64.pkg.tar.zst`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-1-x86_64.pkg.tar.zst) |
+| Other Linux (glibc 2.39+) | [`flickterm-0.1.0-x86_64.AppImage`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-x86_64.AppImage) / [`-aarch64.AppImage`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-aarch64.AppImage) |
+| Windows | [`flickterm-0.1.0-windows-x86_64-setup.exe`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-windows-x86_64-setup.exe) (per user, no administrator rights) |
+| macOS, Apple Silicon | [`flickterm-0.1.0-macos-arm64.dmg`](https://github.com/mfat/flickterm/releases/download/v0.1.0/flickterm-0.1.0-macos-arm64.dmg) |
+
+### Packaging
+
 Each push to `main` builds these packages (the Packages workflow's
 artifacts), and a `v*` tag attaches them to its GitHub release:
 
