@@ -3,6 +3,7 @@ config_h = configuration_data()
 config_h.set_quoted('APP_ID', app_id)
 config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
 config_h.set_quoted('BINDIR', bindir)
+config_h.set_quoted('PREFIX', prefix)
 # Older Pango (no pango_font_map_add_font_file) loads the bundled font
 # through fontconfig (flick-fonts.c).
 # pango_fc_font_map_config_changed() is pangoft2's.

@@ -73,6 +73,26 @@ flick_plugins_set_host (void)
 
 static PeasEngine *engine;
 
+/* @path under PREFIX, moved to where flickterm actually is (an AppImage, or
+ * any relocated copy): <prefix>/bin/flickterm decides. */
+static char *
+installed_path (const char *path)
+{
+#ifdef __linux__
+  g_autofree char *exe = g_file_read_link ("/proc/self/exe", NULL);
+  g_autofree char *bin = exe != NULL ? g_path_get_dirname (exe) : NULL;
+  g_autofree char *prefix = bin != NULL ? g_path_get_dirname (bin) : NULL;
+
+  if (prefix != NULL && g_str_has_prefix (path, PREFIX) && g_strcmp0 (prefix, PREFIX) != 0)
+    {
+      g_autofree char *moved = g_strconcat (prefix, path + strlen (PREFIX), NULL);
+      if (g_file_test (moved, G_FILE_TEST_IS_DIR))
+        return g_steal_pointer (&moved);
+    }
+#endif
+  return g_strdup (path);
+}
+
 static void
 addin_load (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer window)
 {
@@ -116,6 +136,8 @@ flick_plugins_start (FlickApplication *app,
   g_auto (GStrv) enabled = settings != NULL ? g_settings_get_strv (settings, "enabled-plugins") : NULL;
   g_autofree char *user_dir = NULL;
   g_autofree char *typelibs = NULL;
+  g_autofree char *typelib_dir = installed_path (PRIVATE_TYPELIB_DIR);
+  g_autofree char *plugins_dir = installed_path (PLUGINS_DIR);
   const char *old_path;
 
   if (engine != NULL || (!force && (enabled == NULL || enabled[0] == NULL)))
@@ -125,15 +147,15 @@ flick_plugins_start (FlickApplication *app,
    * in the build tree (meson devenv sets it) or installed privately. */
   old_path = g_getenv ("GI_TYPELIB_PATH");
   typelibs = old_path != NULL && *old_path != '\0'
-             ? g_strconcat (old_path, G_SEARCHPATH_SEPARATOR_S, PRIVATE_TYPELIB_DIR, NULL)
-             : g_strdup (PRIVATE_TYPELIB_DIR);
+             ? g_strconcat (old_path, G_SEARCHPATH_SEPARATOR_S, typelib_dir, NULL)
+             : g_strdup (typelib_dir);
   g_setenv ("GI_TYPELIB_PATH", typelibs, TRUE);
 
   engine = peas_engine_get_default ();
   peas_engine_enable_loader (engine, "python");
   user_dir = g_build_filename (g_get_user_data_dir (), "flickterm", "plugins", NULL);
   peas_engine_add_search_path (engine, user_dir, user_dir);
-  peas_engine_add_search_path (engine, PLUGINS_DIR, PLUGINS_DIR);
+  peas_engine_add_search_path (engine, plugins_dir, plugins_dir);
   if (settings != NULL)
     g_settings_bind (settings, "enabled-plugins", engine, "loaded-plugins", G_SETTINGS_BIND_DEFAULT);
 

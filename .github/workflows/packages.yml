@@ -135,15 +135,75 @@ jobs:
           include-hidden-files: true
           path: aur/
 
+  appimage:
+    # packaging/appimage/build-appimage.sh on Ubuntu 24.04, then started on
+    # a hidden display to check it runs a command in a terminal.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+    runs-on: ${{ matrix.runner }}
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: 1   # no FUSE on the runners
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev \
+            gobject-introspection libgirepository1.0-dev libx11-dev libfontconfig-dev patchelf \
+            librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
+            libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus
+          # appimagetool, pinned.
+          curl -fsSL -o appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.arch }}.AppImage
+          echo "${{ matrix.appimagetool_sha256 }}  appimagetool" | sha256sum -c
+          chmod +x appimagetool && sudo mv appimagetool /usr/local/bin/
+
+      - name: Build
+        run: packaging/appimage/build-appimage.sh dist
+
+      - name: Check
+        run: |
+          set -eu
+          IMAGE=$(ls dist/*.AppImage)
+          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$IMAGE" --appimage-extract >/dev/null && cd - >/dev/null
+          ROOT=$RUNNER_TEMP/squashfs-root
+          # GTK, libadwaita and libghostty-vt from the bundle, nothing missing.
+          ldd "$ROOT/usr/bin/flickterm" | tee /dev/stderr | grep -q "libgtk-4.so.1 => $ROOT/"
+          ldd "$ROOT/usr/bin/flickterm" | grep -q "libadwaita-1.so.0 => $ROOT/"
+          ldd "$ROOT/usr/bin/flickterm" | grep -q "libghostty-vt.so.1 => $ROOT/"
+          ! ldd "$ROOT/usr/bin/flickterm" | grep -q "not found"
+          # It starts, and a terminal runs a command with the user's environment.
+          OUT=$RUNNER_TEMP/ran
+          timeout 60 xvfb-run -a dbus-run-session -- "$IMAGE" --gapplication-app-id=io.github.mfat.flickterm.AppImageCheck \
+            -e sh -c "env > $OUT" || true
+          test -s "$OUT"
+          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_APPIMAGE\|^APPDIR=" "$OUT"
+          echo "ran in a terminal; the shell's environment is the user's"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage-${{ matrix.arch }}
+          path: dist/*.AppImage
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [deb, rpm, arch]
+    needs: [deb, rpm, arch, appimage]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: '{deb,rpm,arch}-*'
+          pattern: '{deb,rpm,arch,appimage}-*'
           merge-multiple: true
       - name: Attach to the release
         env:

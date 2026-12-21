@@ -28,6 +28,10 @@ flick_autostart_program_path (void)
   uint32_t size = sizeof path;
   return _NSGetExecutablePath (path, &size) == 0 ? g_canonicalize_filename (path, NULL) : NULL;
 #elif defined(__linux__)
+  /* An AppImage runs from a mount that goes away: start the image itself. */
+  const char *appimage = g_getenv ("APPIMAGE");
+  if (appimage != NULL && g_path_is_absolute (appimage))
+    return g_strdup (appimage);
   return g_file_read_link ("/proc/self/exe", NULL);
 #else
   return NULL;

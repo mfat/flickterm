@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Points GTK at the bundle, then starts flickterm. What it changes is listed
+# in FLICKTERM_APPIMAGE_CHANGED (the old values in FLICKTERM_APPIMAGE_ORIG_*),
+# and flickterm gives the shells it starts the user's values back.
+set -eu
+SELF=$(readlink -f "$0")
+APPDIR=${APPDIR:-$(dirname "$SELF")}
+export APPDIR
+FLICKTERM_APPIMAGE_CHANGED=
+
+bundled() { # NAME VALUE
+  if eval "[ -n \"\${$1+set}\" ]"; then
+    eval "export FLICKTERM_APPIMAGE_ORIG_$1=\"\$$1\""
+  fi
+  FLICKTERM_APPIMAGE_CHANGED="$FLICKTERM_APPIMAGE_CHANGED:$1"
+  export "$1=$2"
+}
+
+bundled XDG_DATA_DIRS "$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+bundled GSETTINGS_SCHEMA_DIR "$APPDIR/usr/share/glib-2.0/schemas"
+bundled GIO_MODULE_DIR "$APPDIR/usr/lib/gio/modules"
+# The image loaders' cache names absolute paths: written for this mount.
+LOADERS="$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0"
+CACHE="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/flickterm/appimage"
+if [ -f "$LOADERS/loaders.cache.in" ] && mkdir -p "$CACHE" 2>/dev/null \
+   && sed "s|@APPDIR@|$APPDIR|g" "$LOADERS/loaders.cache.in" > "$CACHE/loaders.cache" 2>/dev/null; then
+  bundled GDK_PIXBUF_MODULEDIR "$LOADERS/loaders"
+  bundled GDK_PIXBUF_MODULE_FILE "$CACHE/loaders.cache"
+fi
+export FLICKTERM_APPIMAGE_CHANGED
+exec "$APPDIR/usr/bin/flickterm" "$@"
