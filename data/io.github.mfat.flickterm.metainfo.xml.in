@@ -8,8 +8,10 @@
   <summary>Your terminal, in an instant</summary>
   <description>
     <p>
-      flickterm is a fast-starting terminal built on Ghostty's terminal core.
-      New windows open in the running instance, so they appear at once.
+      flickterm is a terminal that opens new windows at once. It has tabs and
+      split views, profiles, a dropdown terminal on a hotkey, notifications when
+      long commands finish, hundreds of color themes, images, and plugins that
+      add side panels.
     </p>
   </description>
   <developer id="io.github.mfat">

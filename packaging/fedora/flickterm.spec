@@ -7,7 +7,7 @@
 Name:           flickterm
 Version:        0.1.2
 Release:        1%{?dist}
-Summary:        Terminal emulator with tabs, splits and plugins
+Summary:        Fast terminal with tabs, splits and plugins
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT AND OFL-1.1
 URL:            https://github.com/mfat/flickterm
@@ -40,11 +40,10 @@ Recommends:     python3-gobject
 %global _missing_build_ids_terminate_build 0
 
 %description
-flickterm is a GTK 4 terminal built on Ghostty's terminal engine
-(libghostty-vt): tabs, splits, profiles, session restore, a dropdown terminal
-on a global hotkey, shell integration for bash, zsh and fish, hundreds of
-themes, and plugins in C or Python that add side panels, bottom panels and
-tabs.
+flickterm is a terminal that opens new windows at once. It has tabs and split
+views, profiles, a dropdown terminal on a hotkey, notifications when long
+commands finish, hundreds of color themes, images, and plugins that add side
+panels.
 
 %prep
 %autosetup

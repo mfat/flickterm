@@ -32,12 +32,8 @@ Depends: ${shlibs:Depends},
          ${misc:Depends}
 Recommends: python3-gi,
             gir1.2-gtk-4.0
-Description: terminal emulator with tabs, splits and plugins
- flickterm is a GTK 4 terminal built on Ghostty's terminal engine
- (libghostty-vt): tabs, splits, profiles, session restore, a dropdown
- terminal on a global hotkey, shell integration for bash, zsh and fish,
- hundreds of themes, and plugins in C or Python that add side panels,
- bottom panels and tabs.
- .
- libghostty-vt is not in the archive yet, so a private copy comes with the
- package in /usr/lib/<triplet>/flickterm. Python plugins need python3-gi.
+Description: fast terminal with tabs, splits and plugins
+ flickterm is a terminal that opens new windows at once. It has tabs and
+ split views, profiles, a dropdown terminal on a hotkey, notifications when
+ long commands finish, hundreds of color themes, images, and plugins that
+ add side panels.
