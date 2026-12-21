@@ -40,6 +40,8 @@ struct _FlickPane
   gint64 command_start;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
+  char *launch_command;               /* started instead of the shell, or NULL */
+  char *title;                        /* shown: the program's, or a default */
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
   FlickApplication *app;              /* for a local cmdline's status; outlives us */
 };
@@ -115,12 +117,68 @@ on_exited (GtkGhosttyPty *pty, int status, FlickPane *self)
   g_signal_emit (self, signals[SIGNAL_EXITED], 0, status);
 }
 
+/* An OSC 7 URI's path, when it names this machine. */
+static char *
+local_path_from_uri (const char *uri)
+{
+  g_autofree char *hostname = NULL;
+  char *path = uri != NULL ? g_filename_from_uri (uri, &hostname, NULL) : NULL;
+
+  if (path != NULL && hostname != NULL && *hostname != '\0'
+      && g_ascii_strcasecmp (hostname, "localhost") != 0
+      && g_ascii_strcasecmp (hostname, g_get_host_name ()) != 0)
+    g_clear_pointer (&path, g_free);   /* a remote shell's directory (ssh) */
+  return path;
+}
+
+/* The title until a program sets one, as many shells' prompts never do: the
+ * command the pane was started with, else "user@host: directory", which is
+ * what Debian's and Ubuntu's prompts set, so theirs doesn't flash by. */
+static char *
+default_title (FlickPane *self)
+{
+  if (self->launch_command != NULL)
+    return g_strdup (self->launch_command);
+
+  /* Not the process's own directory: a shell just forked may still be in ours. */
+  g_autofree char *reported = local_path_from_uri (gtk_ghostty_terminal_get_current_directory_uri (self->terminal));
+  const char *path = reported != NULL ? reported : self->spawn_cwd;
+  if (path == NULL)
+    return NULL;
+
+  const char *home = g_get_home_dir ();
+  gsize home_length = strlen (home);
+  g_autofree char *shown = NULL;
+  if (home_length > 1 && strncmp (path, home, home_length) == 0
+      && (path[home_length] == '\0' || G_IS_DIR_SEPARATOR (path[home_length])))
+    shown = g_strconcat ("~", path + home_length, NULL);
+  else
+    shown = g_strdup (path);
+  g_autofree char *display = g_filename_display_name (shown);
+  g_autofree char *user = g_filename_display_name (g_get_user_name ());
+  g_auto (GStrv) host = g_strsplit (g_get_host_name (), ".", 2);   /* as \h in a prompt */
+  return g_strdup_printf ("%s@%s: %s", user, host[0] != NULL ? host[0] : "", display);
+}
+
+static void
+update_title (FlickPane *self)
+{
+  const char *set = gtk_ghostty_terminal_get_title (self->terminal);
+  g_autofree char *title = set != NULL && *set != '\0' ? g_strdup (set) : default_title (self);
+
+  if (g_strcmp0 (title, self->title) == 0)
+    return;
+  g_free (self->title);
+  self->title = g_steal_pointer (&title);
+  gtk_label_set_label (GTK_LABEL (self->title_label), self->title != NULL ? self->title : "Flickterm");
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+}
+
+/* The program's title or its directory changed. */
 static void
 on_title_changed (GtkGhosttyTerminal *terminal, GParamSpec *pspec, FlickPane *self)
 {
-  const char *title = flick_pane_get_title (self);
-  gtk_label_set_label (GTK_LABEL (self->title_label), title != NULL ? title : "Flickterm");
-  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+  update_title (self);
 }
 
 /* The header's buttons act on this pane, whichever has focus. Closing and
@@ -440,6 +498,8 @@ static void
 flick_pane_finalize (GObject *object)
 {
   g_free (FLICK_PANE (object)->spawn_cwd);
+  g_free (FLICK_PANE (object)->launch_command);
+  g_free (FLICK_PANE (object)->title);
   g_free (FLICK_PANE (object)->command);
   flick_profile_free (FLICK_PANE (object)->profile);
   G_OBJECT_CLASS (flick_pane_parent_class)->finalize (object);
@@ -531,6 +591,7 @@ flick_pane_init (FlickPane *self)
   self->terminal = GTK_GHOSTTY_TERMINAL (gtk_ghostty_terminal_new ());
   g_signal_connect (flick_appearance_get_default (), "changed", G_CALLBACK (on_appearance_changed), self);
   g_signal_connect (self->terminal, "notify::title", G_CALLBACK (on_title_changed), self);
+  g_signal_connect (self->terminal, "notify::current-directory-uri", G_CALLBACK (on_title_changed), self);
   g_signal_connect (self->terminal, "shell-prompt", G_CALLBACK (on_shell_prompt), self);
   g_signal_connect (self->terminal, "command-started", G_CALLBACK (on_command_started), self);
   g_signal_connect (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self);
@@ -637,6 +698,11 @@ flick_pane_new_with_profile (const char * const *command,
       if (profile->directory != NULL && *profile->directory != '\0')
         cwd = profile->directory;
     }
+  if (command != NULL && command[0] != NULL)
+    {
+      g_autofree char *line = g_strjoinv (" ", (char **) command);
+      self->launch_command = g_utf8_make_valid (line, -1);
+    }
   g_autofree char *shell = NULL;
   g_auto (GStrv) env = child_environment (envp);
   const char *shell_argv[2] = { NULL, NULL };
@@ -694,6 +760,7 @@ flick_pane_new_with_profile (const char * const *command,
                                          gtk_ghostty_terminal_get_rows (self->terminal),
                                          &error);
     }
+  update_title (self);
   if (self->pty == NULL)
     {
       g_autofree char *message = g_strdup_printf ("flickterm: cannot run %s: %s\r\n",
@@ -716,22 +783,7 @@ flick_pane_get_terminal (FlickPane *self)
 const char *
 flick_pane_get_title (FlickPane *self)
 {
-  const char *title = gtk_ghostty_terminal_get_title (self->terminal);
-  return title != NULL && *title != '\0' ? title : NULL;
-}
-
-/* An OSC 7 URI's path, when it names this machine. */
-static char *
-local_path_from_uri (const char *uri)
-{
-  g_autofree char *hostname = NULL;
-  char *path = uri != NULL ? g_filename_from_uri (uri, &hostname, NULL) : NULL;
-
-  if (path != NULL && hostname != NULL && *hostname != '\0'
-      && g_ascii_strcasecmp (hostname, "localhost") != 0
-      && g_ascii_strcasecmp (hostname, g_get_host_name ()) != 0)
-    g_clear_pointer (&path, g_free);   /* a remote shell's directory (ssh) */
-  return path;
+  return self->title;
 }
 
 char *

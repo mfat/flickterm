@@ -20,7 +20,8 @@ G_DECLARE_FINAL_TYPE (FlickPane, flick_pane, FLICK, PANE, AdwBin)
  * code, exit code, duration in ms) when a command finishes (shell
  * integration); "notify-request" (title, body) when its program asks for a
  * desktop notification.
- * Property "title": the terminal's title. */
+ * Property "title": the title the terminal's program set, else the command
+ * the pane was started with, else the user, host and directory. */
 FlickPane          *flick_pane_new               (const char * const *command,
                                                   const char * const *envp,
                                                   const char         *cwd);

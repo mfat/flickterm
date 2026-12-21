@@ -80,6 +80,11 @@ def run_shell(flickterm: str, shell: str, check) -> None:
                         "--method", "org.gtk.Actions.Activate", action_name, parameter, "{}"],
                        capture_output=True, timeout=10)
 
+    def window_title() -> str:
+        found = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "flickterm", "getwindowname"],
+                               capture_output=True, text=True)
+        return found.stdout.strip()
+
     def type_line(text: str) -> None:
         subprocess.run(["xdotool", "type", "--delay", "15", text], check=True)
         subprocess.run(["xdotool", "key", "Return"], check=True)
@@ -95,6 +100,14 @@ def run_shell(flickterm: str, shell: str, check) -> None:
         check(f"{name}: the user's startup file still runs", ok)
         # Type only at the prompt: earlier keys go to the shell's start-up.
         check(f"{name}: the prompt is marked", wait_for(lambda: "shell prompt" in logged(), 20))
+        # The throwaway startup files set no title, so bash and zsh show
+        # flickterm's own; fish sets one itself.
+        titled = lambda directory: (window_title() not in ("", "Flickterm") if name == "fish"
+                                    else window_title().endswith(f": {directory}"))
+        ok = wait_for(lambda: titled("~"))
+        if not ok:
+            print(f"     {name}: title: {window_title()!r}")
+        check(f"{name}: a new window's title says where the shell is", ok)
         type_line("sleep 0.3; false")
         ok = wait_for(lambda: 'command started: "sleep 0.3; false"' in logged())
         if not ok:
@@ -107,6 +120,8 @@ def run_shell(flickterm: str, shell: str, check) -> None:
         action("new-tab")   # look away: the command finishes in a tab not selected
         check(f"{name}: a command that ends in a tab you are not looking at notifies",
               wait_for(lambda: "notification: Command finished" in logged()))
+        action("select-tab", "[<1>]")
+        check(f"{name}: the title follows the shell's directory", wait_for(lambda: titled(tempfile.gettempdir())))
         shells = set(children(flick.pid))
         action("select-tab", "[<1>]")   # back to the shell that went to the temporary directory
         action("new-tab")
