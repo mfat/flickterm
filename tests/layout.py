@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 APP = f"io.github.mfat.flickterm.Layout{os.getpid()}"
@@ -59,11 +60,12 @@ def main() -> int:
         print("skipped: needs Linux and gdbus")
         return 77
     flickterm = sys.argv[1]
-    env = dict(os.environ, SHELL="/bin/sh")
+    env = dict(os.environ, SHELL="/bin/sh", G_MESSAGES_DEBUG="flickterm")
+    log = tempfile.NamedTemporaryFile(mode="w+", prefix="flickterm-layout-", suffix=".log")
     # The first pane runs a job in the foreground (an interactive sh with
-    # job control), so closing it must ask first.
+    # job control), so closing it must ask first. It prints a word to find.
     app = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "-e",
-                            "/bin/sh", "-i", "-c", "sleep 120"], env=env)
+                            "/bin/sh", "-i", "-c", "echo needle-4711; sleep 120"], env=env, stdout=log, stderr=log)
     failures = []
 
     def check(name: str, ok: bool) -> None:
@@ -76,6 +78,26 @@ def main() -> int:
 
     try:
         check("window starts with one terminal", shells(1) and wait_for(lambda: action("zoom-reset")))
+        # Read through a file of our own: seeking flickterm's would move
+        # where it writes (one shared file position).
+        def logged() -> str:
+            with open(log.name) as handle:
+                return handle.read()
+
+        def found(text: str) -> bool:
+            return f'find: "{text}" found' in logged()
+
+        def not_found(text: str) -> bool:
+            return f'find: "{text}" not found' in logged()
+
+        # (GLib writes debug messages to standard output.)
+        check("find finds text in the terminal",
+              action("find-text", "[<'needle-4711'>]") and wait_for(lambda: found("needle-4711")))
+        check("find reports text that is not there",
+              action("find-text", "[<'no-such-text'>]") and wait_for(lambda: not_found("no-such-text")))
+        check("a regular-expression-looking pattern is found as text by default",
+              action("find-text", "[<'needle-47.1'>]") and wait_for(lambda: not_found("needle-47.1")))
+        action("find-text", "[<''>]")
         check("split right adds a terminal", action("split-right") and shells(2))
         check("split down adds a terminal", action("split-down") and shells(3))
         for name, parameter in [("focus", "[<'left'>]"), ("focus", "[<'up'>]"), ("resize", "[<'right'>]"),

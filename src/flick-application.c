@@ -512,6 +512,8 @@ static const char css[] =
   ".pane-header button, .pane-header splitbutton > button, .pane-header splitbutton > menubutton > button"
   "  { min-height: 20px; min-width: 20px; padding: 1px 3px; }"
   ".pane-dim { background-color: alpha(black, 0.3); }"
+  ".find-box { margin-top: 6px; padding: 4px; border-radius: 12px;"
+  "  background-color: @popover_bg_color; box-shadow: 0 2px 8px alpha(black, 0.3); }"
 #ifdef __APPLE__
   /* GTK 4.22 on macOS can leave parts of a window unpainted when it has no
    * rounded clip at the top of its render tree, which libadwaita drops by

@@ -64,6 +64,7 @@ gsettings set io.github.mfat.flickterm run-in-background true    # stay running,
 | Move terminal to a new tab / window | Ctrl+Alt+Shift+T / Ctrl+Alt+Shift+N |
 | Close terminal (asks if a program runs) | Ctrl+Shift+W |
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V |
+| Find (then Enter: older, Shift+Enter: newer, Esc: close) | Ctrl+Shift+F |
 | Preferences | Ctrl+, |
 | Fullscreen (bars come back at the top edge) | F11 |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |

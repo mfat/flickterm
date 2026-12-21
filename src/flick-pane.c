@@ -26,6 +26,9 @@ struct _FlickPane
   GtkWidget *title_label;
   AdwSplitButton *zoom_button;
   GtkWidget *dim;                     /* over the terminal while inactive */
+  GtkRevealer *find_revealer;         /* the find box, top right */
+  GtkSearchEntry *find_entry;
+  GtkToggleButton *find_regex, *find_case;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
@@ -118,6 +121,165 @@ pane_action (GtkWidget *widget, const char *action_name, GVariant *parameter)
     flick_window_move_pane (FLICK_WINDOW (root), self, FALSE);
   else if (g_str_equal (action_name, "pane.to-window"))
     flick_window_move_pane (FLICK_WINDOW (root), self, TRUE);
+}
+
+/* Find: gtkghostty searches, selects the hit and scrolls to it. "Up" is
+ * older output, the usual direction in a terminal. */
+
+static void
+find_set_error (FlickPane *self, gboolean error, const char *tooltip)
+{
+  if (error)
+    gtk_widget_add_css_class (GTK_WIDGET (self->find_entry), "error");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (self->find_entry), "error");
+  gtk_widget_set_tooltip_text (GTK_WIDGET (self->find_entry), tooltip);
+}
+
+gboolean
+flick_pane_find (FlickPane  *self,
+                 const char *text,
+                 gboolean    backwards)
+{
+  gboolean found = FALSE, valid = TRUE;
+
+  if (text == NULL || *text == '\0')
+    {
+      gtk_ghostty_terminal_search_set_pattern (self->terminal, NULL, FALSE, FALSE);
+      find_set_error (self, FALSE, NULL);
+      return FALSE;
+    }
+  valid = gtk_ghostty_terminal_search_set_pattern (self->terminal, text,
+                                                   gtk_toggle_button_get_active (self->find_regex),
+                                                   gtk_toggle_button_get_active (self->find_case));
+  found = gtk_ghostty_terminal_search_find (self->terminal, backwards);
+  find_set_error (self, !found || !valid,
+                  !valid ? _("Not a valid regular expression: searching for the text")
+                  : !found ? _("No results") : NULL);
+  g_debug ("find: \"%s\" %s", text, found ? "found" : "not found");
+  return found;
+}
+
+static void
+find_step (FlickPane *self, gboolean backwards)
+{
+  flick_pane_find (self, gtk_editable_get_text (GTK_EDITABLE (self->find_entry)), backwards);
+}
+
+static void on_find_changed (GtkSearchEntry *entry, FlickPane *self)    { find_step (self, TRUE); }
+static void on_find_activate (GtkSearchEntry *entry, FlickPane *self)   { find_step (self, TRUE); }
+static void on_find_previous (GtkSearchEntry *entry, FlickPane *self)   { find_step (self, TRUE); }
+static void on_find_next (GtkSearchEntry *entry, FlickPane *self)       { find_step (self, FALSE); }
+static void on_find_option (GtkToggleButton *button, FlickPane *self)   { find_step (self, TRUE); }
+static void on_find_up (GtkButton *button, FlickPane *self)             { find_step (self, TRUE); }
+static void on_find_down (GtkButton *button, FlickPane *self)           { find_step (self, FALSE); }
+
+void
+flick_pane_find_stop (FlickPane *self)
+{
+  gtk_revealer_set_reveal_child (self->find_revealer, FALSE);
+  gtk_ghostty_terminal_search_set_pattern (self->terminal, NULL, FALSE, FALSE);
+  gtk_widget_grab_focus (GTK_WIDGET (self->terminal));
+}
+
+static void
+on_find_stop (GtkSearchEntry *entry, FlickPane *self)
+{
+  flick_pane_find_stop (self);
+}
+
+static void
+on_find_close (GtkButton *button, FlickPane *self)
+{
+  flick_pane_find_stop (self);
+}
+
+/* Shift+Enter: down (Enter, from "activate", goes up). */
+static gboolean
+on_find_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
+             GdkModifierType state, FlickPane *self)
+{
+  if ((keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) && (state & GDK_SHIFT_MASK))
+    {
+      find_step (self, FALSE);
+      return GDK_EVENT_STOP;
+    }
+  return GDK_EVENT_PROPAGATE;
+}
+
+void
+flick_pane_find_start (FlickPane *self)
+{
+  g_autofree char *selected = gtk_ghostty_terminal_get_selected_text (self->terminal);
+
+  /* A one-line selection is what to look for. */
+  if (selected != NULL && *selected != '\0' && strchr (selected, '\n') == NULL)
+    gtk_editable_set_text (GTK_EDITABLE (self->find_entry), selected);
+  gtk_revealer_set_reveal_child (self->find_revealer, TRUE);
+  gtk_widget_grab_focus (GTK_WIDGET (self->find_entry));
+  gtk_editable_select_region (GTK_EDITABLE (self->find_entry), 0, -1);
+}
+
+static GtkWidget *
+find_icon_button (const char *icon, const char *tooltip, GCallback callback, FlickPane *self)
+{
+  GtkWidget *button = gtk_button_new_from_icon_name (icon);
+  gtk_widget_set_tooltip_text (button, tooltip);
+  gtk_widget_add_css_class (button, "flat");
+  g_signal_connect (button, "clicked", callback, self);
+  return button;
+}
+
+static GtkToggleButton *
+find_toggle (const char *label, const char *tooltip, FlickPane *self)
+{
+  GtkWidget *button = gtk_toggle_button_new_with_label (label);
+  gtk_widget_set_tooltip_text (button, tooltip);
+  gtk_widget_add_css_class (button, "flat");
+  gtk_widget_add_css_class (button, "monospace");
+  g_signal_connect (button, "toggled", G_CALLBACK (on_find_option), self);
+  return GTK_TOGGLE_BUTTON (button);
+}
+
+static GtkWidget *
+build_find (FlickPane *self)
+{
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 2);
+  gtk_widget_add_css_class (box, "toolbar");
+  gtk_widget_add_css_class (box, "find-box");
+
+  self->find_entry = GTK_SEARCH_ENTRY (gtk_search_entry_new ());
+  gtk_search_entry_set_placeholder_text (self->find_entry, _("Find"));
+  gtk_widget_set_size_request (GTK_WIDGET (self->find_entry), 220, -1);
+  g_signal_connect (self->find_entry, "search-changed", G_CALLBACK (on_find_changed), self);
+  g_signal_connect (self->find_entry, "activate", G_CALLBACK (on_find_activate), self);
+  g_signal_connect (self->find_entry, "previous-match", G_CALLBACK (on_find_previous), self);
+  g_signal_connect (self->find_entry, "next-match", G_CALLBACK (on_find_next), self);
+  g_signal_connect (self->find_entry, "stop-search", G_CALLBACK (on_find_stop), self);
+  GtkEventController *keys = gtk_event_controller_key_new ();
+  gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
+  g_signal_connect (keys, "key-pressed", G_CALLBACK (on_find_key), self);
+  gtk_widget_add_controller (GTK_WIDGET (self->find_entry), keys);
+  gtk_box_append (GTK_BOX (box), GTK_WIDGET (self->find_entry));
+
+  self->find_regex = find_toggle (".*", _("Regular Expression"), self);
+  self->find_case = find_toggle ("Aa", _("Match Case"), self);
+  gtk_box_append (GTK_BOX (box), GTK_WIDGET (self->find_regex));
+  gtk_box_append (GTK_BOX (box), GTK_WIDGET (self->find_case));
+  gtk_box_append (GTK_BOX (box), find_icon_button ("go-up-symbolic", _("Previous (Older)"),
+                                                   G_CALLBACK (on_find_up), self));
+  gtk_box_append (GTK_BOX (box), find_icon_button ("go-down-symbolic", _("Next (Newer)"),
+                                                   G_CALLBACK (on_find_down), self));
+  gtk_box_append (GTK_BOX (box), find_icon_button ("window-close-symbolic", _("Close"),
+                                                   G_CALLBACK (on_find_close), self));
+
+  self->find_revealer = GTK_REVEALER (gtk_revealer_new ());
+  gtk_revealer_set_transition_type (self->find_revealer, GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+  gtk_revealer_set_child (self->find_revealer, box);
+  gtk_widget_set_halign (GTK_WIDGET (self->find_revealer), GTK_ALIGN_END);
+  gtk_widget_set_valign (GTK_WIDGET (self->find_revealer), GTK_ALIGN_START);
+  gtk_widget_set_margin_end (GTK_WIDGET (self->find_revealer), 18);   /* clear of the scrollbar */
+  return GTK_WIDGET (self->find_revealer);
 }
 
 static GtkWidget *
@@ -287,6 +449,7 @@ flick_pane_init (FlickPane *self)
   GtkWidget *overlay = gtk_overlay_new ();
   gtk_overlay_set_child (GTK_OVERLAY (overlay), scrolled);
   gtk_overlay_add_overlay (GTK_OVERLAY (overlay), self->dim);
+  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), build_find (self));
 
   GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   self->header = build_header (self);

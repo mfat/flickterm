@@ -9,6 +9,7 @@
 static const FlickShortcut defaults[] = {
   { "win.copy",            "<Control><Shift>c",                         N_("Copy") },
   { "win.paste",           "<Control><Shift>v",                         N_("Paste") },
+  { "win.find",            "<Control><Shift>f",                         N_("Find") },
   { "win.zoom-in",         "<Control>plus|<Control>equal|<Control>KP_Add", N_("Zoom In") },
   { "win.zoom-out",        "<Control>minus|<Control>KP_Subtract",       N_("Zoom Out") },
   { "win.zoom-reset",      "<Control>0|<Control>KP_0",                  N_("Reset Zoom") },

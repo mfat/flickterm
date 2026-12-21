@@ -507,6 +507,23 @@ zoom_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 }
 
 static void
+find_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  if (pane != NULL)
+    flick_pane_find_start (pane);
+}
+
+/* find-text(s): find without the box (scripts, tests). */
+static void
+find_text_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  if (pane != NULL)
+    flick_pane_find (pane, g_variant_get_string (parameter, NULL), TRUE);
+}
+
+static void
 new_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   FlickWindow *self = user_data;
@@ -702,6 +719,8 @@ static const GActionEntry window_actions[] = {
   { .name = "zoom-out", .activate = zoom_activated },
   { .name = "zoom-reset", .activate = zoom_activated },
   { .name = "new-tab", .activate = new_tab_activated },
+  { .name = "find", .activate = find_activated },
+  { .name = "find-text", .activate = find_text_activated, .parameter_type = "s" },
   { .name = "split-right", .activate = split_activated },
   { .name = "split-down", .activate = split_activated },
   { .name = "split-auto", .activate = split_activated },
