@@ -78,10 +78,15 @@ static PeasEngine *engine;
 static char *
 installed_path (const char *path)
 {
-#ifdef __linux__
+#if defined(G_OS_WIN32) || defined(__linux__)
+# ifdef G_OS_WIN32
+  /* The folder above bin\, wherever the installer put it. */
+  g_autofree char *prefix = g_win32_get_package_installation_directory_of_module (NULL);
+# else
   g_autofree char *exe = g_file_read_link ("/proc/self/exe", NULL);
   g_autofree char *bin = exe != NULL ? g_path_get_dirname (exe) : NULL;
   g_autofree char *prefix = bin != NULL ? g_path_get_dirname (bin) : NULL;
+# endif
 
   if (prefix != NULL && g_str_has_prefix (path, PREFIX) && g_strcmp0 (prefix, PREFIX) != 0)
     {

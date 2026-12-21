@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// flickterm.exe's icon (Explorer, the taskbar, Alt+Tab).
+1 ICON "flickterm.ico"

@@ -66,6 +66,11 @@ def main() -> int:
     shells = lambda: len(children(flick.pid))
     try:
         check("one terminal to start with", wait_for(lambda: shells() == 1, 10))
+        # The shell can start before the window takes keys: wait for it to
+        # be shown and give it the focus, or the first key is lost.
+        subprocess.run(["xdotool", "search", "--sync", "--onlyvisible", "--class", "flickterm",
+                        "windowfocus", "--sync"], timeout=15, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.5)
         keys("ctrl+shift+t")
         check("the default Ctrl+Shift+T opens a tab", wait_for(lambda: shells() == 2))

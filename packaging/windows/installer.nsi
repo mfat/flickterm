@@ -1,0 +1,88 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; flickterm's installer: per user (no administrator rights), into
+; %LOCALAPPDATA%\Programs\flickterm, with a Start menu entry and an
+; uninstaller. Built by build-installer.sh:
+;   makensis /DVERSION=0.1.0 /DSOURCE=<staged folder> /DOUTFILE=<setup.exe> installer.nsi
+Unicode true
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+
+!ifndef VERSION
+  !error "pass /DVERSION=..."
+!endif
+!ifndef SOURCE
+  !error "pass /DSOURCE=<the staged flickterm folder>"
+!endif
+!ifndef OUTFILE
+  !define OUTFILE "flickterm-${VERSION}-windows-x86_64-setup.exe"
+!endif
+
+!define APP_ID "flickterm"
+!define APP_NAME "flickterm"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
+
+Name "${APP_NAME} ${VERSION}"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\Programs\${APP_ID}"
+InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+
+!define MUI_ICON "${__FILEDIR__}\flickterm.ico"
+!define MUI_UNICON "${__FILEDIR__}\flickterm.ico"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\bin\flickterm.exe"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${SOURCE}\COPYING.txt"
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "${APP_NAME} installer"
+VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
+
+Section "flickterm"
+  ; A clean folder: files of an older version must not linger next to the new DLLs.
+  RMDir /r "$INSTDIR\bin"
+  RMDir /r "$INSTDIR\lib"
+  RMDir /r "$INSTDIR\share"
+  SetOutPath "$INSTDIR"
+  File /r "${SOURCE}\*"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\bin\flickterm.exe"
+
+  WriteRegStr HKCU "Software\${APP_ID}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\bin\flickterm.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "flickterm contributors"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/mfat/flickterm"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" "$0"
+SectionEnd
+
+Section "Uninstall"
+  Delete "$SMPROGRAMS\${APP_NAME}.lnk"
+  RMDir /r "$INSTDIR\bin"
+  RMDir /r "$INSTDIR\lib"
+  RMDir /r "$INSTDIR\share"
+  Delete "$INSTDIR\COPYING.txt"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  DeleteRegKey HKCU "Software\${APP_ID}"
+  ; The login item (Preferences > Behavior > Run in Background), if it was on.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.mfat.flickterm"
+SectionEnd

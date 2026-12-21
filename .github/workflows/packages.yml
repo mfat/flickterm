@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # As in ci.yml: gtkghostty's pinned libghostty-vt build for Windows and macOS.
+  GTKGHOSTTY_COMMIT: d954801b15b2ed497bb179002d15b1b548257353
+
 jobs:
   deb:
     # Built on Ubuntu 24.04, the oldest release flickterm supports; the
@@ -195,15 +199,82 @@ jobs:
           name: appimage-${{ matrix.arch }}
           path: dist/*.AppImage
 
+  windows:
+    # packaging/windows/build-installer.sh in MSYS2 UCRT64, then installed
+    # silently, started, and uninstalled.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: _deps/ghostty-vt
+          key: ghostty-vt-windows-gnu-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: python _gtkghostty/packaging/windows/build-libghostty-vt.py --prefix "$PWD\_deps\ghostty-vt"
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p nsis:p
+            libpeas2:p gobject-introspection:p librsvg:p adwaita-icon-theme:p gdk-pixbuf2:p
+
+      - name: Build
+        run: packaging/windows/build-installer.sh _deps/ghostty-vt dist
+
+      - name: Check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem dist\*-setup.exe).FullName
+          $dir = "$env:RUNNER_TEMP\flickterm-installed"
+          Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\bin\flickterm.exe")) { throw "not installed" }
+          # It starts, and a terminal runs a command.
+          $ran = "$env:RUNNER_TEMP\ran.txt"
+          $p = Start-Process -FilePath "$dir\bin\flickterm.exe" -PassThru `
+                 -ArgumentList '--gapplication-app-id=io.github.mfat.flickterm.InstallerCheck', '-e', 'cmd.exe', '/c', "echo ok> `"$ran`""
+          $deadline = (Get-Date).AddSeconds(60)
+          while (-not (Test-Path $ran) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
+          Write-Output "ran a command in a terminal"
+          # The uninstaller takes it all away.
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\bin") { throw "uninstall left files" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist/*-setup.exe
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [deb, rpm, arch, appimage]
+    needs: [deb, rpm, arch, appimage, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: '{deb,rpm,arch,appimage}-*'
+          pattern: '{deb,rpm,arch,appimage,windows}-*'
           merge-multiple: true
       - name: Attach to the release
         env:

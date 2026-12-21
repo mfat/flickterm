@@ -76,7 +76,9 @@ for f in "$APPDIR"/usr/lib/gio/modules/*.so; do set_rpath '$ORIGIN/../..' "$f"; 
 
 log "data"
 # The loaders' cache, with the mount point filled in by AppRun.
-GDK_PIXBUF_MODULEDIR=$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders gdk-pixbuf-query-loaders \
+# (Debian keeps the tool out of PATH; pkg-config knows where.)
+QUERY_LOADERS=$(command -v gdk-pixbuf-query-loaders || pkg-config --variable=gdk_pixbuf_query_loaders gdk-pixbuf-2.0)
+GDK_PIXBUF_MODULEDIR=$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders "$QUERY_LOADERS" \
   | sed "s|$APPDIR|@APPDIR@|g" > "$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.in"
 cp /usr/share/glib-2.0/schemas/org.gtk.gtk4.*.xml "$APPDIR/usr/share/glib-2.0/schemas/"
 glib-compile-schemas "$APPDIR/usr/share/glib-2.0/schemas"

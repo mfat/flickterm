@@ -7,7 +7,8 @@ plugin_api_lib = shared_library('flickterm-plugin-1',
   dependencies: [gtk],
   gnu_symbol_visibility: 'hidden',
   install: true,
-  install_dir: private_libdir,
+  # Windows finds DLLs beside the .exe; elsewhere it is private (RUNPATH).
+  install_dir: host_machine.system() == 'windows' ? get_option('bindir') : private_libdir,
   kwargs: host_machine.system() == 'windows' ? {} : {'soversion': '0'},
 )
 plugin_api_dep = declare_dependency(

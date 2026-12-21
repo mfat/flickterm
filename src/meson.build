@@ -42,8 +42,15 @@ elif host_machine.system() != 'windows'
   private_rpath = '$ORIGIN' / '..' / private_libdir
 endif
 
+win_icon = []
+if host_machine.system() == 'windows'
+  win_icon = import('windows').compile_resources(meson.project_source_root() / 'packaging' / 'windows' / 'flickterm.rc',
+    include_directories: include_directories('../packaging/windows'))
+endif
+
 flickterm_exe = executable('flickterm',
   resources,
+  win_icon,
   'main.c',
   'flick-appearance.c',
   'flick-application.c',
