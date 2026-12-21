@@ -40,7 +40,7 @@ Recommends:     python3-gobject
 %global _missing_build_ids_terminate_build 0
 
 %description
-flickterm is a fast, modern terminal for Linux, Windows and macOS.
+Flickterm is a fast, modern terminal for Linux, Windows and macOS.
 
 - Tabs and split views, all driven from the keyboard
 - A dropdown terminal that slides in with a single key

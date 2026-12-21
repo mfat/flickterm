@@ -19,7 +19,7 @@ Unicode true
 !endif
 
 !define APP_ID "flickterm"
-!define APP_NAME "flickterm"
+!define APP_NAME "Flickterm"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
 
 Name "${APP_NAME} ${VERSION}"

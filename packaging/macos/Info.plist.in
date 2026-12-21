@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>io.github.mfat.flickterm</string>
-  <key>CFBundleName</key><string>flickterm</string>
-  <key>CFBundleDisplayName</key><string>flickterm</string>
+  <key>CFBundleName</key><string>Flickterm</string>
+  <key>CFBundleDisplayName</key><string>Flickterm</string>
   <key>CFBundleExecutable</key><string>flickterm</string>
   <key>CFBundleIconFile</key><string>flickterm</string>
   <key>CFBundlePackageType</key><string>APPL</string>

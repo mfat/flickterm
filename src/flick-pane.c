@@ -119,7 +119,7 @@ static void
 on_title_changed (GtkGhosttyTerminal *terminal, GParamSpec *pspec, FlickPane *self)
 {
   const char *title = flick_pane_get_title (self);
-  gtk_label_set_label (GTK_LABEL (self->title_label), title != NULL ? title : "flickterm");
+  gtk_label_set_label (GTK_LABEL (self->title_label), title != NULL ? title : "Flickterm");
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
 }
 
@@ -310,7 +310,7 @@ build_header (FlickPane *self)
   GtkWidget *header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 2);
   gtk_widget_add_css_class (header, "pane-header");
 
-  self->title_label = gtk_label_new ("flickterm");
+  self->title_label = gtk_label_new ("Flickterm");
   gtk_label_set_ellipsize (GTK_LABEL (self->title_label), PANGO_ELLIPSIZE_END);
   gtk_label_set_xalign (GTK_LABEL (self->title_label), 0.0f);
   gtk_widget_set_hexpand (self->title_label, TRUE);

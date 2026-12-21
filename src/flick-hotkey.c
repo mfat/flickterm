@@ -218,7 +218,7 @@ add_desktop_file (void)
   quoted = g_shell_quote (exe);
   contents = g_strdup_printf ("[Desktop Entry]\n"
                               "Type=Application\n"
-                              "Name=flickterm\n"
+                              "Name=Flickterm\n"
                               "Comment=%s\n"
                               "Exec=%s\n"
                               "Icon=" APP_ID "\n"

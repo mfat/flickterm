@@ -231,7 +231,7 @@ create (FlickApplication *app)
       g_debug ("dropdown: Wayland without layer-shell: %s", overlay ? "overlay" : "XWayland");
     }
 
-  gtk_window_set_title (GTK_WINDOW (window), _("flickterm (dropdown)"));
+  gtk_window_set_title (GTK_WINDOW (window), _("Flickterm (dropdown)"));
   gtk_widget_add_css_class (GTK_WIDGET (window), "dropdown");
 #ifdef HAVE_GTK4_LAYER_SHELL
   /* Wayland compositors with layer-shell (KDE, wlroots; not GNOME): a

@@ -302,7 +302,7 @@ const char *
 flick_tab_get_title (FlickTab *self)
 {
   const char *title = self->active != NULL ? flick_pane_get_title (self->active) : NULL;
-  return title != NULL ? title : "flickterm";
+  return title != NULL ? title : "Flickterm";
 }
 
 GList *

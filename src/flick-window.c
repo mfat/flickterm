@@ -485,7 +485,7 @@ on_notify_request (FlickTab *tab, FlickPane *pane, const char *title, const char
 {
   if (pane_is_seen (self, tab, pane))
     return;
-  g_autofree char *heading = g_strdup_printf ("%s — %s", title != NULL && *title != '\0' ? title : "flickterm",
+  g_autofree char *heading = g_strdup_printf ("%s — %s", title != NULL && *title != '\0' ? title : "Flickterm",
                                               flick_tab_get_title (tab));
   flick_application_notify (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))),
                             pane, heading, body != NULL ? body : "");
@@ -1251,7 +1251,7 @@ build_menu_button (void)
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
   g_menu_append (about, _("_Preferences"), "app.preferences");
-  g_menu_append (about, _("About flickterm"), "app.about");
+  g_menu_append (about, _("About Flickterm"), "app.about");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (about));
@@ -1331,7 +1331,7 @@ flick_window_init (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
-  gtk_window_set_title (GTK_WINDOW (self), "flickterm");
+  gtk_window_set_title (GTK_WINDOW (self), "Flickterm");
   g_signal_connect (self, "notify::default-width", G_CALLBACK (on_resized), self);
   g_signal_connect (self, "notify::default-height", G_CALLBACK (on_resized), self);
   /* No default size: a new window takes its terminal's natural size, the
