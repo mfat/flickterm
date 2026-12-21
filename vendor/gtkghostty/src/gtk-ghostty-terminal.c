@@ -81,6 +81,7 @@ struct _GtkGhosttyTerminal
 
   GtkIMContext *im;
   GMenuModel *context_menu_model;
+  guint padding_x, padding_y;    /* around the grid, in the background color */
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
@@ -165,6 +166,8 @@ enum
   PROP_WHEEL_SCROLL_LINES,
   PROP_OPTION_AS_ALT,
   PROP_CONTEXT_MENU_MODEL,
+  PROP_PADDING_X,
+  PROP_PADDING_Y,
   N_PROPS,
   /* GtkScrollable, overridden */
   PROP_HADJUSTMENT = N_PROPS,
@@ -617,13 +620,13 @@ gtk_ghostty_terminal_measure (GtkWidget *widget, GtkOrientation orientation, int
   ensure_metrics (self);
   if (orientation == GTK_ORIENTATION_HORIZONTAL)
     {
-      *minimum = self->cell_width;
-      *natural = self->cell_width * DEFAULT_COLUMNS;
+      *minimum = self->cell_width + 2 * (int) self->padding_x;
+      *natural = self->cell_width * DEFAULT_COLUMNS + 2 * (int) self->padding_x;
     }
   else
     {
-      *minimum = self->cell_height;
-      *natural = self->cell_height * DEFAULT_ROWS;
+      *minimum = self->cell_height + 2 * (int) self->padding_y;
+      *natural = self->cell_height * DEFAULT_ROWS + 2 * (int) self->padding_y;
     }
 }
 
@@ -632,7 +635,8 @@ gtk_ghostty_terminal_size_allocate (GtkWidget *widget, int width, int height, in
 {
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
   ensure_metrics (self);
-  apply_grid_size (self, MAX (1, width / self->cell_width), MAX (1, height / self->cell_height));
+  apply_grid_size (self, MAX (1, (width - 2 * (int) self->padding_x) / self->cell_width),
+                   MAX (1, (height - 2 * (int) self->padding_y) / self->cell_height));
   if (self->context_menu != NULL)
     gtk_popover_present (GTK_POPOVER (self->context_menu));
 }
@@ -1220,7 +1224,8 @@ layout_preedit (GtkGhosttyTerminal *self, int cursor_x, int cursor_y, int *caret
 static void
 tell_im_location (GtkGhosttyTerminal *self, int x, int y)
 {
-  GdkRectangle rect = { x * self->cell_width, y * self->cell_height, self->cell_width, self->cell_height };
+  GdkRectangle rect = { (int) self->padding_x + x * self->cell_width, (int) self->padding_y + y * self->cell_height,
+                        self->cell_width, self->cell_height };
   if (rect.x == self->im_location.x && rect.y == self->im_location.y
       && rect.width == self->im_location.width && rect.height == self->im_location.height)
     return;
@@ -1438,6 +1443,9 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
   ghostty_render_state_clean (self->render_state);
 
   append_rect (snapshot, &bg, 0, 0, (float) gtk_widget_get_width (widget), (float) gtk_widget_get_height (widget));
+  /* The grid inside the padding (which the background above fills). */
+  gtk_snapshot_save (snapshot);
+  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT ((float) self->padding_x, (float) self->padding_y));
 
   if (self->hover_row >= 0)
     {
@@ -1498,6 +1506,7 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
     }
   if (!draw_preedit (self, snapshot, &fg, &bg))
     draw_cursor (self, snapshot, &colors, &fg, &bg);
+  gtk_snapshot_restore (snapshot);
 }
 
 /* ---------------------------------------------------------------- input */
@@ -1945,6 +1954,15 @@ reporting_mouse (GtkGhosttyTerminal *self, GdkModifierType state)
   return tracking && !(state & GDK_SHIFT_MASK);
 }
 
+/* Widget coordinates to the grid's (inside the padding): every pointer
+ * position is turned once, where it comes in. */
+static void
+to_grid (GtkGhosttyTerminal *self, double *x, double *y)
+{
+  *x -= self->padding_x;
+  *y -= self->padding_y;
+}
+
 static void
 viewport_cell (GtkGhosttyTerminal *self, double x, double y, guint *column, guint *row)
 {
@@ -2179,7 +2197,9 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
   GdkEvent *event = gtk_event_controller_get_current_event (GTK_EVENT_CONTROLLER (click));
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (click));
   guint button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (click));
+  double widget_x = x, widget_y = y;   /* for the menu, which points in widget coordinates */
 
+  to_grid (self, &x, &y);
   gtk_widget_grab_focus (GTK_WIDGET (self));
   self->pointer_x = x;
   self->pointer_y = y;
@@ -2197,7 +2217,7 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
 
   /* Secondary click: the host's menu (programs that want the mouse get the
    * click instead, unless Shift is held; see reporting_mouse()). */
-  if (button == GDK_BUTTON_SECONDARY && popup_context_menu (self, x, y))
+  if (button == GDK_BUTTON_SECONDARY && popup_context_menu (self, widget_x, widget_y))
     {
       gtk_gesture_set_state (GTK_GESTURE (click), GTK_EVENT_SEQUENCE_CLAIMED);
       return;
@@ -2249,6 +2269,7 @@ on_released (GtkGestureClick *click, int n_press, double x, double y, GtkGhostty
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (click));
   guint button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (click));
 
+  to_grid (self, &x, &y);
   if (self->buttons_down & (1u << button))
     {
       self->buttons_down &= ~(1u << button);
@@ -2271,6 +2292,7 @@ static void
 on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTerminal *self)
 {
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (motion));
+  to_grid (self, &x, &y);
   self->pointer_x = x;
   self->pointer_y = y;
 
@@ -2883,6 +2905,7 @@ gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
   size_t length = 0;
   GhosttyResult result;
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  to_grid (self, &x, &y);
   if (!viewport_ref (self, x, y, &ref))
     return NULL;
   result = ghostty_grid_ref_hyperlink_uri (&ref, (uint8_t *) buf, sizeof buf, &length);
@@ -2917,6 +2940,7 @@ gtk_ghostty_terminal_get_line_at (GtkGhosttyTerminal *self, double x, double y, 
   guint cell_column, viewport_row;
   char *text;
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  to_grid (self, &x, &y);
   viewport_cell (self, x, y, &cell_column, &viewport_row);
   if (column != NULL)
     *column = cell_column;
@@ -2950,6 +2974,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
   guint column, row, start, end;
   char *uri;
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  to_grid (self, &x, &y);
   uri = gtk_ghostty_terminal_hyperlink_at (self, x, y);
   if (uri == NULL)
     return FALSE;
@@ -3012,7 +3037,7 @@ gtk_ghostty_terminal_set_hovered_link (GtkGhosttyTerminal *self, double y, guint
       gtk_ghostty_terminal_clear_hovered_link (self);
       return;
     }
-  viewport_cell (self, 0, y, &column, &row);
+  viewport_cell (self, 0, y - self->padding_y, &column, &row);
   if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
     bar.offset = 0;
   screen_row = (gint64) bar.offset + row;
@@ -3391,7 +3416,8 @@ gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
   ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &column);
   ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &row);
-  return popup_context_menu (self, (column + 1) * self->cell_width, (row + 1) * self->cell_height);
+  return popup_context_menu (self, self->padding_x + (column + 1) * self->cell_width,
+                             self->padding_y + (row + 1) * self->cell_height);
 }
 
 /**
@@ -3434,6 +3460,35 @@ gtk_ghostty_terminal_clear (GtkGhosttyTerminal *self)
   update_adjustment (self);
   gtk_widget_queue_draw (GTK_WIDGET (self));
   g_signal_emit (self, signals[SIGNAL_CONTENTS_CHANGED], 0);
+}
+
+/**
+ * gtk_ghostty_terminal_set_padding:
+ * @self: the terminal
+ * @x: pixels at the left and the right
+ * @y: pixels at the top and the bottom
+ *
+ * Sets #GtkGhosttyTerminal:padding-x and #GtkGhosttyTerminal:padding-y.
+ */
+void
+gtk_ghostty_terminal_set_padding (GtkGhosttyTerminal *self, guint x, guint y)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  x = MIN (x, 200);
+  y = MIN (y, 200);
+  g_object_freeze_notify (G_OBJECT (self));
+  if (x != self->padding_x)
+    {
+      self->padding_x = x;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PADDING_X]);
+    }
+  if (y != self->padding_y)
+    {
+      self->padding_y = y;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PADDING_Y]);
+    }
+  g_object_thaw_notify (G_OBJECT (self));
+  gtk_widget_queue_resize (GTK_WIDGET (self));
 }
 
 /**
@@ -3720,6 +3775,8 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_WHEEL_SCROLL_LINES: g_value_set_uint (value, self->wheel_lines); break;
     case PROP_OPTION_AS_ALT: g_value_set_enum (value, self->option_as_alt); break;
     case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
+    case PROP_PADDING_X: g_value_set_uint (value, self->padding_x); break;
+    case PROP_PADDING_Y: g_value_set_uint (value, self->padding_y); break;
     case PROP_HADJUSTMENT: g_value_set_object (value, self->hadjustment); break;
     case PROP_VADJUSTMENT: g_value_set_object (value, self->vadjustment); break;
     case PROP_HSCROLL_POLICY: g_value_set_enum (value, self->hscroll_policy); break;
@@ -3743,6 +3800,8 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_WHEEL_SCROLL_LINES: gtk_ghostty_terminal_set_wheel_scroll_lines (self, g_value_get_uint (value)); break;
     case PROP_OPTION_AS_ALT: gtk_ghostty_terminal_set_option_as_alt (self, g_value_get_enum (value)); break;
     case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
+    case PROP_PADDING_X: gtk_ghostty_terminal_set_padding (self, g_value_get_uint (value), self->padding_y); break;
+    case PROP_PADDING_Y: gtk_ghostty_terminal_set_padding (self, self->padding_x, g_value_get_uint (value)); break;
     case PROP_ALLOW_CLIPBOARD_WRITE:
       if (self->allow_clipboard_write != g_value_get_boolean (value))
         {
@@ -3961,6 +4020,25 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   properties[PROP_CONTEXT_MENU_MODEL] =
     g_param_spec_object ("context-menu-model", NULL, NULL, G_TYPE_MENU_MODEL,
                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:padding-x:
+   *
+   * Pixels between the grid and the left and right edges, filled with the
+   * background color (Ghostty's window-padding-x). Space left over after
+   * whole cells stays at the right.
+   */
+  properties[PROP_PADDING_X] =
+    g_param_spec_uint ("padding-x", NULL, NULL, 0, 200, 0,
+                       G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:padding-y:
+   *
+   * Pixels between the grid and the top and bottom edges (Ghostty's
+   * window-padding-y). Space left over after whole cells stays at the bottom.
+   */
+  properties[PROP_PADDING_Y] =
+    g_param_spec_uint ("padding-y", NULL, NULL, 0, 200, 0,
+                       G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   g_object_class_install_properties (object_class, N_PROPS, properties);
   g_object_class_override_property (object_class, PROP_HADJUSTMENT, "hadjustment");
   g_object_class_override_property (object_class, PROP_VADJUSTMENT, "vadjustment");

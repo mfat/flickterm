@@ -198,8 +198,12 @@ appearance_page (GSettings *settings)
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (previews), flick_theme_preview_new (settings));
     adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (previews));
   }
+  GtkWidget *padding = adw_spin_row_new_with_range (0, 40, 1);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (padding), _("Padding"));
+  adw_action_row_set_subtitle (ADW_ACTION_ROW (padding), _("Space between the text and the terminal's edges, in pixels"));
+  g_settings_bind (settings, "padding", padding, "value", G_SETTINGS_BIND_DEFAULT);
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Text"),
-    font_row (settings),
+    font_row (settings), padding,
     choice_row (settings, "cursor-shape", _("Cursor Shape"), shapes, shape_labels, FALSE),
     switch_row (settings, "cursor-blink", _("Blinking Cursor"), NULL),
     NULL)));

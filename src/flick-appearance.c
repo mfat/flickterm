@@ -17,6 +17,7 @@ struct _FlickAppearance
   GtkCssProvider *window_css;     /* the window in the theme's colours */
   gboolean cursor_blink;
   guint scrollback_lines;
+  guint padding;
 };
 
 G_DEFINE_FINAL_TYPE (FlickAppearance, flick_appearance, G_TYPE_OBJECT)
@@ -70,6 +71,7 @@ reload (FlickAppearance *self)
                        : g_str_equal (shape, "underline") ? GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE
                        : GTK_GHOSTTY_CURSOR_SHAPE_BLOCK;
   self->cursor_blink = self->settings == NULL || g_settings_get_boolean (self->settings, "cursor-blink");
+  self->padding = self->settings != NULL ? g_settings_get_uint (self->settings, "padding") : 8;
   self->scrollback_lines = self->settings != NULL ? g_settings_get_uint (self->settings, "scrollback-lines")
                                                   : 10000;
   update_window_css (self);
@@ -130,7 +132,7 @@ on_setting_changed (GSettings *settings, const char *key, FlickAppearance *self)
 {
   static const char * const keys[] = {
     "color-scheme", "theme-same", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
-    "scrollback-lines", "window-follows-theme", NULL
+    "scrollback-lines", "window-follows-theme", "padding", NULL
   };
   if (g_strv_contains (keys, key))
     on_changed (self);
@@ -197,6 +199,7 @@ flick_appearance_apply (FlickAppearance    *self,
   gtk_ghostty_terminal_set_cursor_shape (terminal, self->cursor_shape);
   gtk_ghostty_terminal_set_cursor_blink (terminal, self->cursor_blink);
   gtk_ghostty_terminal_set_scrollback_lines (terminal, self->scrollback_lines);
+  gtk_ghostty_terminal_set_padding (terminal, self->padding, self->padding);
 }
 
 void

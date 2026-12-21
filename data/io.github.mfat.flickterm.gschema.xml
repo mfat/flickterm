@@ -37,6 +37,12 @@
       <summary>Font</summary>
       <description>A Pango font description, such as "Monospace 12". Empty: JetBrains Mono 11, which comes with flickterm.</description>
     </key>
+    <key name="padding" type="u">
+      <range min="0" max="40"/>
+      <default>8</default>
+      <summary>Padding</summary>
+      <description>Pixels between the text and the terminal's edges, in the terminal's background color.</description>
+    </key>
     <key name="cursor-shape" type="s">
       <choices>
         <choice value="block"/>
