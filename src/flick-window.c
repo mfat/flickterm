@@ -6,6 +6,7 @@
 #include "flick-plugins.h"
 #include "flick-shortcuts.h"
 #include "flick-tab.h"
+#include "flick-palette.h"
 #include "flick-window.h"
 #include "flickterm-plugin.h"
 
@@ -789,6 +790,12 @@ flick_window_move_pane (FlickWindow *self,
     gtk_window_present (GTK_WINDOW (target));
 }
 
+AdwTabView *
+flick_window_get_tab_view (FlickWindow *self)
+{
+  return self->view;
+}
+
 /* Actions. Window actions are a GActionMap (not widget actions), so they
  * are also exported on D-Bus, where the tests drive them. */
 
@@ -861,6 +868,31 @@ find_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
   FlickPane *pane = active_pane (user_data);
   if (pane != NULL)
     flick_pane_find_start (pane);
+}
+
+static void
+find_again_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  if (pane != NULL)
+    flick_pane_find_again (pane, g_str_equal (g_action_get_name (G_ACTION (action)), "find-previous"));
+}
+
+static void
+scroll_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickPane *pane = active_pane (user_data);
+  const char *name = g_action_get_name (G_ACTION (action));
+  if (pane != NULL)
+    flick_pane_scroll (pane, g_str_equal (name, "scroll-top") ? GTK_SCROLL_START
+                             : g_str_equal (name, "scroll-bottom") ? GTK_SCROLL_END
+                             : g_str_equal (name, "scroll-page-up") ? GTK_SCROLL_PAGE_UP : GTK_SCROLL_PAGE_DOWN);
+}
+
+static void
+palette_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  flick_palette_show (user_data);
 }
 
 /* find-text(s): find without the box (scripts, tests). */
@@ -1106,7 +1138,14 @@ static const GActionEntry window_actions[] = {
   { .name = "zoom-reset", .activate = zoom_activated },
   { .name = "new-tab", .activate = new_tab_activated },
   { .name = "new-tab-profile", .activate = new_tab_profile_activated, .parameter_type = "s" },
+  { .name = "command-palette", .activate = palette_activated },
   { .name = "find", .activate = find_activated },
+  { .name = "find-previous", .activate = find_again_activated },
+  { .name = "find-next", .activate = find_again_activated },
+  { .name = "scroll-top", .activate = scroll_activated },
+  { .name = "scroll-bottom", .activate = scroll_activated },
+  { .name = "scroll-page-up", .activate = scroll_activated },
+  { .name = "scroll-page-down", .activate = scroll_activated },
   { .name = "prompt-previous", .activate = prompt_activated },
   { .name = "prompt-next", .activate = prompt_activated },
   { .name = "find-text", .activate = find_text_activated, .parameter_type = "s" },
@@ -1294,6 +1333,7 @@ build_menu_button (FlickWindow *self)
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
+  g_menu_append (about, _("Command Palette"), "win.command-palette");
   g_menu_append (about, _("_Preferences"), "app.preferences");
   g_menu_append (about, _("About Flickterm"), "app.about");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));

@@ -58,6 +58,7 @@ void         flick_window_add_widget_tab (FlickWindow            *self,
                                           GtkWidget              *widget,
                                           const char             *title);
 FlickPane   *flick_window_get_active_pane (FlickWindow           *self);
+AdwTabView  *flick_window_get_tab_view    (FlickWindow           *self);
 
 /* The dropdown's overlay mode: maximized, see-through, terminals in the
  * top @height pixels, clicks below pass through (flick-dropdown.c). */

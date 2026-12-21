@@ -311,6 +311,32 @@ flick_pane_find_start (FlickPane *self)
   gtk_editable_select_region (GTK_EDITABLE (self->find_entry), 0, -1);
 }
 
+void
+flick_pane_find_again (FlickPane *self,
+                       gboolean   backwards)
+{
+  if (*gtk_editable_get_text (GTK_EDITABLE (self->find_entry)) == '\0')
+    flick_pane_find_start (self);
+  else
+    find_step (self, backwards);
+}
+
+void
+flick_pane_scroll (FlickPane    *self,
+                   GtkScrollType scroll)
+{
+  GtkAdjustment *position = gtk_scrollable_get_vadjustment (GTK_SCROLLABLE (self->terminal));
+  double page = gtk_adjustment_get_page_size (position);
+  double value = gtk_adjustment_get_value (position);
+
+  /* A line of the old page stays in view; the adjustment keeps to its range. */
+  gtk_adjustment_set_value (position, scroll == GTK_SCROLL_START ? gtk_adjustment_get_lower (position)
+                                      : scroll == GTK_SCROLL_END ? gtk_adjustment_get_upper (position) - page
+                                      : scroll == GTK_SCROLL_PAGE_UP ? value - (page - 1) : value + (page - 1));
+  g_debug ("scrolled to %.0f of %.0f", gtk_adjustment_get_value (position),
+           gtk_adjustment_get_upper (position) - page);
+}
+
 static GtkWidget *
 find_icon_button (const char *icon, const char *tooltip, GCallback callback, FlickPane *self)
 {

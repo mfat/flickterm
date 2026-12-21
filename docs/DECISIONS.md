@@ -99,6 +99,9 @@ update this file when one is made.
   without font files) for releases nobody here uses. The deb and AppImage
   are built on Debian 13; Ubuntu 24.04 has the Flatpak.
 - Search in scrollback.
+- **Command palette** (Ctrl+Shift+P, as Ghostty's): the actions of the
+  shortcut table that apply now, the open terminals, profiles and styles.
+  Not Ghostty's save-to-file entries, nor entries of the user's own.
 - Images: the Kitty graphics protocol, drawn by gtkghostty from
   libghostty-vt's image list (PNG decoded by GTK). Inline, temporary file and
   shared memory transfers; not files by name (a program over SSH must not get

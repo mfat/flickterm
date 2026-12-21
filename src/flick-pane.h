@@ -65,8 +65,14 @@ void                flick_pane_find_start        (FlickPane          *self);
 gboolean            flick_pane_find              (FlickPane          *self,
                                                   const char         *text,
                                                   gboolean            backwards);
+/* On to the next hit of the last search, or start one. */
+void                flick_pane_find_again        (FlickPane          *self,
+                                                  gboolean            backwards);
 void                flick_pane_find_stop         (FlickPane          *self);
 
+/* Scroll to the top or bottom, or a page up or down. */
+void                flick_pane_scroll            (FlickPane          *self,
+                                                  GtkScrollType       scroll);
 /* Scroll by shell prompts (negative: older). Needs shell integration. */
 void                flick_pane_scroll_to_prompt  (FlickPane          *self,
                                                   int                 prompts);

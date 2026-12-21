@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The command palette: finds and runs commands, goes to terminals, opens
+profiles, offers only what applies, and gives the keyboard back. Throwaway
+settings.
+
+    palette.py path/to/flickterm path/to/compiled/schemas
+
+Linux, on a display of its own (it types with xdotool): run it through
+tests/run-headless.sh.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+# A history to scroll, then each line typed shown in the title.
+PROGRAM = r'''
+import sys
+print("\n".join(f"line {n}" for n in range(200)) + "\x1b]2;first\a", flush=True)
+for line in sys.stdin:
+    print("\x1b]2;got " + line.strip() + "\a", end="", flush=True)
+'''
+
+
+def main() -> int:
+    if not sys.platform.startswith("linux") or not shutil.which("xdotool") or "DISPLAY" not in os.environ:
+        print("skipped: needs Linux, xdotool and an X display of its own")
+        return 77
+    if os.environ.get("WAYLAND_DISPLAY"):
+        print("skipped: types with xdotool; run through tests/run-headless.sh")
+        return 77
+    home = tempfile.mkdtemp(prefix="flickterm-palette-")
+    log_path = os.path.join(home, "log")
+    env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2]),
+               XDG_CONFIG_HOME=os.path.join(home, "config"), SHELL="/bin/sh", G_MESSAGES_DEBUG="flickterm")
+    failures = []
+
+    def check(name: str, ok: bool) -> None:
+        print(f"{'ok  ' if ok else 'FAIL'} {name}", flush=True)
+        if not ok:
+            failures.append(name)
+
+    def log() -> str:
+        with open(log_path, errors="replace") as handle:
+            return handle.read()
+
+    def wait_for(predicate, seconds=5.0) -> bool:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.1)
+        return predicate()
+
+    def xdo(*args: str) -> str:
+        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=20).stdout.strip()
+
+    def type_text(text: str) -> None:
+        xdo("type", "--delay", "15", text)
+
+    def palette(text: str) -> None:
+        xdo("key", "ctrl+shift+p")
+        time.sleep(0.7)
+        type_text(text)
+        time.sleep(0.4)
+        xdo("key", "Return")
+
+    def ran(action: str, times: int = 1) -> bool:
+        return wait_for(lambda: log().count(f"palette: {action}\n") == times)
+
+    subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "profiles",
+                    "[{'id': <'p1'>, 'name': <'Work'>, 'command': <'sleep 77'>}]"], env=env, check=True)
+    with open(log_path, "w") as out:
+        proc = subprocess.Popen([os.path.abspath(sys.argv[1]),
+                                 f"--gapplication-app-id=io.github.mfat.flickterm.Palette{os.getpid()}",
+                                 "-e", sys.executable, "-c", PROGRAM], env=env, cwd=home, stdout=out, stderr=out)
+    try:
+        window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
+        title = lambda: xdo("getwindowname", window)
+        wait_for(lambda: title() == "first")
+        time.sleep(1)
+
+        palette("scr top")
+        check("words in any part of the title find a command", ran("win.scroll-top"))
+        check("and it scrolls to the top", wait_for(lambda: "scrolled to 0 of" in log()))
+        palette("SCROLL TO B")
+        check("in any case", ran("win.scroll-bottom"))
+
+        xdo("key", "ctrl+shift+p")
+        time.sleep(0.7)
+        type_text("nothing like it")
+        xdo("key", "Return")   # nothing to run
+        time.sleep(0.3)
+        xdo("key", "ctrl+shift+p")   # its own shortcut closes it
+        time.sleep(0.7)
+        type_text("back")
+        xdo("key", "Return")
+        check("closed by its shortcut, the keyboard is the terminal's again", wait_for(lambda: title() == "got back"))
+
+        if shutil.which("xclip"):
+            subprocess.run(["xclip", "-i", "-selection", "clipboard"], input="oops", text=True, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            xdo("key", "ctrl+shift+p")
+            time.sleep(0.7)
+            xdo("key", "ctrl+shift+v")
+            time.sleep(0.5)
+            xdo("key", "Escape")
+            time.sleep(0.7)
+            xdo("key", "Return")
+            check("the window's shortcuts wait while it is open", wait_for(lambda: title() == "got")
+                  or title() == "got ")
+
+        palette("equalize")
+        time.sleep(0.5)
+        check("without a split, nothing for splits", "palette: win.equalize" not in log())
+        xdo("key", "Escape")
+        time.sleep(0.5)
+
+        palette("find")
+        check("Find runs", ran("win.find"))
+        time.sleep(0.5)
+        type_text("line 42")
+        check("and has the keyboard", wait_for(lambda: 'find: "line 42" found' in log()))
+        found = log().count('find: "line 42" found')
+        xdo("key", "Escape")
+        time.sleep(0.5)
+        palette("find next")
+        check("Find Next goes on with the same text", ran("win.find-next")
+              and wait_for(lambda: log().count('find: "line 42"') > found))
+
+        palette("work")
+        check("a profile opens in a new tab", ran("win.new-tab-profile::p1")
+              and wait_for(lambda: title() == "sleep 77"))
+        palette("got")
+        check("an open terminal is gone to by its title", wait_for(lambda: title().startswith("got"))
+              and "palette: terminal got" in log())
+        type_text("here")
+        xdo("key", "Return")
+        check("and has the keyboard, too", wait_for(lambda: title() == "got here"))
+        check("no warnings", "CRITICAL" not in log())
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

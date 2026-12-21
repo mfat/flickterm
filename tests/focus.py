@@ -80,7 +80,7 @@ def main() -> int:
         typed("after the menu", "two")
         for item, word in (("about", "three"), ("preferences", "four")):
             menu()
-            y = {"about": 496, "preferences": 464}[item]
+            y = {"about": 528, "preferences": 496}[item]
             xdo("mousemove", str(left + width - 250), str(top + y), "click", "1")
             time.sleep(1.5)
             xdo("key", "Escape")

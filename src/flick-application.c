@@ -750,6 +750,7 @@ static const char css[] =
   "  min-width: 12px; min-height: 12px; padding: 2px; transform: translate(27px, 14px); }"
   ".style-switcher checkbutton radio:checked { -gtk-icon-source: -gtk-icontheme('object-select-symbolic');"
   "  background-color: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 9999px; }"
+  ".palette-search { padding: 14px 16px; }"
   /* The setting a search in Preferences led to. */
   ".found-setting { background-color: alpha(var(--accent-bg-color), 0.25); transition: background-color 300ms; }"
   /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
