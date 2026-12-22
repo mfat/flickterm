@@ -14,8 +14,8 @@
 # Homebrew's own libraries.
 #
 # Needs (Homebrew): meson ninja pkgconf gtk4 libadwaita librsvg
-# adwaita-icon-theme dylibbundler; libpeas and gobject-introspection for
-# plugins.
+# adwaita-icon-theme dylibbundler; libpeas, pygobject3 and
+# gobject-introspection for plugins (libpeas brings Python).
 set -euo pipefail
 
 VT=$(cd "$1" && pwd)
@@ -33,7 +33,8 @@ log() { printf '\n==> %s\n' "$*"; }
 
 log "flickterm"
 rm -rf "$BUILD"
-PKG_CONFIG_PATH=$VT/lib/pkgconfig meson setup "$BUILD/meson" "$ROOT" --prefix="$PREFIX" --buildtype=release
+PKG_CONFIG_PATH=$VT/lib/pkgconfig meson setup "$BUILD/meson" "$ROOT" --prefix="$PREFIX" --buildtype=release \
+  -Dplugins=enabled -Dpkgconfig.relocatable=true
 meson compile -C "$BUILD/meson"
 DESTDIR=$BUILD/root meson install -C "$BUILD/meson" --no-rebuild
 VERSION=$(meson introspect --projectinfo "$BUILD/meson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
@@ -41,7 +42,39 @@ mv "$BUILD/root/Applications/flickterm.app" "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 mv "$RES/bin/flickterm" "$APP/Contents/MacOS/flickterm"
 rmdir "$RES/bin"
+
+log "developer files"
+SDK=$BUILD/flickterm-plugin-sdk
+mkdir -p "$SDK/lib/flickterm" "$SDK/share"
+mv "$RES/include" "$SDK/"
+mv "$RES/lib/pkgconfig" "$SDK/lib/"
+mv "$RES/share/gir-1.0" "$SDK/share/"
+cp -L "$RES/lib/flickterm/libflickterm-plugin-1.dylib" "$SDK/lib/flickterm/"
 rm -f "$RES"/lib/flickterm/libflickterm-plugin-1.dylib
+# Plugins find the app's own copy, which is loaded already.
+install_name_tool -id "@executable_path/../Frameworks/libflickterm-plugin-1.0.dylib" "$SDK/lib/flickterm/libflickterm-plugin-1.dylib"
+codesign --force --sign - "$SDK/lib/flickterm/libflickterm-plugin-1.dylib"
+cp -R "$ROOT/examples" "$ROOT/docs/PLUGINS.md" "$SDK/"
+
+log "Python, for plugins"
+# The Python libpeas was built with: its standard library without what no
+# plugin needs, and PyGObject. Found through PYTHONHOME (src/flick-bundle.c),
+# which the marker asks for; the loader in a folder by its name, as
+# PEAS_PLUGIN_LOADERS_DIR wants it.
+LOADER=$(ls "$BREW"/opt/libpeas/lib/libpeas-2/loaders/libpythonloader.*)
+PYLIB=$(otool -L "$LOADER" | awk '/Python\.framework/ {print $1; exit}')
+PYVERSION=$(basename "$(dirname "$PYLIB")")
+PYHOME=$(dirname "$PYLIB")
+mkdir -p "$RES/lib/libpeas-2/loaders/python" "$RES/lib/python$PYVERSION/site-packages" "$RES/lib/girepository-1.0"
+cp -L "$LOADER" "$RES/lib/libpeas-2/loaders/python/"
+(cd "$PYHOME/lib/python$PYVERSION" && tar -cf - --exclude=__pycache__ --exclude='*.a' --exclude=./site-packages \
+   --exclude=./test --exclude=./idlelib --exclude=./tkinter --exclude=./turtledemo --exclude=./ensurepip \
+   --exclude=./pydoc_data --exclude='./config-*' --exclude='_tkinter*' --exclude='_test*' .) \
+  | tar -xf - -C "$RES/lib/python$PYVERSION"
+cp -RL "$BREW/lib/python$PYVERSION/site-packages/gi" "$RES/lib/python$PYVERSION/site-packages/"
+find "$RES/lib/python$PYVERSION" -name __pycache__ -prune -exec rm -rf {} +
+cp -L "$BREW"/lib/girepository-1.0/*.typelib "$RES/lib/girepository-1.0/"
+echo "$PYVERSION" > "$RES/lib/flickterm/python-bundled"
 
 log "image loaders"
 LOADERS=lib/gdk-pixbuf-2.0/2.10.0
@@ -60,9 +93,12 @@ for f in "$APP/Contents/MacOS/flickterm" "$RES"/lib/flickterm/*.dylib; do
   done
 done
 fix=(-x "$APP/Contents/MacOS/flickterm")
-for f in "$RES/$LOADERS"/loaders/*.so "$RES"/lib/flickterm/*.dylib; do
+for f in "$RES/$LOADERS"/loaders/*.so "$RES"/lib/flickterm/*.dylib "$RES"/lib/libpeas-2/loaders/python/*; do
   [ -e "$f" ] && fix+=(-x "$f")
 done
+while read -r f; do fix+=(-x "$f"); done < <(find "$RES"/lib/python* -name '*.so')
+# Typelibs name their libraries by file, as they are in Homebrew.
+while read -r f; do chmod u+w "$f"; done < <(find "$RES/lib" -name '*.so' -o -name '*.dylib')
 dylibbundler -of -cd -b "${fix[@]}" -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks/ \
   -s "$RES/lib/flickterm" -s "$VT/lib" -s "$BREW/lib"
 if otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib | grep -E "^\s+($BREW|$VT|/usr/local)"; then
@@ -111,6 +147,7 @@ STAGE=$BUILD/dmg
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+tar -C "$BUILD" -czf "$OUTDIR/flickterm-$VERSION-macos-$ARCH-plugin-sdk.tar.gz" flickterm-plugin-sdk
 OUT=$OUTDIR/flickterm-$VERSION-macos-$ARCH.dmg
 rm -f "$OUT"
 hdiutil create -volname flickterm -srcfolder "$STAGE" -ov -format UDZO "$OUT"

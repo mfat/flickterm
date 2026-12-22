@@ -10,11 +10,15 @@
 # build-libghostty-vt.py, as CI builds it). The folder it installs is
 # self-contained: flickterm.exe and the DLLs it needs in bin\ (Windows finds
 # DLLs beside the .exe), GLib's schemas, the image loaders and the Adwaita
-# icons where GTK looks for them relative to bin\. C plugins work; Python
-# plugins would need a bundled Python, which is not there yet.
+# icons where GTK looks for them relative to bin\; and, for plugins in
+# Python, MSYS2's Python with PyGObject and the typelibs.
+#
+# What C plugins are built with (the header, the import library, the
+# pkg-config file) goes in a .zip of its own.
 #
 # Needs: meson, ninja, gcc, nsis, gdk-pixbuf2, librsvg, adwaita-icon-theme,
-# libpeas2 and gobject-introspection from MSYS2 (pacboy names in CI).
+# libpeas2, gobject-introspection, python and python-gobject from MSYS2
+# (pacboy names in CI).
 set -euo pipefail
 
 VT=$(cd "$(cygpath -u "$1")" && pwd)
@@ -29,11 +33,22 @@ log() { printf '\n==> %s\n' "$*"; }
 log "flickterm"
 rm -rf "$BUILD"
 PKG_CONFIG_PATH="$(cygpath -m "$VT/lib/pkgconfig")" \
-  meson setup "$BUILD/meson" "$ROOT" --prefix="$(cygpath -m "$STAGE")" --buildtype=release -Dplugins=enabled
+  meson setup "$BUILD/meson" "$ROOT" --prefix="$(cygpath -m "$STAGE")" --buildtype=release -Dplugins=enabled \
+  -Dpkgconfig.relocatable=true
 meson compile -C "$BUILD/meson"
 meson install -C "$BUILD/meson" --no-rebuild
 VERSION=$(meson introspect --projectinfo "$BUILD/meson" | python -c 'import json,sys; print(json.load(sys.stdin)["version"])')
 cp "$VT"/bin/*.dll "$STAGE/bin/"
+
+log "developer files"
+SDK=$BUILD/flickterm-plugin-sdk
+mkdir -p "$SDK/lib/flickterm" "$SDK/share"
+mv "$STAGE/include" "$STAGE/lib/pkgconfig" "$SDK/"
+mkdir -p "$SDK/lib/pkgconfig" && mv "$SDK"/pkgconfig/* "$SDK/lib/pkgconfig/" && rmdir "$SDK/pkgconfig"
+find "$STAGE/lib" -name 'libflickterm-plugin-1.dll.a' -exec mv {} "$SDK/lib/flickterm/" \;
+mv "$STAGE/share/gir-1.0" "$SDK/share/"
+cp -r "$ROOT/examples" "$ROOT/docs/PLUGINS.md" "$SDK/"
+test -f "$SDK/lib/flickterm/libflickterm-plugin-1.dll.a"
 rm -f "$STAGE"/lib/*.dll.a "$STAGE"/lib/flickterm/*.dll.a
 
 log "GTK's helpers and modules"
@@ -45,9 +60,21 @@ done
 LOADERS=lib/gdk-pixbuf-2.0/2.10.0
 mkdir -p "$STAGE/$LOADERS/loaders"
 cp "$SYS/$LOADERS"/loaders/*.dll "$STAGE/$LOADERS/loaders/"
-mkdir -p "$STAGE/lib/libpeas-2"
-[ -d "$SYS/lib/libpeas-2/loaders" ] && cp -r "$SYS/lib/libpeas-2/loaders" "$STAGE/lib/libpeas-2/" || true
-rm -f "$STAGE"/lib/libpeas-2/loaders/*python*
+mkdir -p "$STAGE/lib/libpeas-2/loaders"
+cp "$SYS"/lib/libpeas-2/loaders/*python*.dll "$STAGE/lib/libpeas-2/loaders/"
+
+log "Python, for plugins"
+# The standard library without what no plugin needs, and PyGObject. Found
+# through PYTHONHOME (src/flick-bundle.c), which the marker asks for.
+PY=python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+mkdir -p "$STAGE/lib/$PY/site-packages" "$STAGE/lib/girepository-1.0"
+(cd "$SYS/lib/$PY" && tar -cf - --exclude=__pycache__ --exclude='*.a' --exclude=./site-packages --exclude=./test \
+   --exclude=./idlelib --exclude=./tkinter --exclude=./turtledemo --exclude=./ensurepip --exclude=./pydoc_data \
+   --exclude=./config-* --exclude='_tkinter*' --exclude='_test*' .) | tar -xf - -C "$STAGE/lib/$PY"
+cp -r "$SYS/lib/$PY/site-packages/gi" "$STAGE/lib/$PY/site-packages/"
+find "$STAGE/lib/$PY" -name __pycache__ -prune -exec rm -rf {} +
+cp "$SYS"/lib/girepository-1.0/*.typelib "$STAGE/lib/girepository-1.0/"
+echo "$PY" > "$STAGE/lib/flickterm/python-bundled"
 
 log "DLLs"
 bundle() { # PE files: copy the MSYS2 DLLs they need, recursively
@@ -63,7 +90,7 @@ bundle() { # PE files: copy the MSYS2 DLLs they need, recursively
 # The Vulkan loader GTK links to. A build machine with a graphics driver has
 # one in Windows' folder, which ldd finds first; not every PC does.
 cp "$SYS/bin/vulkan-1.dll" "$STAGE/bin/"
-mapfile -t pe < <(find "$STAGE" -name '*.exe' -o -name '*.dll')
+mapfile -t pe < <(find "$STAGE" -name '*.exe' -o -name '*.dll' -o -name '*.pyd')
 bundle "${pe[@]}"
 python "$(cygpath -m "$ROOT/packaging/windows/check-dlls.py")" "$(cygpath -m "$STAGE")"
 
@@ -84,6 +111,7 @@ cp "$ROOT/COPYING" "$STAGE/COPYING.txt"
 
 log "installer"
 mkdir -p "$OUTDIR"
+(cd "$BUILD" && python -m zipfile -c "$(cygpath -m "$OUTDIR/flickterm-$VERSION-windows-x86_64-plugin-sdk.zip")" flickterm-plugin-sdk/)
 OUT="$(cygpath -w "$OUTDIR")\\flickterm-$VERSION-windows-x86_64-setup.exe"
 makensis -V2 -DVERSION="$VERSION" -DSOURCE="$(cygpath -w "$STAGE")" -DOUTFILE="$OUT" \
   "$(cygpath -w "$ROOT/packaging/windows/installer.nsi")"

@@ -32,6 +32,7 @@ BuildRequires:  python3
 BuildRequires:  /usr/bin/sha256sum
 
 Recommends:     python3-gobject
+Recommends:     curl
 
 # The private libraries are flickterm's own: neither provided nor required.
 %global __provides_exclude_from ^%{_libdir}/%{name}/.*$
@@ -60,7 +61,6 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 
 %install
 %meson_install
-rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
 
 %check
 %meson_test --no-suite gui
@@ -70,6 +70,10 @@ rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
 %doc README.md docs/PLUGINS.md
 %{_bindir}/%{name}
 %{_libdir}/%{name}/
+# What plugins in C are built with.
+%{_includedir}/%{name}/
+%{_libdir}/pkgconfig/flickterm-plugin-1.pc
+%{_datadir}/gir-1.0/Flickterm-1.gir
 %{_datadir}/applications/io.github.mfat.flickterm.desktop
 %{_datadir}/dbus-1/services/io.github.mfat.flickterm.service
 %{_datadir}/glib-2.0/schemas/io.github.mfat.flickterm.gschema.xml

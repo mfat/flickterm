@@ -20,11 +20,8 @@ override_dh_auto_configure:
 override_dh_auto_test:
 	dh_auto_test -- --no-suite gui
 
-# The private libraries are flickterm's alone: no shlibs file, and the
-# unversioned link is a development file nothing here uses.
-execute_after_dh_auto_install:
-	rm -f debian/flickterm/$(PRIVATE_LIBDIR)/libflickterm-plugin-1.so
-
+# The private libraries are flickterm's alone: no shlibs file. (The
+# unversioned link is for building plugins, as the header is.)
 override_dh_makeshlibs:
 	dh_makeshlibs -X$(PRIVATE_LIBDIR)
 

@@ -32,7 +32,7 @@ log "flickterm"
 rm -rf "$BUILD"
 VT=$(sh "$ROOT/scripts/fetch-libghostty-vt.sh" "$BUILD/ghostty-vt" | tail -1)
 PKG_CONFIG_PATH=$VT meson setup "$BUILD/meson" "$ROOT" --prefix=/usr --libdir=lib \
-  --buildtype=release -Dplugins=enabled
+  --buildtype=release -Dplugins=enabled -Dplugin_sdk=false
 meson compile -C "$BUILD/meson"
 DESTDIR=$APPDIR meson install -C "$BUILD/meson" --no-rebuild
 VERSION=$(meson introspect --projectinfo "$BUILD/meson" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')

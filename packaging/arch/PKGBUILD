@@ -12,7 +12,8 @@ license=('GPL-3.0-or-later' 'LGPL-2.1-or-later' 'MIT' 'OFL-1.1')
 depends=('gtk4' 'libadwaita' 'libpeas-2' 'gtk4-layer-shell' 'pango' 'libx11' 'glib2')
 makedepends=('meson' 'gobject-introspection')
 checkdepends=('desktop-file-utils' 'appstream' 'python')
-optdepends=('python-gobject: plugins in Python')
+optdepends=('python-gobject: plugins in Python'
+            'curl: install plugins from Preferences')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 # The AUR's copy has the checksum (.github/workflows/packages.yml).
 sha256sums=('SKIP')
@@ -33,5 +34,4 @@ check() {
 package() {
   cd "$pkgname-$pkgver"
   meson install -C build --destdir "$pkgdir"
-  rm -f "$pkgdir/usr/lib/$pkgname/libflickterm-plugin-1.so"
 }

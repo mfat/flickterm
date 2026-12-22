@@ -54,6 +54,15 @@ jobs:
           packaging/ci/check-text.sh forbid "not found" ldd.txt
           test -f /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/flickterm/girepository-1.0/Flickterm-1.typelib
 
+      - name: Check plugins
+        # One in Python, and one in C built with the package's own files.
+        run: |
+          set -eu
+          apt-get install -y --no-install-recommends python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 xvfb xauth dbus
+          meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
+          meson install -C hello
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c flickterm
+
       - uses: actions/upload-artifact@v4
         with:
           name: deb-${{ runner.arch }}
@@ -93,6 +102,14 @@ jobs:
           packaging/ci/check-text.sh require "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/" ldd.txt
           packaging/ci/check-text.sh forbid "not found" ldd.txt
           mkdir -p out && cp "$RPM" out/
+
+      - name: Check plugins
+        run: |
+          set -eu
+          dnf -y install python3-gobject xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+          meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
+          meson install -C hello
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c flickterm
 
       - uses: actions/upload-artifact@v4
         with:
@@ -144,6 +161,14 @@ jobs:
           mkdir -p out && cp /tmp/pkg/flickterm-[0-9]*.pkg.tar.zst out/
           mkdir -p aur && cp /tmp/pkg/PKGBUILD /tmp/pkg/.SRCINFO aur/
 
+      - name: Check plugins
+        run: |
+          set -eu
+          pacman -S --noconfirm --needed python-gobject xorg-server-xvfb xorg-xauth
+          meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
+          meson install -C hello
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c flickterm
+
       - uses: actions/upload-artifact@v4
         with:
           name: arch-x86_64
@@ -181,7 +206,7 @@ jobs:
             gobject-introspection libgirepository1.0-dev libx11-dev patchelf python3 \
             gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-glib-2.0 \
             librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
-            libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus
+            libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus python3-gi
           # appimagetool, pinned.
           curl -fsSL -o appimagetool \
             https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.arch }}.AppImage
@@ -216,6 +241,8 @@ jobs:
           test -s "$OUT"
           packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
+          # A Python plugin, on the system's Python.
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py "$PWD/$IMAGE"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -259,7 +286,7 @@ jobs:
           update: true
           pacboy: >-
             gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p nsis:p
-            libpeas2:p gobject-introspection:p librsvg:p adwaita-icon-theme:p gdk-pixbuf2:p
+            libpeas2:p gobject-introspection:p python-gobject:p librsvg:p adwaita-icon-theme:p gdk-pixbuf2:p
 
       - name: Build
         run: packaging/windows/build-installer.sh _deps/ghostty-vt dist
@@ -281,6 +308,20 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue   # it may have closed with its command
           if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
           Write-Output "ran a command in a terminal"
+          # A Python plugin, on the Python that comes with it, and one in C
+          # built with the developer files: with only what Windows has on PATH.
+          $sdk = "$env:RUNNER_TEMP\sdk"
+          Expand-Archive (Get-ChildItem dist\*-plugin-sdk.zip).FullName $sdk
+          $env:MSYSTEM = 'UCRT64'; $env:CHERE_INVOKING = '1'
+          $env:SDK = "$sdk\flickterm-plugin-sdk"
+          msys2 -c 'PKG_CONFIG_PATH="$(cygpath -m "$SDK")/lib/pkgconfig" meson setup hello examples/plugins/hello-c -Dplugins-dir="$(cygpath -m "$PWD")/hello-out" && meson install -C hello'
+          if ($LASTEXITCODE -ne 0) { throw "the plugin in C did not build" }
+          $python = (Get-Command python).Source
+          $path = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & $python packaging\ci\check-plugins.py --c-plugin hello-out\hello-c "$dir\bin\flickterm.exe"
+          if ($LASTEXITCODE -ne 0) { throw "plugins do not run" }
+          $env:PATH = $path
           Write-Output "running from the install folder before uninstalling:"
           Get-Process | Where-Object { $_.Path -like "$dir\*" } | Format-Table Id, Path -AutoSize | Out-String | Write-Output
           # The uninstaller takes it all away (it stops what still runs from there).
@@ -319,6 +360,7 @@ jobs:
           path: |
             dist/*-setup.exe
             dist/*-portable.exe
+            dist/*-plugin-sdk.zip
 
   macos:
     # packaging/macos/build-app.sh: flickterm.app in a .dmg, then started
@@ -333,8 +375,7 @@ jobs:
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
         run: |
           brew install meson ninja pkgconf gtk4 libadwaita librsvg adwaita-icon-theme dylibbundler \
-            gobject-introspection
-          brew install libpeas || true   # plugins, where Homebrew has libpeas 2
+            gobject-introspection libpeas pygobject3
 
       - name: Cache libghostty-vt
         id: vt-cache
@@ -376,15 +417,26 @@ jobs:
           kill $PID 2>/dev/null || true
           wait $PID 2>/dev/null || true
           sleep 2
+          # A Python plugin, on the Python in the app, and one in C built with
+          # the developer files.
+          mkdir -p sdk && tar -xzf dist/*-plugin-sdk.tar.gz -C sdk
+          PKG_CONFIG_PATH=$PWD/sdk/flickterm-plugin-sdk/lib/pkgconfig \
+            meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
+          meson install -C hello
+          PLUGINS=0
+          python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c "$APP/Contents/MacOS/flickterm" || PLUGINS=1
           hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           test -s "$OUT"
           packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
+          [ $PLUGINS = 0 ] || { echo "plugins do not run"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ runner.arch }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*-plugin-sdk.tar.gz
 
   # The tests, for the tagged commit: a release waits for them. macOS apart,
   # as its runners are often unavailable for long.

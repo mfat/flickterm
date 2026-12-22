@@ -30,7 +30,8 @@ PACKAGES = ["flickterm-9.9.9-1.fc43.aarch64.rpm", "flickterm-9.9.9-1.fc43.x86_64
             "flickterm-9.9.9-x86_64.AppImage", "flickterm-x86_64.flatpak",
             "flickterm-aarch64.flatpak", "flickterm_9.9.9_amd64.deb", "flickterm_9.9.9_arm64.deb",
             "flickterm-9.9.9-macos-arm64.dmg", "flickterm-9.9.9-windows-x86_64-setup.exe",
-            "flickterm-9.9.9-windows-x86_64-portable.exe"]
+            "flickterm-9.9.9-windows-x86_64-portable.exe", "flickterm-9.9.9-windows-x86_64-plugin-sdk.zip",
+            "flickterm-9.9.9-macos-arm64-plugin-sdk.tar.gz"]
 
 
 def read(*path: str) -> str:
@@ -94,7 +95,7 @@ class ReleaseNames(unittest.TestCase):
     def test_readme_links_to_them(self):
         status, names = self.rename(PACKAGES)
         self.assertEqual(status, 0)
-        self.assertEqual(names, set(re.findall(r"releases/latest/download/([^)\s]+)", read("README.md"))))
+        self.assertEqual(names, set(re.findall(r"releases/latest/download/([^)\s]+)", read("README.md") + read("docs", "PLUGINS.md"))))
 
     def test_refuses(self):
         self.assertNotEqual(self.rename(["notes.txt"])[0], 0)

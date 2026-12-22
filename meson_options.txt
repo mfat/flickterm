@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 option('bundle_libghostty_vt', type: 'boolean', value: true,
        description: 'Linux: install a private copy of libghostty-vt in <libdir>/flickterm (off for distributions that package it)')
+option('plugin_sdk', type: 'boolean', value: true,
+       description: 'Install what C plugins are built with: the header, the pkg-config file and the GIR')
 option('plugins', type: 'feature', value: 'auto',
        description: 'Plugins in C and Python (libpeas 2); off without libpeas')

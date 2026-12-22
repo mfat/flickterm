@@ -53,7 +53,7 @@ jobs:
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev libpango1.0-dev \
             desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
             xdotool xclip x11-utils imagemagick zsh fish libx11-dev procps \
-            libpeas-2-dev python3-gi gir1.2-gtk-4.0 gobject-introspection libgirepository1.0-dev \
+            libpeas-2-dev python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 curl gobject-introspection libgirepository1.0-dev \
             libgtk4-layer-shell-dev
 
       - name: libghostty-vt (prebuilt, pinned)
@@ -118,7 +118,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils
+        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils libpeas
 
       - name: Cache libghostty-vt
         id: vt-cache
@@ -142,7 +142,7 @@ jobs:
       - name: Build
         run: |
           export PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
-          meson setup build --werror
+          meson setup build --werror -Dplugins=enabled
           meson compile -C build
 
       - name: Test
@@ -200,14 +200,14 @@ jobs:
           msystem: UCRT64
           update: true
           pacboy: >-
-            gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p
+            gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p libpeas2:p
 
       - name: Build
         run: |
           export PKG_CONFIG_PATH="$(cygpath -m "$PWD/_deps/ghostty-vt/lib/pkgconfig")"
           ls -R _deps/ghostty-vt/lib _deps/ghostty-vt/bin
           cat _deps/ghostty-vt/lib/pkgconfig/libghostty-vt.pc
-          meson setup build --werror
+          meson setup build --werror -Dplugins=enabled
           meson compile -C build
 
       - name: Test
@@ -268,3 +268,18 @@ jobs:
           cache-key: flatpak-${{ matrix.arch }}-${{ github.run_id }}
           restore-cache: false
           arch: ${{ matrix.arch }}
+
+      - name: Check plugins
+        # One in Python, inside the sandbox.
+        run: |
+          set -eu
+          flatpak install -y --noninteractive --bundle flickterm-${{ matrix.arch }}.flatpak
+          mkdir -p "$PWD/check"
+          cat > run.sh <<EOF
+          #!/bin/sh
+          exec flatpak run --socket=x11 --filesystem=$PWD/check --command=env io.github.mfat.flickterm \\
+            XDG_DATA_HOME="\$XDG_DATA_HOME" XDG_CONFIG_HOME="\$XDG_CONFIG_HOME" GSETTINGS_BACKEND=keyfile \\
+            FLICKTERM_CHECK_RESULT="\$FLICKTERM_CHECK_RESULT" flickterm "\$@"
+          EOF
+          chmod +x run.sh
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --data "$PWD/check" ./run.sh

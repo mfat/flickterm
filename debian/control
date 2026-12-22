@@ -31,7 +31,9 @@ Architecture: amd64 arm64
 Depends: ${shlibs:Depends},
          ${misc:Depends}
 Recommends: python3-gi,
-            gir1.2-gtk-4.0
+            gir1.2-gtk-4.0,
+            gir1.2-adw-1,
+            curl
 Description: Cross-platform terminal app powered by libghostty and GTK4
  Flickterm is a cross-platform terminal app powered by libghostty and GTK4.
  .
