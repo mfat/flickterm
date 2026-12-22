@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Profiles and how a shell is started. No display needed. */
+#include <glib/gstdio.h>
+
+#include "flick-profile.h"
+#include "flick-shell-integration.h"
+
+static void
+test_profile_round_trip (void)
+{
+  g_autoptr (GSettings) settings = g_settings_new ("io.github.mfat.flickterm");   /* the memory backend */
+  g_autoptr (GPtrArray) profiles = g_ptr_array_new_with_free_func ((GDestroyNotify) flick_profile_free);
+  FlickProfile *work = flick_profile_new ("Work");
+
+  g_assert_cmpint (work->login_shell, ==, FLICK_LOGIN_SHELL_DEFAULT);
+  g_free (work->command);
+  work->command = g_strdup ("htop -d 5");
+  work->login_shell = !FLICK_LOGIN_SHELL_DEFAULT;
+  g_ptr_array_add (profiles, work);
+  g_ptr_array_add (profiles, flick_profile_new ("Zweites “Profil”"));
+  flick_profiles_save (settings, profiles);
+
+  g_autoptr (GPtrArray) loaded = flick_profiles_load (settings);
+  g_assert_cmpuint (loaded->len, ==, 2);
+  g_autoptr (FlickProfile) by_name = flick_profiles_find (settings, "Work");
+  g_autoptr (FlickProfile) by_id = flick_profiles_find (settings, work->id);
+  g_assert_cmpstr (by_name->id, ==, work->id);
+  g_assert_cmpstr (by_id->command, ==, "htop -d 5");
+  g_assert_cmpint (by_id->login_shell, ==, !FLICK_LOGIN_SHELL_DEFAULT);
+  g_assert_null (flick_profiles_find (settings, "nobody"));
+  g_assert_null (flick_profiles_default (settings));
+  g_settings_set_string (settings, "default-profile", work->id);
+  g_autoptr (FlickProfile) chosen = flick_profiles_default (settings);
+  g_assert_cmpstr (chosen->name, ==, "Work");
+}
+
+/* Settings from an older version have fewer keys; one without an id is no
+ * profile. */
+static void
+test_profile_from_older_settings (void)
+{
+  g_autoptr (GSettings) settings = g_settings_new ("io.github.mfat.flickterm");
+
+  g_settings_set_value (settings, "profiles",
+                        g_variant_new_parsed ("[{'id': <'a'>, 'name': <'Old'>}, {'name': <'No id'>}]"));
+  g_autoptr (GPtrArray) loaded = flick_profiles_load (settings);
+  g_assert_cmpuint (loaded->len, ==, 1);
+  const FlickProfile *old = loaded->pdata[0];
+  g_assert_cmpstr (old->command, ==, "");
+  g_assert_cmpint (old->login_shell, ==, FLICK_LOGIN_SHELL_DEFAULT);
+}
+
+static void
+test_profile_argv (void)
+{
+  g_autoptr (FlickProfile) p = flick_profile_new ("x");
+
+  g_assert_null (flick_profile_argv (p));   /* the user's shell */
+  g_free (p->command);
+  p->command = g_strdup ("sh -c 'echo \"a b\"'");
+  g_auto (GStrv) argv = flick_profile_argv (p);
+  g_assert_cmpstrv (argv, ((const char *[]) { "sh", "-c", "echo \"a b\"", NULL }));
+  g_free (p->command);
+  p->command = g_strdup ("sh -c 'not closed");
+  g_assert_null (flick_profile_argv (p));
+}
+
+static void
+check_login (const char *shell, gboolean expected)
+{
+  g_auto (GStrv) argv = g_strdupv ((char *[]) { (char *) shell, NULL });
+
+  flick_shell_make_login (&argv);
+  g_assert_cmpstr (argv[0], ==, shell);
+  g_assert_cmpstr (argv[1], ==, expected ? "-l" : NULL);
+}
+
+static void
+test_login_shells (void)
+{
+  check_login ("/bin/zsh", TRUE);
+  check_login ("/usr/bin/bash", TRUE);
+  check_login ("fish", TRUE);
+  check_login ("/usr/bin/elvish", FALSE);   /* not known to take -l */
+}
+
+static void
+test_integration (void)
+{
+  const char *dir = flick_shell_integration_dir ();
+  g_assert_nonnull (dir);
+
+  /* bash: long options first, and what was there kept. */
+  g_auto (GStrv) bash = g_strdupv ((char *[]) { "/usr/bin/bash", "-l", NULL });
+  g_auto (GStrv) env = g_strdupv ((char *[]) { "HOME=/h", NULL });
+  g_autofree char *script = g_build_filename (dir, "bash", "flickterm.bash", NULL);
+  g_assert_true (flick_shell_integration_apply (&bash, &env));
+  g_assert_cmpstrv (bash, ((const char *[]) { "/usr/bin/bash", "--posix", "-l", NULL }));
+  g_assert_cmpstr (g_environ_getenv (env, "ENV"), ==, script);
+  g_assert_true (g_file_test (script, G_FILE_TEST_IS_REGULAR));
+
+  /* zsh: the user's ZDOTDIR is passed on. */
+  g_auto (GStrv) zsh = g_strdupv ((char *[]) { "/bin/zsh", NULL });
+  g_auto (GStrv) zenv = g_strdupv ((char *[]) { "ZDOTDIR=/mine", NULL });
+  g_assert_true (flick_shell_integration_apply (&zsh, &zenv));
+  g_assert_cmpstr (zsh[1], ==, NULL);
+  g_assert_cmpstr (g_environ_getenv (zenv, "FLICKTERM_ZDOTDIR"), ==, "/mine");
+  g_assert_cmpstr (g_environ_getenv (zenv, "ZDOTDIR"), !=, "/mine");
+
+  /* A shell it does not know is left alone. */
+  g_auto (GStrv) other = g_strdupv ((char *[]) { "/bin/dash", NULL });
+  g_auto (GStrv) oenv = g_strdupv ((char *[]) { "HOME=/h", NULL });
+  g_assert_false (flick_shell_integration_apply (&other, &oenv));
+  g_assert_cmpstr (other[1], ==, NULL);
+  g_assert_cmpstr (oenv[1], ==, NULL);
+
+#ifdef __APPLE__
+  /* Apple's bash has no $ENV start-up. */
+  g_auto (GStrv) apple = g_strdupv ((char *[]) { "/bin/bash", "-l", NULL });
+  g_assert_false (flick_shell_integration_apply (&apple, &oenv));
+  g_assert_cmpstrv (apple, ((const char *[]) { "/bin/bash", "-l", NULL }));
+#endif
+}
+
+int
+main (int argc, char *argv[])
+{
+  /* The scripts go to a throwaway cache. */
+  g_test_init (&argc, &argv, G_TEST_OPTION_ISOLATE_DIRS, NULL);
+  g_test_add_func ("/profile/round-trip", test_profile_round_trip);
+  g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);
+  g_test_add_func ("/profile/argv", test_profile_argv);
+  g_test_add_func ("/shell/login", test_login_shells);
+  g_test_add_func ("/shell/integration", test_integration);
+  return g_test_run ();
+}

@@ -48,8 +48,10 @@ jobs:
           DEB=$(ls dist/*.deb)
           lintian --suppress-tags bad-distribution-in-changes-file,no-manual-page ../flickterm_*.changes || true
           apt-get install -y "./$DEB"
-          ldd /usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => /usr/bin/../lib/.*/flickterm/"
-          ! ldd /usr/bin/flickterm | grep -q "not found"
+          ldd /usr/bin/flickterm > ldd.txt
+          cat ldd.txt
+          packaging/ci/check-text.sh require "libghostty-vt.so.1 => /usr/bin/../lib/.*/flickterm/" ldd.txt
+          packaging/ci/check-text.sh forbid "not found" ldd.txt
           test -f /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/flickterm/girepository-1.0/Flickterm-1.typelib
 
       - uses: actions/upload-artifact@v4
@@ -86,8 +88,10 @@ jobs:
           set -eu
           RPM=$(ls rpmbuild/RPMS/*/flickterm-[0-9]*.rpm)
           dnf -y install "$RPM"
-          ldd /usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/"
-          ! ldd /usr/bin/flickterm | grep -q "not found"
+          ldd /usr/bin/flickterm > ldd.txt
+          cat ldd.txt
+          packaging/ci/check-text.sh require "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/" ldd.txt
+          packaging/ci/check-text.sh forbid "not found" ldd.txt
           mkdir -p out && cp "$RPM" out/
 
       - uses: actions/upload-artifact@v4
@@ -127,8 +131,10 @@ jobs:
         run: |
           set -eu
           pacman -U --noconfirm /tmp/pkg/flickterm-[0-9]*.pkg.tar.zst
-          ldd /usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => /usr/bin/../lib/flickterm/"
-          ! ldd /usr/bin/flickterm | grep -q "not found"
+          ldd /usr/bin/flickterm > ldd.txt
+          cat ldd.txt
+          packaging/ci/check-text.sh require "libghostty-vt.so.1 => /usr/bin/../lib/flickterm/" ldd.txt
+          packaging/ci/check-text.sh forbid "not found" ldd.txt
           mkdir -p out && cp /tmp/pkg/flickterm-[0-9]*.pkg.tar.zst out/
           mkdir -p aur && cp /tmp/pkg/PKGBUILD /tmp/pkg/.SRCINFO aur/
 
@@ -188,20 +194,21 @@ jobs:
           cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$IMAGE" --appimage-extract >/dev/null && cd - >/dev/null
           ROOT=$RUNNER_TEMP/squashfs-root
           # GTK, libadwaita and libghostty-vt from the bundle, nothing missing.
-          ldd "$ROOT/usr/bin/flickterm" | tee /dev/stderr | grep -q "libgtk-4.so.1 => $ROOT/"
-          ldd "$ROOT/usr/bin/flickterm" | grep -q "libadwaita-1.so.0 => $ROOT/"
-          ldd "$ROOT/usr/bin/flickterm" | grep -q "libghostty-vt.so.1 => $ROOT/"
-          ldd "$ROOT/usr/bin/flickterm" | grep -q "libgtk4-layer-shell.so.0 => $ROOT/"
+          ldd "$ROOT/usr/bin/flickterm" > ldd.txt
+          cat ldd.txt
+          for lib in libgtk-4.so.1 libadwaita-1.so.0 libghostty-vt.so.1 libgtk4-layer-shell.so.0; do
+            packaging/ci/check-text.sh require "$lib => $ROOT/" ldd.txt
+          done
+          packaging/ci/check-text.sh forbid "not found" ldd.txt
           # The bundled GTK's typelibs, for Python plugins on the host's PyGObject.
           test -f "$ROOT/usr/lib/girepository-1.0/Gtk-4.0.typelib"
           test -f "$ROOT/usr/lib/girepository-1.0/Adw-1.typelib"
-          ! ldd "$ROOT/usr/bin/flickterm" | grep -q "not found"
           # It starts, and a terminal runs a command with the user's environment.
           OUT=$RUNNER_TEMP/ran
           timeout 60 xvfb-run -a dbus-run-session -- "$IMAGE" --gapplication-app-id=io.github.mfat.flickterm.AppImageCheck \
             -e sh -c "env > $OUT" || true
           test -s "$OUT"
-          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_BUNDLE\|^APPDIR=" "$OUT"
+          packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
 
       - uses: actions/upload-artifact@v4
@@ -327,8 +334,9 @@ jobs:
           MOUNT=$(mktemp -d)
           hdiutil attach "$DMG" -nobrowse -mountpoint "$MOUNT"
           APP=$MOUNT/flickterm.app
+          otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib > otool.txt
           otool -L "$APP/Contents/MacOS/flickterm"
-          ! otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib | grep -E "^\s+/(opt/homebrew|usr/local)/"
+          packaging/ci/check-text.sh forbid "^[[:space:]]+/(opt/homebrew|usr/local)/" otool.txt
           OUT=$RUNNER_TEMP/ran
           "$APP/Contents/MacOS/flickterm" --gapplication-app-id=io.github.mfat.flickterm.AppCheck \
             -e sh -c "env > $OUT" &
@@ -339,7 +347,7 @@ jobs:
           sleep 2
           hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           test -s "$OUT"
-          ! grep -q "^GSETTINGS_SCHEMA_DIR=\|^FLICKTERM_BUNDLE" "$OUT"
+          packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
 
       - uses: actions/upload-artifact@v4
@@ -347,46 +355,64 @@ jobs:
           name: macos-${{ runner.arch }}
           path: dist/*.dmg
 
+  # The tests, for the tagged commit: a release waits for them. macOS apart,
+  # as its runners are often unavailable for long.
+  tests:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+    with:
+      platforms: no-macos
+    permissions:
+      contents: read
+
+  tests-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+    with:
+      platforms: macos
+    permissions:
+      contents: read
+
   release:
-    # Published once the Linux and Windows packages pass. macOS runners are
-    # often unavailable for long: its .dmg is attached when it is built, and
-    # otherwise added later by re-running the macOS job and this one.
-    if: >-
-      always() && startsWith(github.ref, 'refs/tags/v')
-      && needs.deb.result == 'success' && needs.rpm.result == 'success'
-      && needs.arch.result == 'success' && needs.appimage.result == 'success'
-      && needs.windows.result == 'success'
-    needs: [deb, rpm, arch, appimage, windows, macos]
+    # Published once the tests and the Linux and Windows packages pass.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, deb, rpm, arch, appimage, windows]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: '{deb,rpm,arch,appimage,windows,macos}-*'
+          pattern: '{deb,rpm,arch,appimage,windows}-*'
           merge-multiple: true
       - name: Names without the version
-        # So that releases/latest/download/NAME, which the README links to,
-        # is always the newest.
-        run: |
-          set -eu
-          cd dist
-          for f in *; do
-            case "$f" in
-              *.deb)         new=flickterm-${f##*_} ;;
-              *.rpm)         arch=${f%.rpm}; new=flickterm-${arch##*.}.rpm ;;
-              *.pkg.tar.zst) arch=${f%.pkg.tar.zst}; new=flickterm-${arch##*-}.pkg.tar.zst ;;
-              *.AppImage)    new=flickterm-${f##*-} ;;
-              *-setup.exe)   new=flickterm-windows-x86_64-setup.exe ;;
-              *.dmg)         new=flickterm-macos-${f##*-} ;;
-              *)             echo "unexpected file: $f"; exit 1 ;;
-            esac
-            mv -nv "$f" "$new"
-            test ! -e "$f"   # two packages with one name
-          done
-      - name: Attach to the release
+        run: packaging/ci/release-names.sh dist
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          set -eu
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+  release-macos:
+    # The .dmg, added when there is one: at once, or after re-running the
+    # macOS jobs.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, macos, tests-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: 'macos-*'
+          merge-multiple: true
+      - name: Names without the version
+        run: packaging/ci/release-names.sh dist
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber

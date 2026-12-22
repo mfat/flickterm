@@ -12,3 +12,4 @@
 /debian/*.substvars
 /debian/debhelper-build-stamp
 /dist/
+__pycache__/

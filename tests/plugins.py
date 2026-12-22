@@ -46,12 +46,18 @@ def main() -> int:
         with open(log_path, errors="replace") as f:
             return f.read()
 
+    def wait_for(text: str, times: int) -> None:
+        """Until the log has it that often (or the checks below say not)."""
+        deadline = time.monotonic() + 20
+        while log().count(text) < times and time.monotonic() < deadline:
+            time.sleep(0.1)
+
     gsettings("enabled-plugins", "['files', 'hello']")
     with open(log_path, "w") as out:
         proc = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
                                 env=env, cwd=home, stdout=out, stderr=subprocess.STDOUT)
     try:
-        time.sleep(4)
+        wait_for("panel added", 2)
         text = log()
         check("the Python plugin loads", "plugin files: loaded in a window" in text)
         check("and adds its side panel", "panel added: Files" in text)
@@ -61,11 +67,11 @@ def main() -> int:
         # (A forwarded launch waits for its command: not waited for here.)
         second = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
                                   env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(2)
+        wait_for("panel added", 4)
         check("a new window gets the panels too", log().count("panel added: Files") == 2)
         # Turned off while running (keyfile settings: flickterm sees the change).
         gsettings("enabled-plugins", "[]")
-        time.sleep(2)
+        wait_for("panel removed", 4)
         text = log()
         check("turning them off unloads them", text.count("unloaded from a window") == 4)
         check("and takes the panels back", text.count("panel removed") == 4)

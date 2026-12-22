@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""packaging/ci's scripts, with good and deliberately bad input; and that
+the workflow and the README agree with them. No display needed.
+
+    package_checks.py path/to/source
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SOURCE = os.path.abspath(sys.argv.pop(1)) if len(sys.argv) > 1 else os.getcwd()
+CHECK = os.path.join(SOURCE, "packaging", "ci", "check-text.sh")
+NAMES = os.path.join(SOURCE, "packaging", "ci", "release-names.sh")
+
+LDD_GOOD = "\tlibghostty-vt.so.1 => /usr/bin/../lib64/flickterm/libghostty-vt.so.1 (0x1)\n\tlibc.so.6 => /lib64/libc.so.6 (0x2)\n"
+LDD_MISSING = LDD_GOOD + "\tlibpeas-2.so.0 => not found\n"
+LDD_SYSTEM = "\tlibghostty-vt.so.1 => /usr/lib64/libghostty-vt.so.1 (0x1)\n"
+OTOOL_BAD = "/x/flickterm:\n\t@executable_path/../Frameworks/libgtk-4.1.dylib (compat)\n\t/opt/homebrew/lib/libpeas.dylib (compat)\n"
+ENV_BAD = "HOME=/root\nAPPDIR=/tmp/x\n"
+
+PACKAGES = ["flickterm-9.9.9-1.fc43.aarch64.rpm", "flickterm-9.9.9-1.fc43.x86_64.rpm",
+            "flickterm-9.9.9-1-x86_64.pkg.tar.zst", "flickterm-9.9.9-aarch64.AppImage",
+            "flickterm-9.9.9-x86_64.AppImage", "flickterm_9.9.9_amd64.deb", "flickterm_9.9.9_arm64.deb",
+            "flickterm-9.9.9-macos-arm64.dmg", "flickterm-9.9.9-windows-x86_64-setup.exe"]
+
+
+def read(*path: str) -> str:
+    with open(os.path.join(SOURCE, *path), encoding="utf-8") as handle:
+        return handle.read()
+
+
+class CheckText(unittest.TestCase):
+    def check(self, mode: str, pattern: str, text: str | None) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "out.txt")
+            if text is not None:
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            # As a step runs it: what follows a failed check must not run.
+            script = f'set -e\n"{CHECK}" "$1" "$2" "$3"\necho went-on'
+            return subprocess.run(["sh", "-c", script, "sh", mode, pattern, path], capture_output=True, text=True)
+
+    def passes(self, *args) -> None:
+        result = self.check(*args)
+        self.assertEqual((result.returncode, result.stdout), (0, "went-on\n"), result.stderr)
+
+    def fails(self, *args, shows: str = "") -> None:
+        result = self.check(*args)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("went-on", result.stdout)
+        self.assertIn(shows, result.stderr)
+
+    def test_libraries(self):
+        private = "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/"
+        self.passes("require", private, LDD_GOOD)
+        self.passes("forbid", "not found", LDD_GOOD)
+        self.fails("require", private, LDD_SYSTEM, shows="/usr/lib64/libghostty-vt.so.1")
+        self.fails("forbid", "not found", LDD_MISSING, shows="libpeas-2.so.0 => not found")
+
+    def test_macos_libraries(self):
+        pattern = "^[[:space:]]+/(opt/homebrew|usr/local)/"
+        self.fails("forbid", pattern, OTOOL_BAD, shows="/opt/homebrew/lib/libpeas.dylib")
+        self.passes("forbid", pattern, OTOOL_BAD.replace("/opt/homebrew", "/usr"))
+
+    def test_environment(self):
+        pattern = "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=)"
+        self.fails("forbid", pattern, ENV_BAD, shows="APPDIR=/tmp/x")
+        self.passes("forbid", pattern, "HOME=/root\nMY_APPDIR=/x\n")
+
+    def test_nothing_to_inspect(self):
+        for mode in ("require", "forbid"):
+            self.fails(mode, "x", "", shows="missing or empty")
+            self.fails(mode, "x", None, shows="missing or empty")
+            self.fails(mode, "(", "x\n")   # not a pattern
+
+
+class ReleaseNames(unittest.TestCase):
+    def rename(self, names: list[str]) -> tuple[int, set[str]]:
+        with tempfile.TemporaryDirectory() as folder:
+            for name in names:
+                open(os.path.join(folder, name), "w").close()
+            status = subprocess.run(["sh", NAMES, folder], capture_output=True).returncode
+            return status, set(os.listdir(folder))
+
+    def test_readme_links_to_them(self):
+        status, names = self.rename(PACKAGES)
+        self.assertEqual(status, 0)
+        self.assertEqual(names, set(re.findall(r"releases/latest/download/([^)\s]+)", read("README.md"))))
+
+    def test_refuses(self):
+        self.assertNotEqual(self.rename(["notes.txt"])[0], 0)
+        self.assertNotEqual(self.rename(["flickterm_1.0_amd64.deb", "flickterm_2.0_amd64.deb"])[0], 0)
+
+
+class Workflow(unittest.TestCase):
+    def test_no_negated_commands(self):
+        """"! command" never stops a step."""
+        for name in ("ci.yml", "packages.yml"):
+            self.assertEqual(re.findall(r"^\s+! .*$", read(".github", "workflows", name), re.M), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

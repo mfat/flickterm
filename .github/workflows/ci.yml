@@ -4,9 +4,15 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+  # From packages.yml, for a release's tag.
+  workflow_call:
+    inputs:
+      platforms:
+        description: all, no-macos or macos
+        type: string
+        default: all
 
 env:
   # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
@@ -14,11 +20,12 @@ env:
   GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.platforms }}
   cancel-in-progress: true
 
 jobs:
   linux:
+    if: inputs.platforms != 'macos'
     # Debian 13 has exactly the minimums: GLib 2.84, GTK 4.18, libadwaita 1.7.
     strategy:
       fail-fast: false
@@ -28,6 +35,10 @@ jobs:
             arch: x86_64
           - runner: ubuntu-24.04-arm
             arch: aarch64
+          # The same tests, stopping at any use of freed memory and the like.
+          - runner: ubuntu-24.04
+            arch: x86_64-sanitizers
+            sanitizers: true
     runs-on: ${{ matrix.runner }}
     container: debian:13
     steps:
@@ -41,7 +52,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf gcc libgtk-4-dev libadwaita-1-dev libpango1.0-dev \
             desktop-file-utils appstream python3 xvfb xauth dbus libglib2.0-bin \
-            xdotool x11-utils imagemagick zsh fish libx11-dev procps \
+            xdotool xclip x11-utils imagemagick zsh fish libx11-dev procps \
             libpeas-2-dev python3-gi gir1.2-gtk-4.0 gobject-introspection libgirepository1.0-dev \
             libgtk4-layer-shell-dev
 
@@ -51,30 +62,46 @@ jobs:
       - name: Build
         run: |
           export PKG_CONFIG_PATH=$PWD/_deps/libghostty-vt/lib/pkgconfig
-          meson setup build --prefix=/usr --werror
+          meson setup build --prefix=/usr --werror \
+            ${{ matrix.sanitizers && '-Db_sanitize=address,undefined -Db_lundef=false' || '' }}
           meson compile -C build
 
       - name: Test
+        # Every test has to run in full: a tool that is missing makes some
+        # skip, or leave parts out.
+        env:
+          # GTK and its libraries keep what they allocate once.
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1:print_stacktrace=1
         run: |
           mkdir -p screenshots
+          python3 tests/ci_complete.py --before build
           FLICKTERM_TEST_SCREENSHOTS=$PWD/screenshots \
-            xvfb-run -a dbus-run-session -- meson test -C build --print-errorlogs --verbose
+            xvfb-run -a dbus-run-session -- meson test -C build --print-errorlogs --verbose \
+            --timeout-multiplier ${{ matrix.sanitizers && 3 || 1 }}
+          python3 tests/ci_complete.py --after build
 
-      - name: Screenshots
+      - name: Logs and screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots-${{ matrix.arch }}
-          path: screenshots/
+          name: test-logs-linux-${{ matrix.arch }}
+          path: |
+            screenshots/
+            build/meson-logs/
 
       - name: Install
+        if: ${{ !matrix.sanitizers }}
         run: |
           DESTDIR=$PWD/dist meson install -C build
           # The installed binary must load the private copy, not a system one.
-          ldd dist/usr/bin/flickterm | tee /dev/stderr | grep -q "libghostty-vt.so.1 => $PWD/dist/usr/bin/../lib/.*/flickterm/"
+          ldd dist/usr/bin/flickterm > ldd.txt
+          packaging/ci/check-text.sh require "libghostty-vt.so.1 => $PWD/dist/usr/bin/../lib/.*/flickterm/" ldd.txt
+          packaging/ci/check-text.sh forbid "not found" ldd.txt
           tar -C dist -czf flickterm-linux-${{ matrix.arch }}.tar.gz .
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !matrix.sanitizers }}
         with:
           name: flickterm-linux-${{ matrix.arch }}
           path: flickterm-linux-${{ matrix.arch }}.tar.gz
@@ -82,6 +109,7 @@ jobs:
   macos:
     # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
     # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
+    if: inputs.platforms != 'no-macos'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -120,6 +148,13 @@ jobs:
       - name: Test
         run: meson test -C build --print-errorlogs --verbose
 
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-macos
+          path: build/meson-logs/
+
       - name: Crash reports
         # A crash on macOS leaves its stack in a report: show it.
         if: failure()
@@ -132,6 +167,7 @@ jobs:
   windows:
     # MSYS2 UCRT64 (GCC: flickterm uses g_autoptr, which MSVC lacks), with
     # libghostty-vt built for the MinGW ABI by gtkghostty's pinned Zig script.
+    if: inputs.platforms != 'macos'
     runs-on: windows-latest
     defaults:
       run:
@@ -177,9 +213,17 @@ jobs:
       - name: Test
         run: meson test -C build --print-errorlogs --verbose
 
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-windows
+          path: build/meson-logs/
+
   flatpak:
     # The Flatpak from this checkout (io.github.mfat.flickterm.yaml), as a
     # bundle artifact. The two workarounds are sshPilot's (flatpak-tests.yml).
+    if: inputs.platforms != 'macos'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     container:

@@ -81,6 +81,7 @@ def main() -> int:
                                  "-e", sys.executable, "-c", PROGRAM], env=env, cwd=home, stdout=out, stderr=out)
     try:
         window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
+        xdo("windowfocus", "--sync", window)   # or the first keys are lost
         title = lambda: xdo("getwindowname", window)
         wait_for(lambda: title() == "first")
         time.sleep(1)

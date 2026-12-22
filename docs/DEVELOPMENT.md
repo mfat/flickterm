@@ -42,13 +42,19 @@ tests/run-headless.sh                          # everything, on a hidden display
 meson test -C build --no-suite gui             # only the tests without windows
 ```
 
+Tests skip when a tool they need is missing: xdotool, xclip, xprop,
+ImageMagick, zsh and fish, among others. CI refuses to skip any on Linux
+(`tests/ci_complete.py`), and runs them a second time with
+`-Db_sanitize=address,undefined`.
+
 `FLICKTERM_STARTUP_TIME=1` prints the time to the first frame, and
 `G_MESSAGES_DEBUG=flickterm` prints debug messages.
 
 ## Packages
 
 The Packages workflow builds these on each push to `main`, and installs and
-starts each one. A `v*` tag attaches them to a GitHub release.
+starts each one. For a `v*` tag it also runs the tests, and publishes the
+packages as a GitHub release if they pass.
 
 | Package | Source |
 |---|---|
@@ -63,8 +69,8 @@ The CI workflow builds the Flatpak. The macOS app is signed ad hoc, not
 notarized.
 
 Release files have no version in their names, so the README's download links
-always give the newest. Changing a name in the workflow means changing its
-link. The `.dmg` can come later than the rest, when no macOS runner is free;
+always give the newest (`packaging/ci/release-names.sh`; a test compares the
+two). The `.dmg` can come later than the rest, when no macOS runner is free;
 until then its link does not work.
 
 ## Source

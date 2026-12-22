@@ -74,7 +74,8 @@ def main() -> int:
                                  f"--gapplication-app-id=io.github.mfat.flickterm.Prefs{os.getpid()}"],
                                 env=env, cwd=home, stdout=out, stderr=out)
     try:
-        xdo("search", "--sync", "--onlyvisible", "--class", "flickterm")
+        # Shown, and with the focus, or the first keys are lost.
+        xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         time.sleep(1.5)
         xdo("key", "ctrl+comma")
         check("it opens on the first page", wait_for(lambda: last("page") == "Appearance"))

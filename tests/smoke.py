@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 WINDOWS = sys.platform == "win32"
@@ -33,6 +35,46 @@ def command(status: int = 0, sleep: int = 0, check_env: bool = False) -> list[st
     if check_env:
         script += 'test "$TERM_PROGRAM" = flickterm || exit 1; '
     return ["sh", "-c", script + f"exit {status}"]
+
+
+# Runs until its file appears, then exits with 0. A script in a file: no
+# quoting on Windows' command line.
+WAIT_FOR = """import os, sys, time
+while not os.path.exists(sys.argv[1]):
+    time.sleep(0.1)
+"""
+
+
+class Watched:
+    """A launch whose stderr is read as it comes, to wait for a line of it."""
+
+    def __init__(self, process: subprocess.Popen) -> None:
+        self.process, self.text, self.news = process, "", threading.Condition()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self) -> None:
+        for line in self.process.stderr:
+            with self.news:
+                self.text += line
+                self.news.notify_all()
+
+    def wait_for(self, text: str) -> bool:
+        with self.news:
+            return self.news.wait_for(lambda: text in self.text, TIMEOUT)
+
+    # As expect() uses a Popen.
+    def communicate(self, timeout: float) -> tuple[None, str]:
+        self.process.wait(timeout)
+        self.reader.join(5)
+        return None, self.text
+
+    def kill(self) -> None:
+        self.process.kill()
+
+    @property
+    def returncode(self) -> int | None:
+        return self.process.returncode
 
 
 def launch(flickterm: str, *args: str) -> subprocess.Popen:
@@ -82,13 +124,22 @@ def main() -> int:
                           launch(flickterm, "-e", *command(4)), 4, True))
 
     # A second launch is handed to the first and still gets its own status.
-    first = launch(flickterm, "-e", *command(sleep=6))
-    time.sleep(2.5)
+    # The first keeps running until the second is done, however slow the
+    # machine; it takes launches once its instance has started.
+    folder = tempfile.mkdtemp(prefix="flickterm-smoke-")
+    script, done = os.path.join(folder, "wait.py"), os.path.join(folder, "done")
+    with open(script, "w") as handle:
+        handle.write(WAIT_FOR)
+    first = Watched(launch(flickterm, "-e", sys.executable, script, done))
+    if not first.wait_for("flickterm: instance started"):
+        print("FAIL the first instance did not start")
+        results.append(False)
     started = time.monotonic()
     second = launch(flickterm, "-e", *command(5, sleep=1))
     results.append(expect("forwarded launch waits for its command and gets its status", second, 5, False))
     print(f"     (forwarded launch took {time.monotonic() - started:.1f} s; "
-          f"first instance still running: {first.poll() is None})")
+          f"first instance still running: {first.process.poll() is None})")
+    open(done, "w").close()
     results.append(expect("first instance exits with its own command's status", first, 0, True))
 
     return 0 if all(results) else 1

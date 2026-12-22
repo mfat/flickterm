@@ -51,6 +51,7 @@ def main() -> int:
                             stdout=log, stderr=log)
     try:
         window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
+        xdo("windowfocus", "--sync", window)   # or the first keys are lost
         time.sleep(1.5)
         place = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", window).splitlines())
         left, top, width = int(place["X"]), int(place["Y"]), int(place["WIDTH"])

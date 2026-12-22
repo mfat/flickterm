@@ -33,6 +33,22 @@ test('smoke', python,
   is_parallel: false,
 )
 
+test('units', executable('test-units', 'test-units.c',
+  include_directories: include_directories('../src'),
+  link_with: flick_units_lib,
+  dependencies: [gtk],
+), env: env)
+
+# The scripts of the Packages workflow (POSIX shell).
+if host_machine.system() != 'windows'
+  test('package-checks', python,
+    args: [files('package_checks.py'), meson.project_source_root()],
+  )
+endif
+
+# ci_complete.py, which keeps CI from passing with tests skipped.
+test('ci-complete', python, args: [files('test_ci_complete.py')])
+
 # How bash is left once the integration script has started it. No display.
 test('shell-startup', python,
   args: [files('shell_startup.py'), meson.project_source_root() / 'data' / 'shell-integration'],
@@ -215,5 +231,14 @@ test('paste', python,
   env: env,
   suite: 'gui',
   timeout: 90,
+  is_parallel: false,
+)
+
+# Linux, on its own X display: terminals that end with something pending.
+test('teardown', python,
+  args: [files('teardown.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
   is_parallel: false,
 )

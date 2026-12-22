@@ -89,7 +89,8 @@ def main() -> int:
                                  "-e", sys.executable, "-c", PROGRAM, got_path], env=env, cwd=home,
                                 stdout=out, stderr=out)
     try:
-        xdo("search", "--sync", "--onlyvisible", "--class", "flickterm")
+        # Shown, and with the focus, or the first keys are lost.
+        xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         time.sleep(1.5)
         copy("one line")
         xdo("key", "ctrl+shift+v")
