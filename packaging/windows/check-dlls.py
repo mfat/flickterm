@@ -18,7 +18,7 @@ from pathlib import Path
 #: Part of every Windows 10 and later. Add one only if it is.
 WINDOWS = set("""
 advapi32 bcrypt bcryptprimitives cfgmgr32 comctl32 comdlg32 crypt32 d3d11 d3d12 dcomp dnsapi dwmapi dwrite dxgi
-gdi32 gdiplus hid imm32 iphlpapi kernel32 msimg32 msvcrt ncrypt ntdll ole32 oleaut32 opengl32 psapi rpcrt4 secur32
+gdi32 gdiplus hid imm32 iphlpapi kernel32 msimg32 msvcrt ncrypt ntdll ole32 oleaut32 opengl32 propsys psapi rpcrt4 secur32
 setupapi shcore shell32 shlwapi user32 userenv usp10 uxtheme version winmm winspool ws2_32
 """.split())
 
@@ -43,7 +43,7 @@ def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
-    files = {path.name: imports(path) for path in Path(sys.argv[1]).rglob("*") if path.suffix.lower() in (".dll", ".exe")}
+    files = {path.name: imports(path) for path in Path(sys.argv[1]).rglob("*") if path.suffix.lower() in (".dll", ".exe", ".pyd")}
     if "flickterm.exe" not in files:
         print("no flickterm.exe: nothing to check", file=sys.stderr)
         return 1

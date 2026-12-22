@@ -70,7 +70,8 @@ PY=python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 mkdir -p "$STAGE/lib/$PY/site-packages" "$STAGE/lib/girepository-1.0"
 (cd "$SYS/lib/$PY" && tar -cf - --exclude=__pycache__ --exclude='*.a' --exclude=./site-packages --exclude=./test \
    --exclude=./idlelib --exclude=./tkinter --exclude=./turtledemo --exclude=./ensurepip --exclude=./pydoc_data \
-   --exclude=./config-* --exclude='_tkinter*' --exclude='_test*' .) | tar -xf - -C "$STAGE/lib/$PY"
+   --exclude=./config-* --exclude='_tkinter*' --exclude='_test*' --exclude=./curses \
+   --exclude='_curses*' --exclude='xx*' --exclude='_ctypes_test*' .) | tar -xf - -C "$STAGE/lib/$PY"
 cp -r "$SYS/lib/$PY/site-packages/gi" "$STAGE/lib/$PY/site-packages/"
 find "$STAGE/lib/$PY" -name __pycache__ -prune -exec rm -rf {} +
 cp "$SYS"/lib/girepository-1.0/*.typelib "$STAGE/lib/girepository-1.0/"
@@ -90,8 +91,15 @@ bundle() { # PE files: copy the MSYS2 DLLs they need, recursively
 # The Vulkan loader GTK links to. A build machine with a graphics driver has
 # one in Windows' folder, which ldd finds first; not every PC does.
 cp "$SYS/bin/vulkan-1.dll" "$STAGE/bin/"
-mapfile -t pe < <(find "$STAGE" -name '*.exe' -o -name '*.dll' -o -name '*.pyd')
+mapfile -t pe < <(find "$STAGE" -name '*.exe' -o -name '*.dll')
 bundle "${pe[@]}"
+# ldd does not read Python's modules (.pyd): what they import by name.
+while read -r dll; do
+  if [ -e "$SYS/bin/$dll" ] && [ ! -e "$STAGE/bin/$dll" ]; then
+    cp "$SYS/bin/$dll" "$STAGE/bin/"
+    bundle "$STAGE/bin/$dll"
+  fi
+done < <(find "$STAGE" -name '*.pyd' -exec objdump -p {} + | awk '/DLL Name:/ {print $3}' | sort -u)
 python "$(cygpath -m "$ROOT/packaging/windows/check-dlls.py")" "$(cygpath -m "$STAGE")"
 
 log "data"
