@@ -103,6 +103,14 @@ applies (const char *action, guint n_panes, int n_tabs, gboolean selection)
   return selection || !g_str_equal (action, "win.copy");
 }
 
+/* A plugin's can be missing from this window, or turned off. */
+static gboolean
+has_action (FlickWindow *window, const char *action)
+{
+  return !g_str_has_prefix (action, "win.plugin.")
+         || g_action_group_get_action_enabled (G_ACTION_GROUP (window), action + strlen ("win."));
+}
+
 static void
 fill (Palette *self)
 {
@@ -136,7 +144,8 @@ fill (Palette *self)
     }
 
   for (gsize i = 0; i < n; i++)
-    if (applies (table[i].action, g_list_length (panes), adw_tab_view_get_n_pages (view), selection))
+    if (flick_shortcuts_is_used (i) && table[i].title != NULL && has_action (self->window, table[i].action)
+        && applies (table[i].action, g_list_length (panes), adw_tab_view_get_n_pages (view), selection))
       add (self, _(table[i].title), table[i].action, NULL);
 
   g_autoptr (GPtrArray) profiles = flick_profiles_load (flick_application_get_settings (FLICK_APPLICATION (app)));

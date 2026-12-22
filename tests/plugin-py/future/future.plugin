@@ -1,0 +1,5 @@
+[Plugin]
+Module=future
+Loader=python
+Name=Future
+X-Flickterm-Api=99

@@ -23,8 +23,6 @@ class FilesAddin(GObject.Object, Flickterm.WindowAddin):
         self.view.connect("activate", self._activate)
         self.panel = Gtk.ScrolledWindow(child=self.view, width_request=220)
         Flickterm.window_add_panel(window, self.panel, "Files", "folder-symbolic", Flickterm.PanelPosition.LEFT)
-        # None in a new window; one that was open already has a directory.
-        self._show(Flickterm.window_get_active_directory(window))
 
     def do_unload(self, window):
         Flickterm.window_remove_panel(window, self.panel)

@@ -1,112 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
-#include <glib/gi18n.h>
-
 #include "flick-bundle.h"
+#include "flick-plugin-host.h"
 #include "flick-plugins.h"
 #include "flick-window.h"
-#include "flickterm-plugin.h"
-
-/* The API, implemented: plugins hand us GtkWindows, which are ours. */
-
-static void
-host_add_panel (GtkWindow *window, GtkWidget *widget, const char *title, const char *icon, FlicktermPanelPosition pos)
-{
-  if (FLICK_IS_WINDOW (window))
-    flick_window_add_panel (FLICK_WINDOW (window), widget, title, icon, pos);
-}
-
-static void
-host_remove_panel (GtkWindow *window, GtkWidget *widget)
-{
-  if (FLICK_IS_WINDOW (window))
-    flick_window_remove_panel (FLICK_WINDOW (window), widget);
-}
-
-static void
-host_add_tab (GtkWindow *window, GtkWidget *widget, const char *title)
-{
-  if (FLICK_IS_WINDOW (window))
-    flick_window_add_widget_tab (FLICK_WINDOW (window), widget, title);
-}
-
-static char *
-host_get_active_directory (GtkWindow *window)
-{
-  FlickPane *pane = FLICK_IS_WINDOW (window) ? flick_window_get_active_pane (FLICK_WINDOW (window)) : NULL;
-  return pane != NULL ? flick_pane_get_directory (pane) : NULL;
-}
-
-static GtkWidget *
-host_get_active_terminal (GtkWindow *window)
-{
-  FlickPane *pane = FLICK_IS_WINDOW (window) ? flick_window_get_active_pane (FLICK_WINDOW (window)) : NULL;
-  return pane != NULL ? GTK_WIDGET (flick_pane_get_terminal (pane)) : NULL;
-}
-
-static gboolean
-host_remove_tab (GtkWidget *widget)
-{
-  return flick_window_remove_widget_tab (widget);
-}
-
-static GList *
-host_list_terminals (GtkWindow *window)
-{
-  GList *list = FLICK_IS_WINDOW (window) ? flick_window_get_panes (FLICK_WINDOW (window)) : NULL;
-
-  for (GList *l = list; l != NULL; l = l->next)
-    l->data = flick_pane_get_terminal (l->data);
-  return list;
-}
-
-/* The pane of @terminal while it is open, else NULL: a plugin can hold on to
- * the widget for longer. */
-static FlickPane *
-pane_of (GtkWidget *terminal)
-{
-  GtkWidget *pane = GTK_GHOSTTY_IS_TERMINAL (terminal) ? gtk_widget_get_ancestor (terminal, FLICK_TYPE_PANE) : NULL;
-  return pane != NULL && gtk_widget_get_root (pane) != NULL ? FLICK_PANE (pane) : NULL;
-}
-
-static char *
-host_terminal_get_directory (GtkWidget *terminal)
-{
-  FlickPane *pane = pane_of (terminal);
-  return pane != NULL ? flick_pane_get_directory (pane) : NULL;
-}
-
-static gboolean
-host_terminal_send_text (GtkWidget *terminal, const char *text, gboolean run)
-{
-  FlickPane *pane = pane_of (terminal);
-  return pane != NULL && flick_pane_send_text (pane, text, run);
-}
-
-static const FlicktermPluginHost host = {
-  .add_panel = host_add_panel,
-  .remove_panel = host_remove_panel,
-  .add_tab = host_add_tab,
-  .get_active_directory = host_get_active_directory,
-  .get_active_terminal = host_get_active_terminal,
-  .remove_tab = host_remove_tab,
-  .list_terminals = host_list_terminals,
-  .terminal_get_directory = host_terminal_get_directory,
-  .terminal_send_text = host_terminal_send_text,
-};
-
-void
-flick_plugins_set_host (void)
-{
-  flickterm_plugin_host_set (&host);
-}
 
 #ifdef HAVE_PLUGINS
 
 #include <libpeas.h>
 
 static PeasEngine *engine;
+static PeasExtensionSet *app_addins;
 
 /* A window's addins, and what they were last told. Changes are reported a
  * moment after they happen: once however many steps they took, and when the
@@ -114,7 +19,9 @@ static PeasEngine *engine;
 typedef struct {
   FlickWindow *window;            /* owns this */
   PeasExtensionSet *set;          /* NULL once the window is destroyed */
-  GtkGhosttyTerminal *terminal;   /* weak */
+  GPtrArray *terminals;           /* all they know of, with a reference */
+  GPtrArray *seen;                /* all there were since; one can be gone already */
+  GtkGhosttyTerminal *terminal;   /* the active one; weak */
   gboolean had_terminal;          /* @terminal can be gone by now */
   char *directory;
   guint terminal_id, directory_id;
@@ -122,47 +29,103 @@ typedef struct {
 
 #define DIRECTORY_CHECK_MS 300
 
+static void on_panes_changed (Addins *addins);
+
 static void
 addin_load (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer window)
 {
+  FlicktermWindowAddin *addin = FLICKTERM_WINDOW_ADDIN (extension), *before;
+
   g_debug ("plugin %s: loaded in a window", peas_plugin_info_get_module_name (info));
-  flickterm_window_addin_load (FLICKTERM_WINDOW_ADDIN (extension), GTK_WINDOW (window));
+  flick_plugin_host_begin (addin, window, peas_plugin_info_get_module_name (info));
+  before = flick_plugin_host_enter (addin);
+  flickterm_window_addin_load (addin, GTK_WINDOW (window));
+  flick_plugin_host_enter (before);
+  /* It has yet to hear what is there. */
+  g_object_set_data (extension, "flick-new", GINT_TO_POINTER (TRUE));
+  if (g_object_get_data (window, "flick-addins") != NULL)
+    on_panes_changed (g_object_get_data (window, "flick-addins"));
 }
 
 static void
 addin_unload (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer window)
 {
+  FlicktermWindowAddin *addin = FLICKTERM_WINDOW_ADDIN (extension), *before;
+
+  if (flickterm_window_addin_get_window (addin) == NULL)
+    return;   /* already: ahead of its plugin's application addin */
   g_debug ("plugin %s: unloaded from a window", peas_plugin_info_get_module_name (info));
-  flickterm_window_addin_unload (FLICKTERM_WINDOW_ADDIN (extension), GTK_WINDOW (window));
+  before = flick_plugin_host_enter (addin);
+  flickterm_window_addin_unload (addin, GTK_WINDOW (window));
+  flick_plugin_host_enter (before);
+  flick_plugin_host_end (addin);
 }
 
+/* What happened, for each addin. */
+typedef struct {
+  Addins *addins;
+  enum { TERMINAL_ADDED, TERMINAL_REMOVED, ACTIVE_TERMINAL, ACTIVE_DIRECTORY } what;
+  GtkWidget *terminal;
+} Event;
+
 static void
-tell_terminal (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer data)
+tell_one (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer data)
+{
+  const Event *event = data;
+  FlicktermWindowAddin *addin = FLICKTERM_WINDOW_ADDIN (extension), *before;
+  GtkWindow *window = flickterm_window_addin_get_window (addin);
+
+  /* No window: a plugin before this one has closed it. */
+  if (window == NULL || g_object_get_data (extension, "flick-new") != NULL)
+    return;
+  before = flick_plugin_host_enter (addin);
+  switch (event->what)
+    {
+    case TERMINAL_ADDED:
+      flickterm_window_addin_terminal_added (addin, window, event->terminal);
+      break;
+    case TERMINAL_REMOVED:
+      flickterm_window_addin_terminal_removed (addin, window, event->terminal);
+      break;
+    case ACTIVE_TERMINAL:
+      flickterm_window_addin_active_terminal_changed (addin, window, event->terminal);
+      break;
+    case ACTIVE_DIRECTORY:
+      flickterm_window_addin_active_directory_changed (addin, window, event->addins->directory);
+      break;
+    }
+  flick_plugin_host_enter (before);
+}
+
+/* What is there now, for an addin that has just been loaded. */
+static void
+tell_new (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer data)
 {
   Addins *addins = data;
-  if (addins->set != NULL)   /* a plugin before this one can have closed the window */
-    flickterm_window_addin_active_terminal_changed (FLICKTERM_WINDOW_ADDIN (extension), GTK_WINDOW (addins->window),
-                                                    (GtkWidget *) addins->terminal);
+  g_autoptr (GPtrArray) terminals = g_ptr_array_ref (addins->terminals);
+  g_autoptr (GtkWidget) active = addins->terminal != NULL ? g_object_ref (GTK_WIDGET (addins->terminal)) : NULL;
+
+  if (g_object_steal_data (extension, "flick-new") == NULL)
+    return;
+  for (guint i = 0; i < terminals->len; i++)
+    tell_one (set, info, extension, &(Event) { addins, TERMINAL_ADDED, terminals->pdata[i] });
+  if (active != NULL)
+    tell_one (set, info, extension, &(Event) { addins, ACTIVE_TERMINAL, active });
+  if (addins->directory != NULL)
+    tell_one (set, info, extension, &(Event) { addins, ACTIVE_DIRECTORY, NULL });
 }
 
+/* Tell each addin; they and the window outlive it. */
 static void
-tell_directory (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer data)
-{
-  Addins *addins = data;
-  if (addins->set != NULL)
-    flickterm_window_addin_active_directory_changed (FLICKTERM_WINDOW_ADDIN (extension),
-                                                     GTK_WINDOW (addins->window), addins->directory);
-}
-
-/* Call @func for each addin; they and the window outlive it. */
-static void
-tell (Addins *addins, PeasExtensionSetForeachFunc func)
+tell (Addins *addins, int what, gpointer terminal)
 {
   g_autoptr (FlickWindow) window = g_object_ref (addins->window);
   g_autoptr (PeasExtensionSet) set = addins->set != NULL ? g_object_ref (addins->set) : NULL;
+  g_autoptr (GtkWidget) held = terminal != NULL ? g_object_ref (terminal) : NULL;
+  Event event = { addins, what, held };
 
   if (set != NULL)
-    peas_extension_set_foreach (set, func, addins);
+    peas_extension_set_foreach (set, tell_one, &event);
 }
 
 static void
@@ -177,7 +140,7 @@ check_directory (gpointer data)
     return;
   g_free (addins->directory);
   addins->directory = g_steal_pointer (&directory);
-  tell (addins, tell_directory);
+  tell (addins, ACTIVE_DIRECTORY, NULL);
 }
 
 /* The shell said where it is, or something was printed: without shell
@@ -203,30 +166,73 @@ set_terminal (Addins *addins, GtkGhosttyTerminal *terminal)
 }
 
 static void
+check_terminals (Addins *addins)
+{
+  g_autoptr (GPtrArray) before = g_steal_pointer (&addins->terminals);
+  g_autoptr (GPtrArray) now = g_ptr_array_new_with_free_func (g_object_unref);
+  g_autoptr (GPtrArray) seen = g_steal_pointer (&addins->seen);
+  g_autoptr (GList) panes = flick_window_get_panes (addins->window);
+
+  for (GList *l = panes; l != NULL; l = l->next)
+    g_ptr_array_add (now, g_object_ref (flick_pane_get_terminal (l->data)));
+  addins->terminals = g_ptr_array_ref (now);
+  addins->seen = g_ptr_array_new_with_free_func (g_object_unref);
+  /* Each is reported as added and as removed, however short its life. */
+  for (guint i = 0; i < seen->len; i++)
+    if (!g_ptr_array_find (before, seen->pdata[i], NULL))
+      {
+        tell (addins, TERMINAL_ADDED, seen->pdata[i]);
+        g_ptr_array_add (before, g_object_ref (seen->pdata[i]));
+      }
+  for (guint i = 0; i < before->len; i++)
+    if (!g_ptr_array_find (now, before->pdata[i], NULL))
+      tell (addins, TERMINAL_REMOVED, before->pdata[i]);
+}
+
+static void
 check_terminal (gpointer data)
 {
   Addins *addins = data;
-  FlickPane *pane = flick_window_get_active_pane (addins->window);
-  GtkGhosttyTerminal *terminal = pane != NULL ? flick_pane_get_terminal (pane) : NULL;
   g_autoptr (FlickWindow) window = g_object_ref (addins->window);   /* and with it @addins */
+  FlickPane *pane;
+  GtkGhosttyTerminal *terminal;
 
   addins->terminal_id = 0;
+  check_terminals (addins);
+  if (addins->set == NULL)
+    return;
+  pane = flick_window_get_active_pane (addins->window);
+  terminal = pane != NULL ? flick_pane_get_terminal (pane) : NULL;
   if (terminal != addins->terminal || addins->had_terminal != (terminal != NULL))
     {
       set_terminal (addins, terminal);
-      tell (addins, tell_terminal);
+      tell (addins, ACTIVE_TERMINAL, terminal);
     }
   if (addins->set == NULL)
     return;
   g_clear_handle_id (&addins->directory_id, g_source_remove);
   check_directory (addins);
+  if (addins->set != NULL)
+    {
+      g_autoptr (PeasExtensionSet) set = g_object_ref (addins->set);
+      peas_extension_set_foreach (set, tell_new, addins);
+    }
 }
 
 static void
-on_active_pane_changed (Addins *addins)
+on_panes_changed (Addins *addins)
 {
+  g_autoptr (GList) panes = flick_window_get_panes (addins->window);
+
+  for (GList *l = panes; l != NULL; l = l->next)
+    {
+      GtkGhosttyTerminal *terminal = flick_pane_get_terminal (l->data);
+      if (!g_ptr_array_find (addins->seen, terminal, NULL))
+        g_ptr_array_add (addins->seen, g_object_ref (terminal));
+    }
+  /* Once this change is done, not when all is idle: that can take a while. */
   if (addins->terminal_id == 0)
-    addins->terminal_id = g_idle_add_once (check_terminal, addins);
+    addins->terminal_id = g_timeout_add_once (0, check_terminal, addins);
 }
 
 static void
@@ -235,6 +241,8 @@ addins_stop (Addins *addins)
   g_clear_handle_id (&addins->terminal_id, g_source_remove);
   g_clear_handle_id (&addins->directory_id, g_source_remove);
   set_terminal (addins, NULL);
+  g_ptr_array_set_size (addins->terminals, 0);
+  g_ptr_array_set_size (addins->seen, 0);
 }
 
 static void
@@ -244,6 +252,8 @@ addins_free (gpointer data)
 
   addins_stop (addins);
   g_clear_object (&addins->set);
+  g_ptr_array_unref (addins->terminals);
+  g_ptr_array_unref (addins->seen);
   g_free (addins->directory);
   g_free (addins);
 }
@@ -285,15 +295,84 @@ flick_plugins_attach (FlickWindow *window)
     return;
   addins = g_new0 (Addins, 1);
   addins->window = window;
+  addins->terminals = g_ptr_array_new_with_free_func (g_object_unref);
+  addins->seen = g_ptr_array_new_with_free_func (g_object_unref);
   addins->set = peas_extension_set_new (engine, FLICKTERM_TYPE_WINDOW_ADDIN, NULL);
   g_object_set_data_full (G_OBJECT (window), "flick-addins", addins, addins_free);
   peas_extension_set_foreach (addins->set, addin_load, window);   /* already loaded plugins */
   g_signal_connect (addins->set, "extension-added", G_CALLBACK (addin_load), window);
   g_signal_connect (addins->set, "extension-removed", G_CALLBACK (addin_unload), window);
-  g_signal_connect_swapped (window, "active-pane-changed", G_CALLBACK (on_active_pane_changed), addins);
+  g_signal_connect_swapped (window, "active-pane-changed", G_CALLBACK (on_panes_changed), addins);
+  g_signal_connect_swapped (window, "panes-changed", G_CALLBACK (on_panes_changed), addins);
   g_signal_connect_object (gtk_window_get_application (GTK_WINDOW (window)), "window-removed",
                            G_CALLBACK (on_window_removed), window, 0);
-  on_active_pane_changed (addins);
+  on_panes_changed (addins);
+}
+
+/* A plugin's tab, closed by the user. */
+void
+flick_plugins_tab_closed (GtkWidget *widget)
+{
+  FlicktermWindowAddin *addin = flick_plugin_host_forget (widget), *before;
+  GtkWindow *window = addin != NULL ? flickterm_window_addin_get_window (addin) : NULL;
+
+  if (window == NULL)
+    return;
+  before = flick_plugin_host_enter (addin);
+  flickterm_window_addin_tab_closed (addin, window, widget);
+  flick_plugin_host_enter (before);
+}
+
+/* A plugin's application addin: there before the windows' and gone after. */
+
+static void
+app_addin_load (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer app)
+{
+  g_debug ("plugin %s: loaded", peas_plugin_info_get_module_name (info));
+  flickterm_app_addin_load (FLICKTERM_APP_ADDIN (extension), app);
+}
+
+static void
+app_addin_unload (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpointer app)
+{
+  for (GList *l = gtk_application_get_windows (app); l != NULL; l = l->next)
+    {
+      Addins *addins = g_object_get_data (l->data, "flick-addins");
+      GObject *addin = addins != NULL && addins->set != NULL ? peas_extension_set_get_extension (addins->set, info) : NULL;
+      if (addin != NULL)
+        addin_unload (addins->set, info, addin, l->data);
+    }
+  g_debug ("plugin %s: unloaded", peas_plugin_info_get_module_name (info));
+  flickterm_app_addin_unload (FLICKTERM_APP_ADDIN (extension), app);
+}
+
+static void
+on_shutdown (GApplication *app, gpointer data)
+{
+  g_autoptr (PeasExtensionSet) set = g_steal_pointer (&app_addins);
+
+  if (set == NULL)
+    return;
+  g_signal_handlers_disconnect_by_data (set, app);
+  peas_extension_set_foreach (set, app_addin_unload, app);
+}
+
+static guint
+needed_api (PeasPluginInfo *info)
+{
+  const char *api = peas_plugin_info_get_external_data (info, "Flickterm-Api");
+  return api != NULL ? (guint) g_ascii_strtoull (api, NULL, 10) : 1;
+}
+
+/* However it is turned on: in Preferences, by the setting, for another. */
+static void
+on_load_plugin (PeasEngine *e, PeasPluginInfo *info, gpointer data)
+{
+  if (needed_api (info) <= FLICKTERM_PLUGIN_API_VERSION)
+    return;
+  g_message ("plugin %s: needs version %u of the plugin interface, this is %d",
+             peas_plugin_info_get_module_name (info), needed_api (info), FLICKTERM_PLUGIN_API_VERSION);
+  g_signal_stop_emission_by_name (e, "load-plugin");
 }
 
 void
@@ -303,27 +382,26 @@ flick_plugins_start (FlickApplication *app,
   GSettings *settings = flick_application_get_settings (app);
   g_auto (GStrv) enabled = settings != NULL ? g_settings_get_strv (settings, "enabled-plugins") : NULL;
   g_autofree char *user_dir = NULL;
-  g_autofree char *typelibs = NULL;
   g_autofree char *typelib_dir = flick_bundle_installed_path (PRIVATE_TYPELIB_DIR);
   g_autofree char *plugins_dir = flick_bundle_installed_path (PLUGINS_DIR);
-  const char *old_path;
 
   if (engine != NULL || (!force && (enabled == NULL || enabled[0] == NULL)))
     return;
 
   /* Python plugins import "Flickterm", whose typelib is flickterm's own:
    * in the build tree (meson devenv sets it) or installed privately. */
-  old_path = g_getenv ("GI_TYPELIB_PATH");
-  typelibs = old_path != NULL && *old_path != '\0'
-             ? g_strconcat (old_path, G_SEARCHPATH_SEPARATOR_S, typelib_dir, NULL)
-             : g_strdup (typelib_dir);
-  g_setenv ("GI_TYPELIB_PATH", typelibs, TRUE);
+  flick_bundle_setup_plugins (typelib_dir);
 
   engine = peas_engine_get_default ();
   peas_engine_enable_loader (engine, "python");
   user_dir = g_build_filename (g_get_user_data_dir (), "flickterm", "plugins", NULL);
   peas_engine_add_search_path (engine, user_dir, user_dir);
   peas_engine_add_search_path (engine, plugins_dir, plugins_dir);
+  g_signal_connect (engine, "load-plugin", G_CALLBACK (on_load_plugin), NULL);
+  app_addins = peas_extension_set_new (engine, FLICKTERM_TYPE_APP_ADDIN, NULL);
+  g_signal_connect (app_addins, "extension-added", G_CALLBACK (app_addin_load), app);
+  g_signal_connect (app_addins, "extension-removed", G_CALLBACK (app_addin_unload), app);
+  g_signal_connect (app, "shutdown", G_CALLBACK (on_shutdown), NULL);
   if (settings != NULL)
     g_settings_bind (settings, "enabled-plugins", engine, "loaded-plugins", G_SETTINGS_BIND_DEFAULT);
 
@@ -360,87 +438,75 @@ flick_plugins_set_enabled (FlickApplication *app,
   return FALSE;
 }
 
-/* Preferences > Plugins: a switch per plugin, which shows whether it runs,
- * not only what was asked for. */
-static void on_plugin_switch (AdwSwitchRow *row, GParamSpec *pspec, FlickApplication *app);
-
-static void
-sync_row (AdwSwitchRow *row)
+FlickPluginProblem
+flick_plugins_get_problem (const char  *module,
+                           char       **what)
 {
-  PeasPluginInfo *info = peas_engine_get_plugin_info (engine, g_object_get_data (G_OBJECT (row), "flick-module"));
+  PeasPluginInfo *info = engine != NULL ? peas_engine_get_plugin_info (engine, module) : NULL;
+  const char * const *needs;
 
-  g_signal_handlers_block_matched (row, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_plugin_switch, NULL);
-  adw_switch_row_set_active (row, info != NULL && peas_plugin_info_is_loaded (info));
-  g_signal_handlers_unblock_matched (row, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_plugin_switch, NULL);
+  *what = NULL;
+  if (info == NULL)
+    return FLICK_PLUGIN_FAILED;
+  if (needed_api (info) > FLICKTERM_PLUGIN_API_VERSION)
+    return FLICK_PLUGIN_TOO_NEW;
+  needs = peas_plugin_info_get_dependencies (info);
+  for (guint i = 0; needs != NULL && needs[i] != NULL; i++)
+    {
+      PeasPluginInfo *other = peas_engine_get_plugin_info (engine, needs[i]);
+      if (other == NULL)
+        {
+          *what = g_strdup (needs[i]);
+          return FLICK_PLUGIN_NEEDS_MISSING;
+        }
+      if (!peas_plugin_info_is_available (other, NULL))
+        {
+          *what = g_strdup (peas_plugin_info_get_name (other));
+          return FLICK_PLUGIN_NEEDS_BROKEN;
+        }
+    }
+  return peas_plugin_info_is_available (info, NULL) ? FLICK_PLUGIN_FINE : FLICK_PLUGIN_FAILED;
 }
 
-static void
-on_plugin_switch (AdwSwitchRow *row, GParamSpec *pspec, FlickApplication *app)
+static FlicktermAppAddin *
+app_addin_of (const char *module)
 {
-  const char *module = g_object_get_data (G_OBJECT (row), "flick-module");
-  gboolean enabled = adw_switch_row_get_active (row);
-
-  if (flick_plugins_set_enabled (app, module, enabled))
-    return;
-  adw_action_row_set_subtitle (ADW_ACTION_ROW (row), enabled ? _("This plugin could not be turned on.")
-                                                             : _("This plugin could not be turned off."));
-  sync_row (row);
+  PeasPluginInfo *info = engine != NULL ? peas_engine_get_plugin_info (engine, module) : NULL;
+  GObject *addin = info != NULL && app_addins != NULL ? peas_extension_set_get_extension (app_addins, info) : NULL;
+  return (FlicktermAppAddin *) addin;
 }
 
-/* Also when a plugin goes on or off with another that needs it. */
-static void
-on_loaded_plugins (PeasEngine *e, GParamSpec *pspec, AdwSwitchRow *row)
+gboolean
+flick_plugins_has_preferences (const char *module)
 {
-  sync_row (row);
+  FlicktermAppAddin *addin = app_addin_of (module);
+  return addin != NULL && FLICKTERM_APP_ADDIN_GET_IFACE (addin)->create_preferences != NULL;
 }
 
 GtkWidget *
-flick_plugins_preferences_page (FlickApplication *app)
+flick_plugins_create_preferences (const char *module)
 {
-  GListModel *list = flick_plugins_get_list (app);
-  GtkWidget *page = adw_preferences_page_new ();
-  GtkWidget *group = adw_preferences_group_new ();
-  guint shown = 0;
+  FlicktermAppAddin *addin = app_addin_of (module);
+  return addin != NULL ? flickterm_app_addin_create_preferences (addin) : NULL;
+}
 
-  adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Plugins"));
-  adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "application-x-addon-symbolic");
-  adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (group), _("Plugins"));
-  for (guint i = 0; list != NULL && i < g_list_model_get_n_items (list); i++)
-    {
-      g_autoptr (PeasPluginInfo) info = g_list_model_get_item (list, i);
-      GtkWidget *row;
-
-      if (peas_plugin_info_is_hidden (info) || peas_plugin_info_is_builtin (info))
-        continue;
-      row = adw_switch_row_new ();
-      adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);   /* names as they are */
-      adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), peas_plugin_info_get_name (info));
-      adw_action_row_set_subtitle (ADW_ACTION_ROW (row), peas_plugin_info_get_description (info));
-      adw_switch_row_set_active (ADW_SWITCH_ROW (row), peas_plugin_info_is_loaded (info));
-      g_object_set_data_full (G_OBJECT (row), "flick-module", g_strdup (peas_plugin_info_get_module_name (info)),
-                              g_free);
-      g_signal_connect (row, "notify::active", G_CALLBACK (on_plugin_switch), app);
-      g_signal_connect_object (engine, "notify::loaded-plugins", G_CALLBACK (on_loaded_plugins), row, 0);
-      adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), row);
-      shown++;
-    }
-  if (shown == 0)
-    {
-      GtkWidget *row = adw_action_row_new ();
-      adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _("No plugins found"));
-      adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), row);
-    }
-  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group));
-  return page;
+void
+flick_plugins_rescan (void)
+{
+  if (engine != NULL)
+    peas_engine_rescan_plugins (engine);
 }
 
 #else /* no libpeas */
 
-GtkWidget *flick_plugins_preferences_page (FlickApplication *app) { return NULL; }
-
 void flick_plugins_start (FlickApplication *app, gboolean force) {}
 void flick_plugins_attach (FlickWindow *window) {}
+void flick_plugins_tab_closed (GtkWidget *widget) {}
 GListModel *flick_plugins_get_list (FlickApplication *app) { return NULL; }
 gboolean flick_plugins_set_enabled (FlickApplication *app, const char *module, gboolean enabled) { return FALSE; }
+FlickPluginProblem flick_plugins_get_problem (const char *module, char **what) { return FLICK_PLUGIN_FINE; }
+gboolean flick_plugins_has_preferences (const char *module) { return FALSE; }
+GtkWidget *flick_plugins_create_preferences (const char *module) { return NULL; }
+void flick_plugins_rescan (void) {}
 
 #endif

@@ -400,7 +400,7 @@ flick_preferences_new (GSettings *settings)
   flick_preferences_add_page (window, behaviour_page (settings));
   flick_preferences_add_page (window, flick_preferences_profiles_page (settings));
   flick_preferences_add_page (window, flick_preferences_shortcuts_page (settings, window));
-  GtkWidget *plugins = flick_plugins_preferences_page (FLICK_APPLICATION (g_application_get_default ()));
+  GtkWidget *plugins = flick_preferences_plugins_page (FLICK_APPLICATION (g_application_get_default ()), window);
   if (plugins != NULL)
     flick_preferences_add_page (window, plugins);
   return GTK_WINDOW (window);

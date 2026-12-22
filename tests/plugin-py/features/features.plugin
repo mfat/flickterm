@@ -1,0 +1,8 @@
+[Plugin]
+Module=features
+Loader=python
+Name=Features
+Description=Tries more of the plugin interface.
+Version=1.0
+Authors=Tester
+X-Flickterm-Api=2

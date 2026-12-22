@@ -17,10 +17,23 @@ plugin_api_dep = declare_dependency(
   dependencies: [gtk],
 )
 
+if get_option('plugin_sdk')
+  install_headers('flickterm-plugin.h', subdir: 'flickterm')
+  import('pkgconfig').generate(
+    name: 'flickterm-plugin-1',
+    filebase: 'flickterm-plugin-1',
+    description: 'The plugin interface of the Flickterm terminal',
+    # The library is flickterm's own, private to it: a plugin finds it loaded.
+    libraries: ['-L${libdir}/flickterm', '-lflickterm-plugin-1'],
+    subdirs: 'flickterm',
+    requires: ['gtk4'],
+    variables: ['pluginsdir=${libdir}/flickterm/plugins', 'apiversion=2'],
+  )
+endif
+
 gir = find_program('g-ir-scanner', required: false)
-# For Python plugins, which need PyGObject: not on Windows, where the
-# scanner cannot read the export markers either.
-if gir.found() and get_option('plugins').allowed() and host_machine.system() != 'windows'
+# For Python plugins, which need PyGObject.
+if gir.found() and get_option('plugins').allowed()
   gnome.generate_gir(plugin_api_lib,
     sources: files('flickterm-plugin.h', 'flickterm-plugin.c'),
     namespace: 'Flickterm',
@@ -31,7 +44,7 @@ if gir.found() and get_option('plugins').allowed() and host_machine.system() != 
     header: 'flickterm-plugin.h',
     extra_args: ['-DFLICKTERM_PLUGIN_COMPILATION'],
     install: true,
-    install_gir: false,
+    install_gir: get_option('plugin_sdk'),
     install_dir_typelib: private_libdir / 'girepository-1.0',
   )
 endif

@@ -1,0 +1,5 @@
+[Plugin]
+Module=contract
+Name=Contract
+Description=Tries the plugin interface from C.
+X-Flickterm-Api=2

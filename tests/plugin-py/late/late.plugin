@@ -1,0 +1,5 @@
+[Plugin]
+Module=late
+Loader=python
+Name=Latecomer
+Description=Put there while Flickterm runs.

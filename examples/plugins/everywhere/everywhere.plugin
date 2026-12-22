@@ -1,0 +1,9 @@
+[Plugin]
+Module=everywhere
+Loader=python
+Name=Run Everywhere
+Description=Runs a command in several terminals at once.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=2

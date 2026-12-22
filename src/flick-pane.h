@@ -47,6 +47,17 @@ gboolean            flick_pane_send_text         (FlickPane          *self,
                                                   const char         *text,
                                                   gboolean            run);
 
+/* As the user's own paste: a risky one is asked about first. */
+gboolean            flick_pane_paste             (FlickPane          *self,
+                                                  const char         *text);
+gboolean            flick_pane_send_input        (FlickPane          *self,
+                                                  GBytes             *data);
+/* The program's side: its "output" signal; NULL if it did not start. */
+GtkGhosttyPty      *flick_pane_get_pty           (FlickPane          *self);
+/* How the program of @terminal ended, also once the pane is gone. */
+gboolean            flick_pane_get_exit_status   (GtkGhosttyTerminal *terminal,
+                                                  int                *status);
+
 /* A program other than the idle shell is running; *program its name. */
 gboolean            flick_pane_is_busy           (FlickPane          *self,
                                                   char              **program);

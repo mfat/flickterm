@@ -65,11 +65,80 @@ static const FlickShortcut defaults[] = {
   { "app.quit",            "<Control><Shift>q",                         N_("Quit") },
 };
 
+/* The table with the plugins' actions after it. Those stay in place when
+ * their plugin goes (@users is 0 then), so an index is good for as long as
+ * flickterm runs. */
+static GArray *table;
+static GArray *users;    /* guint: how many windows have the action */
+
+static GArray *
+shortcuts (void)
+{
+  if (table == NULL)
+    {
+      guint one = 1;
+      table = g_array_new (FALSE, TRUE, sizeof (FlickShortcut));
+      users = g_array_new (FALSE, TRUE, sizeof (guint));
+      g_array_append_vals (table, defaults, G_N_ELEMENTS (defaults));
+      for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
+        g_array_append_val (users, one);
+    }
+  return table;
+}
+
+#define ENTRY(i) (&g_array_index (shortcuts (), FlickShortcut, (i)))
+
 const FlickShortcut *
 flick_shortcuts_get_defaults (gsize *n_shortcuts)
 {
-  *n_shortcuts = G_N_ELEMENTS (defaults);
-  return defaults;
+  *n_shortcuts = shortcuts ()->len;
+  return (const FlickShortcut *) (gpointer) shortcuts ()->data;
+}
+
+gboolean
+flick_shortcuts_is_used (gsize index)
+{
+  return index < shortcuts ()->len && g_array_index (users, guint, index) > 0;
+}
+
+static void refill (void);
+
+void
+flick_shortcuts_add (const char *action,
+                     const char *accels,
+                     const char *title)
+{
+  FlickShortcut entry;
+  guint one = 1;
+
+  for (gsize i = G_N_ELEMENTS (defaults); i < shortcuts ()->len; i++)
+    if (g_str_equal (ENTRY (i)->action, action))
+      {
+        if (g_array_index (users, guint, i)++ > 0)
+          return;
+        ENTRY (i)->accels = g_intern_string (accels != NULL ? accels : "");
+        ENTRY (i)->title = g_intern_string (title);
+        refill ();
+        return;
+      }
+  entry.action = g_intern_string (action);
+  entry.accels = g_intern_string (accels != NULL ? accels : "");
+  entry.title = g_intern_string (title);
+  g_array_append_val (table, entry);
+  g_array_append_val (users, one);
+  refill ();
+}
+
+void
+flick_shortcuts_remove (const char *action)
+{
+  for (gsize i = G_N_ELEMENTS (defaults); i < shortcuts ()->len; i++)
+    if (g_str_equal (ENTRY (i)->action, action) && g_array_index (users, guint, i) > 0)
+      {
+        if (--g_array_index (users, guint, i) == 0)
+          refill ();
+        return;
+      }
 }
 
 static GSettings *
@@ -77,32 +146,6 @@ settings (void)
 {
   GApplication *app = g_application_get_default ();
   return FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
-}
-
-char *
-flick_shortcuts_get_accels (gsize index)
-{
-  GSettings *s = settings ();
-  g_autoptr (GVariant) map = s != NULL ? g_settings_get_value (s, "shortcuts") : NULL;
-  const char *custom = NULL;
-
-  g_return_val_if_fail (index < G_N_ELEMENTS (defaults), NULL);
-  if (map != NULL && g_variant_lookup (map, defaults[index].action, "&s", &custom))
-    return g_strdup (custom);
-  return g_strdup (defaults[index].accels);
-}
-
-char *
-flick_shortcuts_get_first_accel (const char *action)
-{
-  for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
-    if (g_strcmp0 (defaults[i].action, action) == 0)
-      {
-        g_autofree char *accels = flick_shortcuts_get_accels (i);
-        g_auto (GStrv) each = g_strsplit (accels != NULL ? accels : "", "|", 2);
-        return each[0] != NULL && *each[0] != '\0' ? g_strdup (each[0]) : NULL;
-      }
-  return NULL;
 }
 
 /* The keys of one trigger string, normalised, for comparing. */
@@ -124,6 +167,39 @@ accels_overlap (const char *a, const char *b)
   return FALSE;
 }
 
+char *
+flick_shortcuts_get_accels (gsize index)
+{
+  GSettings *s = settings ();
+  g_autoptr (GVariant) map = s != NULL ? g_settings_get_value (s, "shortcuts") : NULL;
+  const char *custom = NULL;
+
+  g_return_val_if_fail (index < shortcuts ()->len, NULL);
+  if (map != NULL && g_variant_lookup (map, ENTRY (index)->action, "&s", &custom))
+    return g_strdup (custom);
+  /* What a plugin asks for does not take keys that are in use before it. */
+  for (gsize i = 0; index >= G_N_ELEMENTS (defaults) && *ENTRY (index)->accels != '\0' && i < index; i++)
+    {
+      g_autofree char *theirs = flick_shortcuts_is_used (i) ? flick_shortcuts_get_accels (i) : NULL;
+      if (theirs != NULL && accels_overlap (theirs, ENTRY (index)->accels))
+        return g_strdup ("");
+    }
+  return g_strdup (ENTRY (index)->accels);
+}
+
+char *
+flick_shortcuts_get_first_accel (const char *action)
+{
+  for (gsize i = 0; i < shortcuts ()->len; i++)
+    if (flick_shortcuts_is_used (i) && g_strcmp0 (ENTRY (i)->action, action) == 0)
+      {
+        g_autofree char *accels = flick_shortcuts_get_accels (i);
+        g_auto (GStrv) each = g_strsplit (accels != NULL ? accels : "", "|", 2);
+        return each[0] != NULL && *each[0] != '\0' ? g_strdup (each[0]) : NULL;
+      }
+  return NULL;
+}
+
 const char *
 flick_shortcuts_set_accels (gsize       index,
                             const char *accels)
@@ -136,7 +212,7 @@ flick_shortcuts_set_accels (gsize       index,
   const char *key, *value;
   GVariantBuilder builder;
 
-  g_return_val_if_fail (index < G_N_ELEMENTS (defaults), NULL);
+  g_return_val_if_fail (index < shortcuts ()->len, NULL);
   if (s == NULL)
     return NULL;
 
@@ -147,23 +223,23 @@ flick_shortcuts_set_accels (gsize       index,
     g_hash_table_insert (map, g_strdup (key), g_strdup (value));
 
   if (accels == NULL)
-    g_hash_table_remove (map, defaults[index].action);
+    g_hash_table_remove (map, ENTRY (index)->action);
   else
     {
       /* One combination, one action: whoever had it loses it. */
-      for (gsize i = 0; i < G_N_ELEMENTS (defaults) && *accels != '\0'; i++)
+      for (gsize i = 0; i < shortcuts ()->len && *accels != '\0'; i++)
         {
           g_autofree char *current = NULL;
-          if (i == index)
+          if (i == index || !flick_shortcuts_is_used (i))
             continue;
           current = flick_shortcuts_get_accels (i);
           if (accels_overlap (current, accels))
             {
-              g_hash_table_insert (map, g_strdup (defaults[i].action), g_strdup (""));
-              displaced = defaults[i].title;
+              g_hash_table_insert (map, g_strdup (ENTRY (i)->action), g_strdup (""));
+              displaced = ENTRY (i)->title;
             }
         }
-      g_hash_table_insert (map, g_strdup (defaults[index].action), g_strdup (accels));
+      g_hash_table_insert (map, g_strdup (ENTRY (index)->action), g_strdup (accels));
     }
 
   g_variant_builder_init (&builder, G_VARIANT_TYPE ("a{ss}"));
@@ -197,8 +273,10 @@ fill (GtkShortcutController *controller)
       g_autoptr (GtkShortcut) shortcut = g_list_model_get_item (model, 0);
       gtk_shortcut_controller_remove_shortcut (controller, shortcut);
     }
-  for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
+  for (gsize i = 0; i < shortcuts ()->len; i++)
     {
+      if (!flick_shortcuts_is_used (i))
+        continue;
       g_autofree char *name = NULL;
       g_autofree char *accels = flick_shortcuts_get_accels (i);
       g_autoptr (GVariant) target = NULL;
@@ -207,9 +285,9 @@ fill (GtkShortcutController *controller)
 
       if (accels == NULL || *accels == '\0')
         continue;   /* turned off */
-      if (!g_action_parse_detailed_name (defaults[i].action, &name, &target, &error))
+      if (!g_action_parse_detailed_name (ENTRY (i)->action, &name, &target, &error))
         {
-          g_critical ("shortcut %s: %s", defaults[i].action, error->message);
+          g_critical ("shortcut %s: %s", ENTRY (i)->action, error->message);
           continue;
         }
       trigger = gtk_shortcut_trigger_parse_string (accels);
@@ -223,10 +301,16 @@ fill (GtkShortcutController *controller)
 }
 
 static void
-on_shortcuts_changed (GSettings *s, const char *key, gpointer data)
+refill (void)
 {
   for (guint i = 0; controllers != NULL && i < controllers->len; i++)
     fill (controllers->pdata[i]);
+}
+
+static void
+on_shortcuts_changed (GSettings *s, const char *key, gpointer data)
+{
+  refill ();
 }
 
 static void
@@ -256,10 +340,26 @@ flick_shortcuts_new_controller (void)
   return controller;
 }
 
+static void
+update_phase (GtkEventController *controller)
+{
+  gboolean widget_first = g_object_get_data (G_OBJECT (controller), "flick-widget-first") != NULL;
+  gtk_event_controller_set_propagation_phase (controller, paused ? GTK_PHASE_NONE
+                                              : widget_first ? GTK_PHASE_BUBBLE : GTK_PHASE_CAPTURE);
+}
+
 void
 flick_shortcuts_set_paused (gboolean pause)
 {
   paused = pause;
   for (guint i = 0; controllers != NULL && i < controllers->len; i++)
-    gtk_event_controller_set_propagation_phase (controllers->pdata[i], pause ? GTK_PHASE_NONE : GTK_PHASE_CAPTURE);
+    update_phase (controllers->pdata[i]);
+}
+
+void
+flick_shortcuts_set_widget_first (GtkEventController *controller,
+                                  gboolean            widget_first)
+{
+  g_object_set_data (G_OBJECT (controller), "flick-widget-first", GINT_TO_POINTER (widget_first));
+  update_phase (controller);
 }

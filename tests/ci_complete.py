@@ -17,12 +17,14 @@ import shutil
 import subprocess
 import sys
 
-TOOLS = ["bash", "dbus-run-session", "desktop-file-validate", "appstreamcli", "fish", "gdbus", "gsettings", "import",
+TOOLS = ["bash", "curl", "dbus-run-session", "desktop-file-validate", "appstreamcli", "fish", "gdbus", "gsettings", "import",
          "pgrep", "pkill", "xclip", "xdotool", "xprop", "zsh"]
 TESTS = {
     "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete",
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
-    "shortcuts", "dropdown", "plugins", "context-menu", "style-switcher", "images", "keys-and-bell", "selection",
+    "shortcuts", "dropdown", "plugins", "plugin-api", "plugin-features",
+    "plugin-contract", "plugin-manager", "plugin-catalog",
+    "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "selection",
     "preferences", "focus", "palette", "paste", "teardown",
 }
 

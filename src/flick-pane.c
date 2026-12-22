@@ -115,6 +115,8 @@ static void
 on_exited (GtkGhosttyPty *pty, int status, FlickPane *self)
 {
   release_command_line (self, status);
+  g_object_set_data (G_OBJECT (self->terminal), "flick-exited", GINT_TO_POINTER (TRUE));
+  g_object_set_data (G_OBJECT (self->terminal), "flick-exit-status", GINT_TO_POINTER (status));
   g_signal_emit (self, signals[SIGNAL_EXITED], 0, status);
 }
 
@@ -958,6 +960,46 @@ flick_pane_send_text (FlickPane  *self,
   if (run)
     gtk_ghostty_pty_write_data (self->pty, (const guint8 *) "\r", 1);
   return TRUE;
+}
+
+gboolean
+flick_pane_paste (FlickPane  *self,
+                  const char *text)
+{
+  if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
+    return FALSE;
+  if (gtk_ghostty_terminal_paste_is_safe (text) || !on_unsafe_paste (self->terminal, text, self))
+    gtk_ghostty_terminal_paste_text (self->terminal, text);
+  return TRUE;
+}
+
+gboolean
+flick_pane_send_input (FlickPane *self,
+                       GBytes    *data)
+{
+  gsize size = 0;
+  const guint8 *bytes = g_bytes_get_data (data, &size);
+
+  if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
+    return FALSE;
+  if (size > 0)
+    gtk_ghostty_pty_write_data (self->pty, bytes, size);
+  return TRUE;
+}
+
+GtkGhosttyPty *
+flick_pane_get_pty (FlickPane *self)
+{
+  return self->pty;
+}
+
+gboolean
+flick_pane_get_exit_status (GtkGhosttyTerminal *terminal,
+                            int                *status)
+{
+  if (status != NULL)
+    *status = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (terminal), "flick-exit-status"));
+  return g_object_get_data (G_OBJECT (terminal), "flick-exited") != NULL;
 }
 
 gboolean

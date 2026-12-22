@@ -1,0 +1,5 @@
+[Plugin]
+Module=needy
+Loader=python
+Name=Needy
+Depends=nowhere

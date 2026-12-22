@@ -51,23 +51,60 @@ flick_bundle_installed_path (const char *path)
   return g_strdup (path);
 }
 
-#ifdef __APPLE__
-static GString *changed;
-
-static void
-bundled (const char *name, const char *value)
+void
+flick_bundle_setenv (const char *name, const char *value)
 {
+  const char *changed = g_getenv ("FLICKTERM_BUNDLE_CHANGED");
+  g_auto (GStrv) names = g_strsplit (changed != NULL ? changed : "", ":", -1);
   const char *old = g_getenv (name);
 
-  if (old != NULL)
+  if (!g_strv_contains ((const char * const *) names, name))
     {
       g_autofree char *saved = g_strconcat ("FLICKTERM_BUNDLE_ORIG_", name, NULL);
-      g_setenv (saved, old, TRUE);
+      g_autofree char *more = g_strconcat (changed != NULL ? changed : "", ":", name, NULL);
+      if (old != NULL)
+        g_setenv (saved, old, TRUE);
+      g_setenv ("FLICKTERM_BUNDLE_CHANGED", more, TRUE);
     }
-  g_string_append_printf (changed, ":%s", name);
   g_setenv (name, value, TRUE);
 }
+
+/* @dir before what @name lists. */
+static void
+prepend_path (const char *name, const char *dir)
+{
+  const char *old = g_getenv (name);
+  g_autofree char *value = old != NULL && *old != '\0' ? g_strconcat (dir, G_SEARCHPATH_SEPARATOR_S, old, NULL)
+                                                       : g_strdup (dir);
+  flick_bundle_setenv (name, value);
+}
+
+void
+flick_bundle_setup_plugins (const char *typelibs)
+{
+  prepend_path ("GI_TYPELIB_PATH", typelibs);
+#if defined(G_OS_WIN32) || defined(__APPLE__)
+  /* The Python in the bundle (packaging/), with its modules and the
+   * typelibs of the GTK beside it, whatever Python the user has. */
+  g_autofree char *prefix = runtime_prefix ();
+  g_autofree char *mark = prefix != NULL ? g_build_filename (prefix, "lib", "flickterm", "python-bundled", NULL) : NULL;
+
+  if (mark != NULL && g_file_test (mark, G_FILE_TEST_EXISTS))
+    {
+      g_autofree char *home = g_canonicalize_filename (prefix, NULL);
+      g_autofree char *gir = g_build_filename (home, "lib", "girepository-1.0", NULL);
+      g_autofree char *loaders = g_build_filename (home, "lib", "libpeas-2", "loaders", NULL);
+
+      flick_bundle_setenv ("PYTHONHOME", home);
+      flick_bundle_setenv ("PYTHONNOUSERSITE", "1");
+      flick_bundle_setenv ("PYTHONDONTWRITEBYTECODE", "1");
+      prepend_path ("GI_TYPELIB_PATH", gir);
+# ifdef __APPLE__
+      flick_bundle_setenv ("PEAS_PLUGIN_LOADERS_DIR", loaders);
+# endif
+    }
 #endif
+}
 
 void
 flick_bundle_setup (void)
@@ -82,11 +119,10 @@ flick_bundle_setup (void)
 
   if (resources == NULL || !g_str_has_suffix (resources, "Contents/MacOS/../Resources"))
     return;   /* not a .app */
-  changed = g_string_new (NULL);
   share = g_strconcat (resources, "/share:", data_dirs != NULL ? data_dirs : "/usr/local/share:/usr/share", NULL);
-  bundled ("XDG_DATA_DIRS", share);
+  flick_bundle_setenv ("XDG_DATA_DIRS", share);
   schemas = g_build_filename (resources, "share", "glib-2.0", "schemas", NULL);
-  bundled ("GSETTINGS_SCHEMA_DIR", schemas);
+  flick_bundle_setenv ("GSETTINGS_SCHEMA_DIR", schemas);
 
   /* The image loaders' cache names absolute paths: written for this place. */
   template = g_build_filename (resources, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders.cache.in", NULL);
@@ -100,12 +136,10 @@ flick_bundle_setup (void)
       g_string_replace (cache, "@RESOURCES@", resources, 0);
       if (g_mkdir_with_parents (dir, 0700) == 0 && g_file_set_contents (file, cache->str, cache->len, NULL))
         {
-          bundled ("GDK_PIXBUF_MODULEDIR", modules);
-          bundled ("GDK_PIXBUF_MODULE_FILE", file);
+          flick_bundle_setenv ("GDK_PIXBUF_MODULEDIR", modules);
+          flick_bundle_setenv ("GDK_PIXBUF_MODULE_FILE", file);
         }
     }
-  g_setenv ("FLICKTERM_BUNDLE_CHANGED", changed->str, TRUE);
-  g_string_free (changed, TRUE);
 #endif
 }
 

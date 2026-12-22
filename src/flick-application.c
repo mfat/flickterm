@@ -10,6 +10,7 @@
 #include "flick-dropdown.h"
 #include "flick-hotkey.h"
 #include "flick-instance.h"
+#include "flick-plugin-host.h"
 #include "flick-plugins.h"
 #include "flick-preferences.h"
 #include "flick-profile.h"
@@ -600,6 +601,13 @@ weak_ref_free (gpointer data)
   g_free (data);
 }
 
+gboolean
+flick_application_is_spare (FlickApplication *self,
+                            FlickWindow      *window)
+{
+  return self->spare == window;
+}
+
 void
 flick_application_notify (FlickApplication *self,
                           FlickPane        *pane,
@@ -810,7 +818,7 @@ flick_application_startup (GApplication *app)
                                                              "color-scheme");
       g_action_map_add_action (G_ACTION_MAP (app), scheme);
     }
-  flick_plugins_set_host ();
+  flick_plugin_host_install ();
   flick_plugins_start (FLICK_APPLICATION (app), FALSE);   /* only if one is enabled */
 
   /* Background mode, from the setting. The login item is written when the

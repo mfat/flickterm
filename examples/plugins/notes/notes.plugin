@@ -1,0 +1,9 @@
+[Plugin]
+Module=notes
+Loader=python
+Name=Notes
+Description=A tab for notes. Send a selected line to a terminal with Ctrl+Enter.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=2

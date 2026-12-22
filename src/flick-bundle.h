@@ -13,6 +13,13 @@ G_BEGIN_DECLS
  * for an AppImage; Windows GLib finds its folder itself). */
 void   flick_bundle_setup              (void);
 
+/* Set @name for flickterm itself, not for the shells it starts. */
+void   flick_bundle_setenv             (const char *name,
+                                        const char *value);
+/* Before the first plugin: where Python plugins find flickterm's typelib
+ * (@typelibs, a folder), and the bundled Python on Windows and macOS. */
+void   flick_bundle_setup_plugins      (const char *typelibs);
+
 /* @path, an installed path under PREFIX, where it is now. */
 char  *flick_bundle_installed_path     (const char *path);
 

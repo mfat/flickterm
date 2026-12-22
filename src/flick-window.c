@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
+#include <string.h>
+
 #include <glib/gi18n.h>
 
+#include "flick-host.h"
 #include "flick-plugins.h"
 #include "flick-shortcuts.h"
 #include "flick-tab.h"
@@ -27,6 +30,8 @@ struct _FlickWindow
     GtkWidget *switcher;
     GtkWidget *toggle;
   } panels[3];
+  GMenu *plugin_menus[2];           /* FlicktermMenu */
+  GtkEventController *shortcuts;    /* the window's own */
   AdwOverlaySplitView *left_split, *right_split;
   GtkPaned *bottom_split;
   AdwHeaderBar *header;
@@ -55,7 +60,7 @@ G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 
 #define ZOOM_STEP 1.1
 
-enum { SIGNAL_ACTIVE_PANE, N_SIGNALS };
+enum { SIGNAL_ACTIVE_PANE, SIGNAL_PANES, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 /* The terminals' tab on @page, or NULL: a plugin's widget can be a tab. */
@@ -230,7 +235,9 @@ on_close_page (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
   if (tab_of (page) == NULL)
     {
       /* A plugin's: nothing to ask (and it can close with its window). */
+      g_autoptr (GtkWidget) widget = g_object_ref (adw_tab_page_get_child (page));
       adw_tab_view_close_page_finish (view, page, TRUE);
+      flick_plugins_tab_closed (widget);
       return GDK_EVENT_STOP;
     }
   panes = flick_tab_get_panes (tab_of (page));
@@ -250,8 +257,11 @@ on_tab_empty (FlickTab *tab, FlickWindow *self)
 static void
 on_n_pages (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
 {
-  if (adw_tab_view_get_n_pages (view) == 0)
-    gtk_window_destroy (GTK_WINDOW (self));
+  if (adw_tab_view_get_n_pages (view) != 0)
+    return;
+  /* The view is not done yet: more of its signals follow, with this window. */
+  g_idle_add_once (g_object_unref, g_object_ref (self));
+  gtk_window_destroy (GTK_WINDOW (self));
 }
 
 /* Closing the window. */
@@ -384,11 +394,25 @@ flick_window_keep_focus (FlickWindow *self,
   gtk_widget_grab_focus (target);
 }
 
+/* In a plugin's panel or tab. */
+static gboolean
+is_plugin_widget (FlickWindow *self, GtkWidget *widget)
+{
+  for (int i = 0; i < 3; i++)
+    if (gtk_widget_is_ancestor (widget, GTK_WIDGET (self->panels[i].stack)))
+      return TRUE;
+  return gtk_widget_is_ancestor (widget, GTK_WIDGET (self->view))
+         && gtk_widget_get_ancestor (widget, FLICK_TYPE_TAB) == NULL;
+}
+
 static void
 on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
 {
   GtkWidget *focus = gtk_window_get_focus (window);
 
+  /* A plugin's text field gets its keys first; the shortcuts, what it does
+   * not use. A terminal takes every key, so there it is the other way. */
+  flick_shortcuts_set_widget_first (self->shortcuts, focus != NULL && is_plugin_widget (self, focus));
   if (focus != NULL && self->focus_not_in != NULL && self->focus_target != NULL
       && (focus == self->focus_not_in || gtk_widget_is_ancestor (focus, self->focus_not_in))
       && gtk_widget_get_ancestor (focus, GTK_TYPE_POPOVER) == NULL)
@@ -482,12 +506,20 @@ on_tab_active_changed (FlickTab *tab, FlickWindow *self)
     g_signal_emit (self, signals[SIGNAL_ACTIVE_PANE], 0);
 }
 
+static void
+on_tab_panes_changed (FlickTab *tab, FlickWindow *self)
+{
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
+}
+
 /* Tabs arriving from another window (dragged in) need our handlers. */
 static void
 on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
   if (tab_of (page) == NULL)
     return;   /* a plugin's widget */
+  g_signal_connect (adw_tab_page_get_child (page), "panes-changed", G_CALLBACK (on_tab_panes_changed), self);
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
   g_signal_connect (adw_tab_page_get_child (page), "active-changed", G_CALLBACK (on_tab_active_changed), self);
   g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
@@ -574,6 +606,7 @@ static void
 on_page_detached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
 {
   g_signal_handlers_disconnect_by_data (adw_tab_page_get_child (page), self);
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
 }
 
 static AdwTabPage *
@@ -744,6 +777,27 @@ flick_window_remove_panel (FlickWindow *self,
 }
 
 void
+flick_window_show_panel (FlickWindow *self,
+                         GtkWidget   *widget,
+                         gboolean     show)
+{
+  for (int i = 0; i < 3; i++)
+    if (gtk_widget_get_parent (widget) == GTK_WIDGET (self->panels[i].stack))
+      {
+        if (show)
+          gtk_stack_set_visible_child (self->panels[i].stack, widget);
+        gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (self->panels[i].toggle), show);
+      }
+}
+
+GMenu *
+flick_window_get_plugin_menu (FlickWindow   *self,
+                              FlicktermMenu  menu)
+{
+  return self->plugin_menus[menu];
+}
+
+void
 flick_window_add_widget_tab (FlickWindow *self,
                              GtkWidget   *widget,
                              const char  *title)
@@ -866,15 +920,8 @@ static gboolean
 plugin_text_action (FlickWindow *self, const char *action)
 {
   GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (self));
-  gboolean plugins = FALSE;
 
-  if (focus == NULL || !(GTK_IS_TEXT (focus) || GTK_IS_TEXT_VIEW (focus)))
-    return FALSE;
-  for (int i = 0; i < 3; i++)
-    plugins |= gtk_widget_is_ancestor (focus, GTK_WIDGET (self->panels[i].stack));
-  plugins |= gtk_widget_is_ancestor (focus, GTK_WIDGET (self->view))
-             && gtk_widget_get_ancestor (focus, FLICK_TYPE_TAB) == NULL;
-  if (!plugins)
+  if (focus == NULL || !(GTK_IS_TEXT (focus) || GTK_IS_TEXT_VIEW (focus)) || !is_plugin_widget (self, focus))
     return FALSE;
   gtk_widget_activate_action (focus, action, NULL);
   return TRUE;
@@ -1014,20 +1061,12 @@ new_tab_activated (GSimpleAction *action, GVariant *parameter, gpointer user_dat
   flick_window_new_tab (self, NULL, dir);
 }
 
-static void
-split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+/* A split keeps the profile of the terminal it splits (not its command
+ * or directory: those of the terminal it is next to). */
+static FlickProfile *
+split_profile (FlickWindow *self, FlickTab *tab)
 {
-  FlickWindow *self = user_data;
-  FlickTab *tab = selected_tab (self);
-  const char *name = g_action_get_name (G_ACTION (action));
-  g_autofree char *dir = NULL;
-
-  if (tab == NULL || flick_tab_get_active (tab) == NULL)
-    return;
-  dir = new_terminal_directory (self);
-  /* A split keeps the profile of the terminal it splits (not its command
-   * or directory: those of the terminal it is next to). */
-  g_autoptr (FlickProfile) profile = flick_profiles_find (
+  FlickProfile *profile = flick_profiles_find (
     flick_application_get_settings (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self)))),
     flick_pane_get_profile_id (flick_tab_get_active (tab)));
   if (profile != NULL)
@@ -1037,9 +1076,79 @@ split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
       profile->command = g_strdup ("");
       profile->directory = g_strdup ("");
     }
+  return profile;
+}
+
+static void
+split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickWindow *self = user_data;
+  FlickTab *tab = selected_tab (self);
+  const char *name = g_action_get_name (G_ACTION (action));
+
+  if (tab == NULL || flick_tab_get_active (tab) == NULL)
+    return;
+  g_autofree char *dir = new_terminal_directory (self);
+  g_autoptr (FlickProfile) profile = split_profile (self, tab);
   flick_tab_split (tab, flick_pane_new_with_profile (NULL, (const char * const *) self->env, dir, profile),
                    g_str_equal (name, "split-right") ? FLICK_SPLIT_RIGHT
                    : g_str_equal (name, "split-down") ? FLICK_SPLIT_DOWN : FLICK_SPLIT_AUTO);
+}
+
+FlickPane *
+flick_window_open_pane (FlickWindow        *self,
+                        FlicktermPlace      place,
+                        const char * const *command,
+                        const char         *cwd,
+                        const char * const *env,
+                        const FlickProfile *profile)
+{
+  FlickTab *tab = selected_tab (self);
+  g_autofree char *near = cwd == NULL ? new_terminal_directory (self) : NULL;
+  g_auto (GStrv) full_env = g_strdupv (self->env);
+  g_autoptr (GStrvBuilder) argv = g_strv_builder_new ();
+  g_auto (GStrv) full_command = NULL;
+  FlickPane *pane;
+
+  if (command != NULL && command[0] == NULL)
+    command = NULL;
+  for (gsize i = 0; env != NULL && env[i] != NULL; i++)
+    {
+      const char *equals = strchr (env[i], '=');
+      g_autofree char *name = equals != NULL ? g_strndup (env[i], equals - env[i]) : NULL;
+      if (name != NULL && *name != '\0')
+        full_env = g_environ_setenv (full_env, name, equals + 1, TRUE);
+    }
+  /* In the Flatpak the program starts on the host, without our environment. */
+  if (flick_host_is_sandboxed () && command != NULL && env != NULL && env[0] != NULL)
+    {
+      g_strv_builder_add (argv, "env");
+      g_strv_builder_addv (argv, (const char **) env);
+      g_strv_builder_addv (argv, (const char **) command);
+      full_command = g_strv_builder_end (argv);
+      command = (const char * const *) full_command;
+    }
+
+  if (place == FLICKTERM_PLACE_WINDOW)
+    {
+      FlickWindow *window = flick_window_new (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))),
+                                              (const char * const *) self->env, self->cwd);
+      pane = flick_pane_new_with_profile (command, (const char * const *) full_env, cwd != NULL ? cwd : near, profile);
+      add_tab (window, pane);
+      gtk_window_present (GTK_WINDOW (window));
+      return pane;
+    }
+  if (place != FLICKTERM_PLACE_TAB && tab != NULL && flick_tab_get_active (tab) != NULL)
+    {
+      g_autoptr (FlickProfile) inherited = profile == NULL ? split_profile (self, tab) : NULL;
+      pane = flick_pane_new_with_profile (command, (const char * const *) full_env, cwd != NULL ? cwd : near,
+                                          profile != NULL ? profile : inherited);
+      flick_tab_split (tab, pane, place == FLICKTERM_PLACE_SPLIT_RIGHT ? FLICK_SPLIT_RIGHT : FLICK_SPLIT_DOWN);
+      return pane;
+    }
+  pane = flick_pane_new_with_profile (command, (const char * const *) full_env, cwd != NULL ? cwd : near, profile);
+  add_tab (self, pane);
+  return pane;
 }
 
 static void
@@ -1420,6 +1529,7 @@ build_menu_button (FlickWindow *self)
   g_menu_append (about, _("_Quit"), "app.quit");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (self->plugin_menus[FLICKTERM_MENU_MAIN]));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (about));
 
   GtkWidget *button = gtk_menu_button_new ();
@@ -1453,6 +1563,8 @@ static void
 flick_window_finalize (GObject *object)
 {
   FlickWindow *self = FLICK_WINDOW (object);
+  g_clear_object (&self->plugin_menus[0]);
+  g_clear_object (&self->plugin_menus[1]);
   g_strfreev (self->env);
   g_free (self->cwd);
   G_OBJECT_CLASS (flick_window_parent_class)->finalize (object);
@@ -1470,6 +1582,8 @@ flick_window_class_init (FlickWindowClass *klass)
 
   signals[SIGNAL_ACTIVE_PANE] = g_signal_new ("active-pane-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                               0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  signals[SIGNAL_PANES] = g_signal_new ("panes-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                        0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 /* Restore Window Size: the active terminal's grid, once a resize settles,
@@ -1519,6 +1633,8 @@ static void
 flick_window_init (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
+  self->plugin_menus[0] = g_menu_new ();
+  self->plugin_menus[1] = g_menu_new ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "Flickterm");
   g_signal_connect (self, "notify::default-width", G_CALLBACK (on_resized), self);
@@ -1608,7 +1724,8 @@ flick_window_init (FlickWindow *self)
   adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->left_split));
   adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
-  gtk_widget_add_controller (GTK_WIDGET (self), flick_shortcuts_new_controller ());
+  self->shortcuts = flick_shortcuts_new_controller ();
+  gtk_widget_add_controller (GTK_WIDGET (self), self->shortcuts);
 
   GtkEventController *motion = gtk_event_controller_motion_new ();
   gtk_event_controller_set_propagation_phase (motion, GTK_PHASE_CAPTURE);

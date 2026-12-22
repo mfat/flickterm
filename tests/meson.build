@@ -15,6 +15,7 @@ endif
 
 env = environment()
 env.set('FLICKTERM_STARTUP_TIME', '1')
+env.set('G_DEBUG', 'fatal-criticals')   # one that is only printed is easily missed
 env.set('GSETTINGS_BACKEND', 'memory')   # never the user's settings
 # Nor an installed flickterm's schema, which may lack this one's keys.
 env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
@@ -45,6 +46,11 @@ if host_machine.system() != 'windows'
     args: [files('package_checks.py'), meson.project_source_root()],
   )
 endif
+
+# The catalog of plugins is as its files are.
+test('catalog', python,
+  args: [meson.project_source_root() / 'scripts' / 'plugin-catalog.py', '--check'],
+)
 
 # ci_complete.py, which keeps CI from passing with tests skipped.
 test('ci-complete', python, args: [files('test_ci_complete.py')])
@@ -151,14 +157,49 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
-  test('plugin-api', python,
+  # Each of these is on its own X display. The API, from Python and C:
+  contract_plugin = shared_module('contract', 'plugin-c/contract.c',
+    dependencies: [peas, plugin_api_dep],
+    install: false,
+  )
+  contract_file = configure_file(input: 'plugin-c/contract.plugin', output: 'contract.plugin', copy: true)
+  foreach name, folder : {'plugin-api': 'probe', 'plugin-features': 'features'}
+    test(name, python,
+      args: [files('plugin_api.py'), flickterm_exe, meson.project_build_root() / 'data',
+             meson.current_source_dir() / 'plugin-py' / folder, folder],
+      env: plugins_env,
+      suite: 'gui',
+      timeout: 120,
+      is_parallel: false,
+    )
+  endforeach
+  test('plugin-contract', python,
     args: [files('plugin_api.py'), flickterm_exe, meson.project_build_root() / 'data',
-           meson.current_source_dir() / 'plugin-py'],
+           contract_plugin, 'contract'],
     env: plugins_env,
     suite: 'gui',
     timeout: 120,
     is_parallel: false,
   )
+  test('plugin-examples', python,
+    args: [files('plugin_examples.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
+  # Preferences > Plugins, and the catalog.
+  foreach name, part : {'plugin-manager': 'problems', 'plugin-catalog': 'catalog'}
+    test(name, python,
+      args: [files('plugin_manager.py'), flickterm_exe, meson.project_build_root() / 'data',
+             meson.current_source_dir() / 'plugin-py', part],
+      env: plugins_env,
+      suite: 'gui',
+      timeout: 120,
+      is_parallel: false,
+    )
+  endforeach
 endif
 
 # Linux, on its own X display: the context menu and links.

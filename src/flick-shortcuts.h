@@ -34,6 +34,20 @@ const char          *flick_shortcuts_set_accels     (gsize       index,
                                                      const char *accels);
 void                 flick_shortcuts_reset_all      (void);
 
+/* A plugin's action: after the table, once for each window that has it, and
+ * out again as often. Its keys give way to those in use before it. */
+void                 flick_shortcuts_add            (const char *action,
+                                                     const char *accels,
+                                                     const char *title);
+void                 flick_shortcuts_remove         (const char *action);
+/* Whether the action at @index is there now (a plugin's can be gone). */
+gboolean             flick_shortcuts_is_used        (gsize       index);
+
+/* Whether the widget with the focus gets the keys before the shortcuts of
+ * @controller: a plugin's does, a terminal does not. */
+void                 flick_shortcuts_set_widget_first (GtkEventController *controller,
+                                                       gboolean            widget_first);
+
 /* While a new key combination is being recorded: no window runs its
  * shortcuts. */
 void                 flick_shortcuts_set_paused     (gboolean    paused);

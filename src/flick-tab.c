@@ -14,7 +14,7 @@ G_DEFINE_FINAL_TYPE (FlickTab, flick_tab, ADW_TYPE_BIN)
 enum { PROP_0, PROP_TITLE, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
-enum { SIGNAL_EMPTY, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, SIGNAL_ACTIVE, N_SIGNALS };
+enum { SIGNAL_EMPTY, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, SIGNAL_ACTIVE, SIGNAL_PANES, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
 /* Tree helpers. A node is a FlickPane (leaf) or a GtkPaned (split). */
@@ -276,6 +276,8 @@ flick_tab_class_init (FlickTabClass *klass)
                                          G_TYPE_STRING, G_TYPE_STRING);
   signals[SIGNAL_ACTIVE] = g_signal_new ("active-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                          0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  signals[SIGNAL_PANES] = g_signal_new ("panes-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                        0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   gtk_widget_class_set_css_name (widget_class, "flick-tab");
 }
 
@@ -386,6 +388,7 @@ flick_tab_split (FlickTab   *self,
   g_object_unref (target);
 
   adopt (self, pane);
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
   set_active (self, pane);
   update_panes (self);
   gtk_widget_grab_focus (GTK_WIDGET (pane));
@@ -403,6 +406,7 @@ flick_tab_remove_pane (FlickTab  *self,
   if (self->zoomed != NULL)
     flick_tab_toggle_zoom (self);
   g_signal_handlers_disconnect_by_data (pane, self);
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
 
   if (parent == GTK_WIDGET (self))
     adw_bin_set_child (ADW_BIN (self), NULL);

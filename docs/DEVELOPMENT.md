@@ -80,7 +80,9 @@ until then its link does not work.
 |---|---|
 | `src/` | The app: `FlickApplication`, `FlickWindow` (tabs), `FlickTab` (splits), `FlickPane` (one terminal) |
 | `plugin-api/` | `libflickterm-plugin-1`, the plugin API (`Flickterm` 1 in GObject introspection) |
-| `plugins/` | Example plugin |
+| `plugins/` | The Files plugin, which comes with Flickterm |
+| `examples/plugins/` | Example plugins |
+| `catalog/` | Plugins users can install from Preferences ([how](PLUGIN-CATALOG.md)) |
 | `data/` | Desktop file, settings schema, icons, fonts, themes, shell integration scripts |
 | `vendor/gtkghostty/` | [gtkghostty](https://github.com/mfat/gtkghostty), the terminal widget, linked statically; `VENDORED` names the commit |
 | `scripts/` | Fetching libghostty-vt, updating themes and fonts |

@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What the plugin tests share: a flickterm with throwaway settings and
+plugins, its log, and checks."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def can_run() -> bool:
+    if sys.platform.startswith("linux") and shutil.which("xdotool") and "DISPLAY" in os.environ \
+            and not os.environ.get("WAYLAND_DISPLAY"):
+        return True
+    print("skipped: needs Linux, xdotool and an X display of its own")
+    return False
+
+
+class Driver:
+    def __init__(self, name: str, flickterm: str, schemas: str, enabled: list[str], **extra: str) -> None:
+        self.home = tempfile.mkdtemp(prefix=f"flickterm-{name}-")
+        self.plugins = os.path.join(self.home, "data", "flickterm", "plugins")
+        os.makedirs(self.plugins)
+        self.flickterm, self.name, self.enabled = os.path.abspath(flickterm), name, enabled
+        self.env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=os.path.abspath(schemas),
+                        SHELL="/bin/sh", XDG_CONFIG_HOME=os.path.join(self.home, "config"),
+                        XDG_CACHE_HOME=os.path.join(self.home, "cache"), XDG_DATA_HOME=os.path.join(self.home, "data"),
+                        G_MESSAGES_DEBUG="flickterm", FLICKTERM_NOTIFY_LOG="1", **extra)
+        self.log_path = os.path.join(self.home, "log")
+        self.failures: list[str] = []
+        self.proc = None
+
+    def add_plugin(self, folder: str) -> None:
+        """A folder, or a library with its .plugin file beside it."""
+        name = os.path.basename(folder)
+        if os.path.isdir(folder):
+            shutil.copytree(folder, os.path.join(self.plugins, name))
+            return
+        module = name.removeprefix("lib").split(".")[0]
+        os.makedirs(os.path.join(self.plugins, module))
+        for path in (folder, os.path.join(os.path.dirname(folder), f"{module}.plugin")):
+            shutil.copy(path, os.path.join(self.plugins, module))
+
+    def __enter__(self) -> "Driver":
+        self.gsettings("set", "enabled-plugins", repr(self.enabled))
+        with open(self.log_path, "w") as out:
+            self.proc = subprocess.Popen([self.flickterm, f"--gapplication-app-id=io.github.mfat.flickterm."
+                                          f"{self.name.title().replace('-', '')}{os.getpid()}"],
+                                         env=self.env, cwd=self.home, stdout=out, stderr=subprocess.STDOUT)
+        return self
+
+    def __exit__(self, kind, value, trace) -> None:
+        if kind is None and self.proc.poll() is None:
+            text = self.log()
+            self.check("no critical warnings", not any(word in text for word in (
+                "CRITICAL", "Gtk-WARNING", "Adwaita-WARNING", "GLib-GObject-WARNING")))
+        subprocess.run(["pkill", "-P", str(self.proc.pid)])
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        if self.failures or kind is not None:
+            print(self.log())
+
+    def check(self, name: str, ok: bool) -> None:
+        print(f"{'ok  ' if ok else 'FAIL'} {name}", flush=True)
+        if not ok:
+            self.failures.append(name)
+
+    def gsettings(self, *args: str) -> str:
+        return subprocess.run(["gsettings", args[0], "io.github.mfat.flickterm", *args[1:]], env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def log(self) -> str:
+        with open(self.log_path, errors="replace") as f:
+            return f.read()
+
+    def wait_for(self, predicate, seconds=10.0) -> bool:
+        if isinstance(predicate, str):
+            text = predicate
+            predicate = lambda: text in self.log()   # noqa: E731
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            if self.proc.poll() is not None:
+                return False
+            time.sleep(0.05)
+        return predicate()
+
+    def xdo(self, *args: str) -> None:
+        subprocess.run(["xdotool", *args], stdout=subprocess.DEVNULL, timeout=20)
+
+    def focus(self) -> None:
+        self.wait_for("window size remembered", 20)   # painted: it takes keys now
+        self.xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
+        time.sleep(0.5)
+
+    def probe(self) -> None:
+        """A plugin that tries things itself (plugin-py) gets to its end."""
+        self.check("the probe gets to its end", self.wait_for("probe done", 60))
+        for line in self.log().splitlines():
+            if line.startswith(("probe ok: ", "probe FAIL: ")):
+                self.check(line.split(": ", 1)[1], line.startswith("probe ok"))
+
+    def preferences(self) -> None:
+        shown = self.log().count("preferences page: Appearance")
+        self.xdo("key", "ctrl+comma")
+        self.wait_for(lambda: self.log().count("preferences page: Appearance") > shown)
+        time.sleep(1)
+
+    def focus_preferences(self) -> None:
+        self.xdo("search", "--sync", "--onlyvisible", "--name", "^Preferences$", "windowfocus", "--sync")
+        time.sleep(0.3)
+
+    def close_preferences(self) -> None:
+        for _ in range(4):   # the search first, then the window
+            if not subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Preferences$"],
+                                  capture_output=True, text=True).stdout.split():
+                break
+            self.xdo("key", "Escape")
+            time.sleep(0.4)
+        self.focus()
+
+    def setting(self, text: str, title: str) -> bool:
+        """Search for a setting: it gets the focus."""
+        found = self.log().count(f"preferences setting: {title}")
+        self.xdo("key", "ctrl+f")
+        time.sleep(0.3)
+        self.xdo("key", "ctrl+a")
+        self.xdo("type", "--delay", "15", text)
+        time.sleep(0.5)
+        self.xdo("key", "Return")
+        ok = self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found, 5)
+        time.sleep(0.3)
+        return ok

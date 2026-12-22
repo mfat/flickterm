@@ -130,8 +130,17 @@ update this file when one is made.
   (a file manager, a text editor, ...) as **side panels, bottom panels or
   tabs**. Done as a small library, `libflickterm-plugin-1` (introspected as
   `Flickterm` 1), whose `WindowAddin` is loaded per window; the engine starts
-  only when a plugin is switched on. Python plugins need PyGObject, so for
-  now they work on Linux only; C plugins work everywhere.
+  only when a plugin is switched on. Python and PyGObject are the system's on
+  Linux, the runtime's in the Flatpak, and bundled on Windows and macOS.
+  **No sandbox, no permission prompts**: plugins are trusted, and the catalog's
+  are reviewed. What an addin adds is taken back when it is unloaded; its code,
+  timers and threads are its own business. The interface only grows
+  (`X-Flickterm-Api`).
+- **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
+  Python only so that what is reviewed is what runs; an index with SHA-256
+  sums, read over HTTPS only when the user presses Browse Plugins. Through
+  `curl`: GIO has HTTPS only where gvfs is installed, and libsoup would be
+  loaded at every start.
 
 ## v0.1 scope
 
@@ -150,7 +159,6 @@ update this file when one is made.
   (its processes are not visible from the sandbox): a short script run
   through HostCommand reads /proc there, only when closing or opening a
   terminal, giving up after a second (as Kwi does).
-- Python plugins on Windows and macOS mean bundling Python and PyGObject.
 - Which Ghostty themes to bundle, and their licences.
 - gtkghostty additions needed: foreground process of the PTY (close
   confirmation), shell-integration marks (notifications), and whatever else

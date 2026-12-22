@@ -1,0 +1,8 @@
+[Plugin]
+Module=hello-c
+Name=Hello from C
+Description=Says hello in the active terminal.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=2

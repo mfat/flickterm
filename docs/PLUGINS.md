@@ -1,8 +1,13 @@
 # Writing plugins
 
-A plugin can add its own panels and tabs to Flickterm's windows, read the
-active terminal's folder, type into the terminal, and follow what happens in
-it. Plugins are written in Python or C and use GTK 4.
+A plugin can add panels, tabs, commands, shortcuts and menu items to
+Flickterm's windows; open, read, type into and close terminals; and follow
+what happens in them. Plugins are written in Python or C and use GTK 4.
+
+`examples/plugins` in Flickterm's source has complete ones: a tab for notes,
+a panel that runs a command in several terminals, a log of every terminal's
+output with settings of its own, and a command in C. `plugins/files` is the
+Files panel.
 
 - [First plugin](#first-plugin)
 - [Where plugins go](#where-plugins-go)
@@ -11,6 +16,8 @@ it. Plugins are written in Python or C and use GTK 4.
 - [API reference](#api-reference)
 - [Common tasks](#common-tasks)
 - [Plugins in C](#plugins-in-c)
+- [Versions](#versions)
+- [Sharing a plugin](#sharing-a-plugin)
 - [Finding problems](#finding-problems)
 - [Platforms](#platforms)
 
@@ -47,27 +54,26 @@ COMMANDS = ["git status", "df -h", "uptime"]
 class CommandsAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window = window
-        self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
-                             margin_top=12, margin_start=12, margin_end=12)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                        margin_top=12, margin_start=12, margin_end=12)
         for command in COMMANDS:
             button = Gtk.Button(label=command)
             button.connect("clicked", self.on_clicked, command)
-            self.panel.append(button)
-        Flickterm.window_add_panel(window, self.panel, "Commands",
-                                   "utilities-terminal-symbolic",
-                                   Flickterm.PanelPosition.RIGHT)
-
-    def do_unload(self, window):
-        Flickterm.window_remove_panel(window, self.panel)
+            panel.append(button)
+        self.add_panel(panel, "Commands", "utilities-terminal-symbolic",
+                       Flickterm.PanelPosition.RIGHT)
 
     def on_clicked(self, button, command):
-        Flickterm.window_send_text(self.window, command)
         terminal = Flickterm.window_get_active_terminal(self.window)
         if terminal is not None:
-            terminal.grab_focus()
+            Flickterm.terminal_send_text(terminal, command)
+            Flickterm.terminal_focus(terminal)
 ```
 
-Restart Flickterm and turn the plugin on in Preferences > Plugins.
+There is no `do_unload`: what is added with `self.add_panel` goes with the
+plugin.
+
+Open Preferences > Plugins and turn the plugin on.
 
 ## Where plugins go
 
@@ -78,9 +84,10 @@ Each plugin has a folder of its own in the plugins folder:
 | Linux, macOS | `~/.local/share/flickterm/plugins` (`$XDG_DATA_HOME/flickterm/plugins` if that is set) |
 | Windows | `%LOCALAPPDATA%\flickterm\plugins` |
 
-Flickterm looks for plugins once, when it first needs them. After adding or
-changing one, quit Flickterm and start it again. Turning a Python plugin off
-and on does not read its code again.
+Flickterm looks for new plugins each time Preferences opens. After changing
+one that has run, quit Flickterm and start it again: turning a plugin off and
+on does not read its code again. In the Flatpak the folder is
+`~/.var/app/io.github.mfat.flickterm/data/flickterm/plugins`.
 
 ## The .plugin file
 
@@ -92,40 +99,65 @@ and on does not read its code again.
 | `Description` | Shown under the name in Preferences |
 | `Depends` | Modules of other plugins this one needs, separated by `;` |
 | `Hidden` | `true` leaves it out of Preferences |
+| `Version`, `Authors`, `Website` | Shown in Preferences, under Details. Separate several authors with `;` |
+| `X-Flickterm-Api` | The [version of the plugin interface](#versions) it needs. Give it `2` if you use anything marked so below |
 
 `Name` and `Description` can be translated, as in desktop files:
-`Name[de]=Befehle`. Other keys that libpeas knows, such as `Authors`,
-`Version` and `Website`, are accepted but not shown.
+`Name[de]=Befehle`.
 
 ## How a plugin runs
 
-A plugin provides a class that implements `Flickterm.WindowAddin`:
+A plugin provides a class that implements `Flickterm.WindowAddin`. Its methods
+are all optional; in Python their names start with `do_`:
 
-- `load(window)` is called once for each window: those already open when the
-  plugin is turned on, and each new one.
-- `unload(window)` is called when the plugin is turned off or the window
-  closes. Take back everything that load added: panels, tabs, timers, and
-  signal handlers on objects that outlive the plugin. It is called once for
-  each load.
-- `active_terminal_changed(window, terminal)` (optional) is called when
-  another terminal becomes the active one, or none: `terminal` is `None` while
-  a plugin's tab is selected.
-- `active_directory_changed(window, directory)` (optional) is called when the
-  active terminal's folder is another one, or `None` when there is none.
+| Method | Called |
+|---|---|
+| `load(window)` | Once for each window: those open when the plugin is turned on, and each new one |
+| `unload(window)` | Once, when the plugin is turned off or the window closes |
+| `terminal_added(window, terminal)` | A terminal opened in the window, or was moved to it |
+| `terminal_removed(window, terminal)` | A terminal closed, or was moved to another window (`terminal_get_window` tells which) |
+| `active_terminal_changed(window, terminal)` | Another terminal is the active one; `None` while a plugin's tab is selected |
+| `active_directory_changed(window, directory)` | The active terminal's folder is another one; `None` if there is none |
+| `tab_closed(window, widget)` | The user closed a tab the plugin had added |
 
-In Python these methods are named `do_load`, `do_unload`,
-`do_active_terminal_changed` and `do_active_directory_changed`.
+A moment after `load`, the addin hears of the terminals that are there
+already, the active one and its folder, as if they were new. So a plugin turned
+on in an open window needs no code of its own for that. Changes that happen
+together are reported once, after they are done. Every terminal is reported as
+added and as removed, however short its life; when its window closes, `unload`
+comes instead.
 
-The two `changed` methods come a moment after the change, once for changes
-that happen together. They report changes only: a plugin turned on in an open
-window asks for the current state in `load`.
+### What goes by itself, and what does not
+
+Panels, tabs, actions, menu items and watched output added with the addin's
+own methods (`self.add_panel` and so on) are taken back after `unload`, also a
+tab the user has moved to another window. The same goes for panels and tabs
+added with `window_add_panel` and `window_add_tab` from within one of the
+methods above or an action.
+
+Take back everything else in `unload`: timers, threads, and signal handlers on
+objects that outlive the plugin, such as terminals. Flickterm cannot stop those
+for you, and does not unload a plugin's code.
+
+### One for the whole application
+
+A plugin can also have a class that implements `Flickterm.AppAddin`, for what
+all windows share or what runs without one:
+
+| Method | Called |
+|---|---|
+| `load(app)` | Once, before any window's addin |
+| `unload(app)` | After every window's addin, or when Flickterm quits |
+| `create_preferences()` | When the user presses the plugin's settings button in Preferences. Returns a new widget. Without this method there is no button |
+
+Both classes are in the same module, so a variable of the module can hold what
+they share. See `examples/plugins/sessionlog`.
 
 Each window gets its own instance of the class, so `self` can hold what
 belongs to that window. The window is a `Gtk.Window`.
 
 **In `load`, a new window has no terminal yet.** The functions for the active
-terminal return `None` then. `active_terminal_changed` is called when the
-window has its first terminal.
+terminal return `None` then. Use `terminal_added` or `active_terminal_changed`.
 
 A window can be loaded before the user sees it: in background mode Flickterm
 keeps one ready. Leave expensive work until the window is shown (its `map`
@@ -148,6 +180,28 @@ Python: `gi.require_version("Flickterm", "1")`, then
 C names are the Python ones with the prefix `flickterm_`, for example
 `flickterm_window_add_panel()`.
 
+What is marked (2) needs `X-Flickterm-Api=2`.
+
+### Methods of `WindowAddin` (2)
+
+- `self.add_panel(widget, title, icon_name, position)` and
+  `self.add_tab(widget, title)`: as the functions below, and gone with the
+  plugin.
+- `self.add_action(name, title, accels, callback)`: a command. With a `title`
+  it is in the command palette and, where the user can change its keys, in
+  Preferences > Shortcuts. `accels` is written as `<Control><Alt>j`, or `None`.
+  Keys that Flickterm or an earlier plugin uses stay theirs. `callback` gets
+  the addin. Returns a `Gio.SimpleAction`: `set_enabled(False)` turns it off.
+- `self.add_menu_item(menu, label, name)`: an item for one of the addin's
+  actions in `Flickterm.Menu.MAIN` or `Flickterm.Menu.TERMINAL` (the menu of a
+  right click).
+- `self.watch_output(terminal, callback)`: `callback(addin, terminal, data)`
+  gets a `GLib.Bytes` with all that the terminal's program writes, escape
+  sequences included. A piece can end in the middle of one, or of a character.
+  Do little there: it holds up the terminal. Returns a number for
+  `self.unwatch_output(number)`.
+- `self.get_window()`: its window, `None` after it is unloaded.
+
 ### `Flickterm.window_add_panel(window, widget, title, icon_name, position)`
 
 Adds `widget` as a panel and shows it.
@@ -164,13 +218,16 @@ minimum size, set the widget's `width_request` or `height_request`.
 
 Removes a panel. `widget` is the one given to `window_add_panel`.
 
+### `Flickterm.window_show_panel(window, widget, show)` (2)
+
+Brings a panel into view, or hides the panels in its place.
+
 ### `Flickterm.window_add_tab(window, widget, title)`
 
 Opens `widget` in a new tab and selects it. The user can close it like any
-other tab, or move it to another window. Flickterm does not close it when the
-plugin is turned off: do that in `unload`.
+other tab, or move it to another window.
 
-### `Flickterm.window_remove_tab(window, widget)`
+### `Flickterm.window_remove_tab(window, widget)` (2)
 
 Closes the tab with `widget`, the one given to `window_add_tab`, in whichever
 window it is now. Returns `False` if there is none, because the user closed it
@@ -188,7 +245,7 @@ Returns the active terminal's widget, or `None`. See
 [Following a terminal](#following-a-terminal) for what it offers. The widget
 stands for that terminal as long as it is open, also in another tab or window.
 
-### `Flickterm.window_list_terminals(window)`
+### `Flickterm.window_list_terminals(window)` (2)
 
 Returns the widgets of all terminals in the window, tab by tab.
 
@@ -201,20 +258,66 @@ from a source you do not trust.
 
 Returns `False` if there is no active terminal, or its program has ended.
 
-### `Flickterm.terminal_send_text(terminal, text)`
+### `Flickterm.window_open_terminal(window, place, command, directory, environment, profile)` (2)
+
+Opens a terminal, makes it the active one and returns its widget.
+
+- `place`: `Flickterm.Place.TAB`, `SPLIT_RIGHT`, `SPLIT_DOWN` (beside or under
+  the active terminal; a tab if there is none) or `WINDOW`
+- `command`: a list with the program and its arguments, or `None` for the
+  user's shell
+- `directory`: where it starts, or `None` for the active terminal's folder
+- `environment`: a list of `NAME=value`, added to the usual ones, or `None`. In
+  the Flatpak it needs a `command`
+- `profile`: a profile's name, or `None` for the default one
+
+### `Flickterm.list_windows()` (2)
+
+Returns Flickterm's windows, without one that is kept ready and not shown yet.
+
+### `Flickterm.terminal_send_text(terminal, text)` (2)
 
 The same for a terminal you name, whichever is active. Use it when the text
 comes later than the click, or goes to several terminals. Returns `False` if
 the terminal is closed.
 
-### `Flickterm.terminal_run_command(terminal, command)`
+### `Flickterm.terminal_run_command(terminal, command)` (2)
 
 Like `terminal_send_text`, and presses Enter. It goes to whatever runs in the
 terminal, which may be an editor and not the shell.
 
-### `Flickterm.terminal_get_directory(terminal)`
+### `Flickterm.terminal_get_directory(terminal)` (2)
 
-Returns that terminal's folder, or `None` if it is closed.
+Returns that terminal's folder, or `None` if it is closed. In a remote shell
+(ssh) it is the local one.
+
+### Other functions for a terminal (2)
+
+Those that do something return `False` if the terminal is closed.
+
+| Function | |
+|---|---|
+| `terminal_send_input(terminal, bytes)` | Sends a `GLib.Bytes` as it is, as keys would: `b"\x03"` is Ctrl+C |
+| `terminal_paste(terminal, text)` | Pastes as the user would: text that could run commands is asked about first |
+| `terminal_get_text(terminal)` | The screen and the history, as text |
+| `terminal_get_selection(terminal)` | The selected text, or `None` |
+| `terminal_get_title(terminal)` | What its tab shows |
+| `terminal_get_window(terminal)` | Its window, or `None` if it is closed |
+| `terminal_get_profile(terminal)` | The ID of its profile, or `None` |
+| `terminal_is_busy(terminal)` | Whether a program other than the idle shell runs in it |
+| `terminal_get_exit_status(terminal)` | Whether its program has ended by itself, and the status. Also for a closed terminal, as in `terminal_removed` |
+| `terminal_focus(terminal)` | Brings it into view and gives it the keyboard |
+| `terminal_close(terminal)` | Closes it without asking |
+| `terminal_move(terminal, place)` | Moves it, program and all, to a `TAB` or `WINDOW` |
+| `terminal_notify(terminal, title, body)` | A desktop notification that leads back to the terminal |
+
+### `Flickterm.get_config_dir(module)` (2)
+
+Returns a folder for the plugin's settings, which it makes if it is not there.
+
+### `Flickterm.get_api_version()` (2)
+
+Returns the version of the plugin interface.
 
 ## Common tasks
 
@@ -223,29 +326,28 @@ These are methods for a class like the one in [First plugin](#first-plugin).
 ### Following the current folder
 
 ```python
-def do_load(self, window):
-    self.show(Flickterm.window_get_active_directory(window))
-
 def do_active_directory_changed(self, window, directory):
-    self.show(directory)
-
-def show(self, directory):
     ...   # update your widgets here; directory can be None
 ```
 
 This works without shell integration too, on systems where Flickterm can see
 the shell's folder. In a remote shell (ssh) it is the local folder.
 
-### A tab that goes with the plugin
+### A tab that opens once
 
 ```python
-def open_tab(self):
-    self.notes = Gtk.TextView()
-    Flickterm.window_add_tab(self.window, self.notes, "Notes")
+def do_load(self, window):
+    self.notes = None
+    self.add_action("open", "Open Notes", "<Control><Alt>n", self.on_open)
 
-def do_unload(self, window):
-    if self.notes is not None:   # set to None in do_load
-        Flickterm.window_remove_tab(window, self.notes)
+def on_open(self, *args):
+    if self.notes is None:
+        self.notes = Gtk.TextView()
+        self.add_tab(self.notes, "Notes")
+    self.notes.grab_focus()
+
+def do_tab_closed(self, window, widget):
+    self.notes = None
 ```
 
 ### Running a command in every terminal
@@ -312,16 +414,31 @@ API and may change between versions.
 
 ### Keyboard
 
-Flickterm's shortcuts come before a plugin's widgets. Copy, Paste and Select
-All (Ctrl+Shift+C, V and A) work in a plugin's text field when it has the
-focus. The others do what they always do. Keys that Flickterm does not use
-reach your widgets as usual.
+In a terminal, Flickterm's shortcuts come first. In a plugin's panel or tab the
+widget with the focus does: it gets every key, and Flickterm's shortcuts and
+the plugins' work for those it does not use. So a `Gtk.ShortcutController` on
+your widget can have any keys, also ones Flickterm uses.
+
+Copy, Paste and Select All (Ctrl+Shift+C, V and A) work in a plugin's text
+field when it has the focus.
 
 ## Plugins in C
 
-The header and library are not in the packages, so you need Flickterm's
-source, [built](DEVELOPMENT.md#build), and the development files of GTK 4 and
-libpeas 2.
+You need the development files of GTK 4 and libpeas 2, and Flickterm's own: a
+header, a library to link with and a pkg-config file, `flickterm-plugin-1`.
+
+| | Flickterm's development files |
+|---|---|
+| Linux packages, and an installation from source | Included |
+| Windows (MSYS2 UCRT64) | [flickterm-windows-x86_64-plugin-sdk.zip](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-plugin-sdk.zip) |
+| macOS (Homebrew) | [flickterm-macos-arm64-plugin-sdk.tar.gz](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64-plugin-sdk.tar.gz) |
+
+For the last two, add the `lib/pkgconfig` folder in it to `PKG_CONFIG_PATH`.
+The AppImage and the Flatpak come without these files; plugins built with those
+of the same system's package work in the AppImage.
+
+`examples/plugins/hello-c` is a complete plugin with a Meson build file for all
+systems. The shortest one:
 
 `hello.plugin`, without a `Loader`:
 
@@ -393,15 +510,17 @@ peas_register_types (PeasObjectModule *module)
 }
 ```
 
-Build it on Linux, with `FLICKTERM` set to the source folder:
+Build it on Linux:
 
 ```sh
-cc -shared -fPIC -o libhello.so hello.c -I"$FLICKTERM/plugin-api" \
-  $(pkg-config --cflags --libs gtk4 libpeas-2) \
-  -L"$FLICKTERM/build/plugin-api" -lflickterm-plugin-1
+cc -shared -fPIC -o libhello.so hello.c \
+  $(pkg-config --cflags --libs flickterm-plugin-1 libpeas-2)
 ```
 
 Put `hello.plugin` and `libhello.so` in `~/.local/share/flickterm/plugins/hello`.
+
+Everything in the interface is for the main thread. The comments in the header
+say what each function takes and returns, and who owns it:
 
 `flickterm_window_get_active_directory()` returns a string to free with
 `g_free()`. `flickterm_window_get_active_terminal()` returns a widget that is
@@ -409,6 +528,27 @@ not yours to unref. `flickterm_window_list_terminals()` returns a list to free
 with `g_list_free()`; the widgets in it are not yours. To keep a terminal for
 later, take a reference: the functions then return `FALSE` or `NULL` once it is
 closed.
+
+## Versions
+
+The interface has a number, now 2, raised whenever something is added.
+Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
+goes on working, a C plugin without building it again. A change that breaks
+plugins would come as `Flickterm` 2, beside it.
+
+`X-Flickterm-Api=2` in the `.plugin` file says which number a plugin needs. An
+older Flickterm then does not run it and tells the user why. (Version 0.1.5 and
+earlier are 1, and do not look at the key.)
+
+Not part of the interface: the names of Flickterm's own actions, the widgets
+around yours, and `flickterm-plugin-host.h`.
+
+## Sharing a plugin
+
+Users can install plugins from Preferences > Plugins > Browse Plugins. How to
+get yours there, and what is looked at, is in
+[The plugin catalog](PLUGIN-CATALOG.md). A plugin does not have to be there:
+anyone can put it in their plugins folder.
 
 ## Finding problems
 
@@ -421,10 +561,11 @@ G_MESSAGES_DEBUG=flickterm flickterm --new-process
 
 | Problem | Likely cause |
 |---|---|
-| The plugin is not in Preferences | Flickterm was not restarted, the `.plugin` file is not in a folder of its own, or `Module` or `Name` is missing |
+| The plugin is not in Preferences | Preferences was open all along, the `.plugin` file is not in a folder of its own, or `Module` or `Name` is missing |
 | It is listed, but could not be turned on | An error in the code, a missing plugin it depends on, or PyGObject is not installed: see the output. Restart Flickterm before trying again |
 | `Namespace Flickterm not available` | The code runs outside Flickterm. The API exists only inside it |
 | The active terminal or folder is `None` | Called from `load`, or a plugin's tab is selected |
+| It works in one window only, or stops after the window closes | Something shared is kept in a window's addin: use an [application addin](#one-for-the-whole-application) |
 
 To turn a plugin on without opening Preferences:
 
@@ -438,11 +579,15 @@ This replaces the list of plugins that are on.
 
 | | Python | C |
 |---|---|---|
-| Linux | Yes, with the system's Python and PyGObject | Yes |
-| Windows, macOS | No: the builds do not include Python | Yes, built with the same tools as Flickterm |
+| Linux packages, AppImage | Yes, with the system's Python and PyGObject | Yes |
+| Flatpak | Yes, with its own | Yes, built against the GNOME runtime |
+| Windows, macOS | Yes, with a Python that comes with Flickterm | Yes |
 
-The Flatpak has no support for plugins.
+In the Flatpak a plugin runs inside the sandbox, though the terminals do not:
+it sees the runtime's files and not yours. To reach yours, run a command in a
+terminal, or `flatpak-spawn --host`.
+
+The Python on Windows and macOS has the standard library, PyGObject and nothing
+else. A plugin that needs more has to bring it along, in its own folder.
 
 A C plugin has to be built for the system and processor it runs on.
-
-The Flickterm source has a complete Python example in `plugins/files`.

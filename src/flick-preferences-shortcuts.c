@@ -15,6 +15,8 @@ typedef struct {
 static const char *
 category (const char *action)
 {
+  if (g_str_has_prefix (action, "win.plugin."))
+    return N_("Plugins");
   if (g_str_has_prefix (action, "app."))
     return N_("Application");
   if (strstr (action, "tab") != NULL)
@@ -31,6 +33,9 @@ update_row (Page *page, gsize index)
   gsize n = 0;
   const FlickShortcut *table = flick_shortcuts_get_defaults (&n);
   AdwActionRow *row = page->rows->pdata[index];
+
+  if (row == NULL)
+    return;   /* a plugin's, without a title or gone */
   GtkWidget *label = g_object_get_data (G_OBJECT (row), "flick-label");
   GtkWidget *reset = g_object_get_data (G_OBJECT (row), "flick-reset");
   g_autofree char *accels = flick_shortcuts_get_accels (index);
@@ -143,7 +148,7 @@ GtkWidget *
 flick_preferences_shortcuts_page (GSettings        *settings,
                                   FlickPreferences *window)
 {
-  static const char * const order[] = { N_("Terminal"), N_("Tabs"), N_("Splits"), N_("Application"), NULL };
+  static const char * const order[] = { N_("Terminal"), N_("Tabs"), N_("Splits"), N_("Application"), N_("Plugins"), NULL };
   GtkWidget *prefs_page = adw_preferences_page_new ();
   Page *page = g_new0 (Page, 1);
   gsize n = 0;
@@ -157,8 +162,13 @@ flick_preferences_shortcuts_page (GSettings        *settings,
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (prefs_page), _("Shortcuts"));
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (prefs_page), "preferences-desktop-keyboard-shortcuts-symbolic");
 
+  gboolean plugins = FALSE;
+  for (gsize i = 0; i < n; i++)
+    plugins |= flick_shortcuts_is_used (i) && table[i].title != NULL && g_str_has_prefix (table[i].action, "win.plugin.");
   for (gsize i = 0; order[i] != NULL; i++)
     {
+      if (order[i + 1] == NULL && !plugins)
+        break;
       GtkWidget *group = adw_preferences_group_new ();
       adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (group), _(order[i]));
       adw_preferences_page_add (ADW_PREFERENCES_PAGE (prefs_page), ADW_PREFERENCES_GROUP (group));
@@ -167,11 +177,17 @@ flick_preferences_shortcuts_page (GSettings        *settings,
 
   for (gsize i = 0; i < n; i++)
     {
+      if (!flick_shortcuts_is_used (i) || table[i].title == NULL)
+        {
+          g_ptr_array_add (page->rows, NULL);
+          continue;
+        }
       GtkWidget *row = adw_action_row_new ();
       GtkWidget *label = gtk_shortcut_label_new ("");
       GtkWidget *edit = gtk_button_new_from_icon_name ("document-edit-symbolic");
       GtkWidget *reset = gtk_button_new_from_icon_name ("edit-undo-symbolic");
 
+      adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
       adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), _(table[i].title));
       gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
       for (GtkWidget *button = edit; button != NULL; button = button == edit ? reset : NULL)

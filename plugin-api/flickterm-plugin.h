@@ -9,7 +9,18 @@
 
 G_BEGIN_DECLS
 
-#if defined(_WIN32) && defined(FLICKTERM_PLUGIN_COMPILATION)
+/**
+ * FLICKTERM_PLUGIN_API_VERSION:
+ *
+ * The version of this interface: raised when something is added. What is
+ * there stays as it is within "Flickterm" 1. A plugin names the version it
+ * needs in its .plugin file (X-Flickterm-Api).
+ */
+#define FLICKTERM_PLUGIN_API_VERSION 2
+
+#if defined(__GI_SCANNER__)
+# define FLICKTERM_PLUGIN_API extern
+#elif defined(_WIN32) && defined(FLICKTERM_PLUGIN_COMPILATION)
 # define FLICKTERM_PLUGIN_API __declspec(dllexport) extern
 #elif defined(_WIN32)
 # define FLICKTERM_PLUGIN_API __declspec(dllimport) extern
@@ -37,6 +48,42 @@ FLICKTERM_PLUGIN_API
 GType flickterm_panel_position_get_type (void);
 #define FLICKTERM_TYPE_PANEL_POSITION (flickterm_panel_position_get_type ())
 
+/**
+ * FlicktermPlace:
+ * @FLICKTERM_PLACE_TAB: a new tab
+ * @FLICKTERM_PLACE_SPLIT_RIGHT: beside the active terminal
+ * @FLICKTERM_PLACE_SPLIT_DOWN: under the active terminal
+ * @FLICKTERM_PLACE_WINDOW: a new window
+ *
+ * Where a terminal opens or moves to.
+ */
+typedef enum {
+  FLICKTERM_PLACE_TAB,
+  FLICKTERM_PLACE_SPLIT_RIGHT,
+  FLICKTERM_PLACE_SPLIT_DOWN,
+  FLICKTERM_PLACE_WINDOW,
+} FlicktermPlace;
+
+FLICKTERM_PLUGIN_API
+GType flickterm_place_get_type (void);
+#define FLICKTERM_TYPE_PLACE (flickterm_place_get_type ())
+
+/**
+ * FlicktermMenu:
+ * @FLICKTERM_MENU_MAIN: the window's main menu
+ * @FLICKTERM_MENU_TERMINAL: the menu of a right click on a terminal
+ *
+ * Menus that take a plugin's items.
+ */
+typedef enum {
+  FLICKTERM_MENU_MAIN,
+  FLICKTERM_MENU_TERMINAL,
+} FlicktermMenu;
+
+FLICKTERM_PLUGIN_API
+GType flickterm_menu_get_type (void);
+#define FLICKTERM_TYPE_MENU (flickterm_menu_get_type ())
+
 #define FLICKTERM_TYPE_WINDOW_ADDIN (flickterm_window_addin_get_type ())
 FLICKTERM_PLUGIN_API
 G_DECLARE_INTERFACE (FlicktermWindowAddin, flickterm_window_addin, FLICKTERM, WINDOW_ADDIN, GObject)
@@ -47,13 +94,17 @@ G_DECLARE_INTERFACE (FlicktermWindowAddin, flickterm_window_addin, FLICKTERM, WI
  * @unload: the plugin is turned off, or the window closes: take back what
  *   load() added
  * @active_terminal_changed: another terminal of @window is the active one,
- *   or none is (NULL: a plugin's tab is selected). Also called once a new
- *   window has its first terminal
+ *   or none is (NULL: a plugin's tab is selected)
  * @active_directory_changed: the active terminal's directory is another
  *   one, or (NULL) there is none
+ * @terminal_added: a terminal opened in @window or was moved to it
+ * @terminal_removed: a terminal of @window closed or was moved to another
+ *   window
+ * @tab_closed: the user closed a tab this addin had opened with @widget
  *
  * All are optional, and called on the main thread, never before load() or
- * after unload().
+ * after unload(). A moment after load() come the terminals that are there
+ * already, the active one and its directory, as if they were new.
  */
 struct _FlicktermWindowAddinInterface
 {
@@ -69,7 +120,71 @@ struct _FlicktermWindowAddinInterface
   void (* active_directory_changed) (FlicktermWindowAddin *self,
                                      GtkWindow            *window,
                                      const char           *directory);
+  void (* terminal_added)           (FlicktermWindowAddin *self,
+                                     GtkWindow            *window,
+                                     GtkWidget            *terminal);
+  void (* terminal_removed)         (FlicktermWindowAddin *self,
+                                     GtkWindow            *window,
+                                     GtkWidget            *terminal);
+  void (* tab_closed)               (FlicktermWindowAddin *self,
+                                     GtkWindow            *window,
+                                     GtkWidget            *widget);
 };
+
+/**
+ * FlicktermActionCallback:
+ * @self: the addin that added the action
+ * @user_data: what was given with the callback
+ */
+typedef void (* FlicktermActionCallback) (FlicktermWindowAddin *self,
+                                          gpointer              user_data);
+/**
+ * FlicktermOutputCallback:
+ * @self: the addin that watches
+ * @terminal: the terminal
+ * @data: what its program wrote, escape sequences and all; it can start or
+ *   end in the middle of one, or of a character
+ * @user_data: what was given with the callback
+ */
+typedef void (* FlicktermOutputCallback) (FlicktermWindowAddin *self,
+                                          GtkWidget            *terminal,
+                                          GBytes               *data,
+                                          gpointer              user_data);
+
+#define FLICKTERM_TYPE_APP_ADDIN (flickterm_app_addin_get_type ())
+FLICKTERM_PLUGIN_API
+G_DECLARE_INTERFACE (FlicktermAppAddin, flickterm_app_addin, FLICKTERM, APP_ADDIN, GObject)
+
+/**
+ * FlicktermAppAddinInterface:
+ * @load: the plugin is turned on, or flickterm starts with it: once, before
+ *   any window's addin
+ * @unload: the plugin is turned off, after every window's addin, or
+ *   flickterm quits
+ * @create_preferences: a widget with the plugin's settings, for a dialog
+ *   that Preferences opens. Without it the plugin has no settings button
+ *
+ * All are optional.
+ */
+struct _FlicktermAppAddinInterface
+{
+  GTypeInterface parent_iface;
+
+  void        (* load)               (FlicktermAppAddin *self,
+                                      GtkApplication    *app);
+  void        (* unload)             (FlicktermAppAddin *self,
+                                      GtkApplication    *app);
+  GtkWidget * (* create_preferences) (FlicktermAppAddin *self);
+};
+
+FLICKTERM_PLUGIN_API
+void        flickterm_app_addin_load               (FlicktermAppAddin *self,
+                                                    GtkApplication    *app);
+FLICKTERM_PLUGIN_API
+void        flickterm_app_addin_unload             (FlicktermAppAddin *self,
+                                                    GtkApplication    *app);
+FLICKTERM_PLUGIN_API
+GtkWidget  *flickterm_app_addin_create_preferences (FlicktermAppAddin *self);
 
 FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_load   (FlicktermWindowAddin *self,
@@ -87,6 +202,57 @@ void        flickterm_window_addin_active_directory_changed (FlicktermWindowAddi
                                                              const char           *directory);
 
 FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_terminal_added   (FlicktermWindowAddin *self,
+                                                     GtkWindow            *window,
+                                                     GtkWidget            *terminal);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_terminal_removed (FlicktermWindowAddin *self,
+                                                     GtkWindow            *window,
+                                                     GtkWidget            *terminal);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_tab_closed       (FlicktermWindowAddin *self,
+                                                     GtkWindow            *window,
+                                                     GtkWidget            *widget);
+
+/* What an addin adds with these goes with it: flickterm takes it back after
+ * unload(). */
+FLICKTERM_PLUGIN_API
+GtkWindow  *flickterm_window_addin_get_window    (FlicktermWindowAddin    *self);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_panel     (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *widget,
+                                                  const char              *title,
+                                                  const char              *icon_name,
+                                                  FlicktermPanelPosition   position);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_tab       (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *widget,
+                                                  const char              *title);
+FLICKTERM_PLUGIN_API
+GSimpleAction *
+            flickterm_window_addin_add_action    (FlicktermWindowAddin    *self,
+                                                  const char              *name,
+                                                  const char              *title,
+                                                  const char              *accels,
+                                                  FlicktermActionCallback  callback,
+                                                  gpointer                 user_data,
+                                                  GDestroyNotify           destroy);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_menu_item (FlicktermWindowAddin    *self,
+                                                  FlicktermMenu            menu,
+                                                  const char              *label,
+                                                  const char              *action);
+FLICKTERM_PLUGIN_API
+guint       flickterm_window_addin_watch_output  (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *terminal,
+                                                  FlicktermOutputCallback  callback,
+                                                  gpointer                 user_data,
+                                                  GDestroyNotify           destroy);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_unwatch_output (FlicktermWindowAddin   *self,
+                                                   guint                   id);
+
+FLICKTERM_PLUGIN_API
 void        flickterm_window_add_panel    (GtkWindow              *window,
                                            GtkWidget              *widget,
                                            const char             *title,
@@ -95,6 +261,10 @@ void        flickterm_window_add_panel    (GtkWindow              *window,
 FLICKTERM_PLUGIN_API
 void        flickterm_window_remove_panel (GtkWindow              *window,
                                            GtkWidget              *widget);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_show_panel   (GtkWindow              *window,
+                                           GtkWidget              *widget,
+                                           gboolean                show);
 FLICKTERM_PLUGIN_API
 void        flickterm_window_add_tab      (GtkWindow              *window,
                                            GtkWidget              *widget,
@@ -113,6 +283,46 @@ gboolean    flickterm_window_send_text    (GtkWindow              *window,
                                            const char             *text);
 
 FLICKTERM_PLUGIN_API
+GtkWidget  *flickterm_window_open_terminal (GtkWindow              *window,
+                                            FlicktermPlace          place,
+                                            const char * const     *command,
+                                            const char             *directory,
+                                            const char * const     *environment,
+                                            const char             *profile);
+
+FLICKTERM_PLUGIN_API
+GtkWindow  *flickterm_terminal_get_window    (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+char       *flickterm_terminal_get_title     (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+char       *flickterm_terminal_get_profile   (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+char       *flickterm_terminal_get_text      (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+char       *flickterm_terminal_get_selection (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_is_busy       (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_get_exit_status (GtkWidget *terminal,
+                                                int       *status);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_focus         (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_close         (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_move          (GtkWidget  *terminal,
+                                              FlicktermPlace place);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_send_input    (GtkWidget  *terminal,
+                                              GBytes     *data);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_paste         (GtkWidget  *terminal,
+                                              const char *text);
+FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_notify        (GtkWidget  *terminal,
+                                              const char *title,
+                                              const char *body);
+FLICKTERM_PLUGIN_API
 char       *flickterm_terminal_get_directory (GtkWidget  *terminal);
 FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_send_text     (GtkWidget  *terminal,
@@ -121,22 +331,11 @@ FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_run_command   (GtkWidget  *terminal,
                                               const char *command);
 
-/*< private >*/
-/* flickterm itself supplies what the functions above do. */
-typedef struct {
-  void       (* add_panel)            (GtkWindow *window, GtkWidget *widget, const char *title,
-                                       const char *icon_name, FlicktermPanelPosition position);
-  void       (* remove_panel)         (GtkWindow *window, GtkWidget *widget);
-  void       (* add_tab)              (GtkWindow *window, GtkWidget *widget, const char *title);
-  char      *(* get_active_directory) (GtkWindow *window);
-  GtkWidget *(* get_active_terminal)  (GtkWindow *window);
-  gboolean   (* remove_tab)           (GtkWidget *widget);
-  GList     *(* list_terminals)       (GtkWindow *window);
-  char      *(* terminal_get_directory) (GtkWidget *terminal);
-  gboolean   (* terminal_send_text)   (GtkWidget *terminal, const char *text, gboolean run);
-} FlicktermPluginHost;
-
 FLICKTERM_PLUGIN_API
-void        flickterm_plugin_host_set     (const FlicktermPluginHost *host);
+guint       flickterm_get_api_version     (void);
+FLICKTERM_PLUGIN_API
+GList      *flickterm_list_windows        (void);
+FLICKTERM_PLUGIN_API
+char       *flickterm_get_config_dir      (const char             *module);
 
 G_END_DECLS

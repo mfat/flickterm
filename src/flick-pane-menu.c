@@ -7,6 +7,7 @@
 
 #include "flick-pane-menu.h"
 #include "flick-shortcuts.h"
+#include "flick-window.h"
 
 typedef struct
 {
@@ -195,7 +196,7 @@ add (GMenu *section, const char *label, const char *action)
 }
 
 static GMenuModel *
-build_menu (gboolean link)
+build_menu (gboolean link, GMenu *plugins)
 {
   GMenu *menu = g_menu_new ();
   g_autoptr (GMenu) links = g_menu_new ();
@@ -225,6 +226,8 @@ build_menu (gboolean link)
   add (screen, _("C_lear"), "win.clear");
   add (screen, _("R_eset"), "win.reset");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (screen));
+  if (plugins != NULL)
+    g_menu_append_section (menu, NULL, G_MENU_MODEL (plugins));
   add (more, _("New _Tab"), "win.new-tab");
   add (more, _("New _Window"), "app.new-window");
   add (more, _("Pr_eferences"), "app.preferences");
@@ -239,10 +242,12 @@ on_setup_context_menu (GtkGhosttyTerminal *terminal, double x, double y, Menu *m
 {
   guint start, end;
   g_autoptr (GMenuModel) model = NULL;
+  GtkRoot *root = gtk_widget_get_root (menu->pane);
 
   g_free (menu->menu_link);
   menu->menu_link = link_at (terminal, x, y, &start, &end);
-  model = build_menu (menu->menu_link != NULL);
+  model = build_menu (menu->menu_link != NULL, FLICK_IS_WINDOW (root)
+                      ? flick_window_get_plugin_menu (FLICK_WINDOW (root), FLICKTERM_MENU_TERMINAL) : NULL);
   gtk_ghostty_terminal_set_context_menu_model (terminal, model);
   g_debug ("context menu at %.0f,%.0f%s%s", x, y, menu->menu_link != NULL ? ", link " : "",
            menu->menu_link != NULL ? menu->menu_link : "");
@@ -256,7 +261,7 @@ flick_pane_menu_attach (GtkWidget *pane, GtkGhosttyTerminal *terminal)
     { .name = "copy-link", .activate = copy_link_activated },
   };
   Menu *menu = g_new0 (Menu, 1);
-  g_autoptr (GMenuModel) placeholder = build_menu (FALSE);
+  g_autoptr (GMenuModel) placeholder = build_menu (FALSE, NULL);
   GtkEventController *motion;
   GtkGesture *click;
 

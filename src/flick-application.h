@@ -18,6 +18,10 @@ typedef struct _FlickWindow FlickWindow;
 void       flick_application_window_closing (FlickApplication *self,
                                              FlickWindow      *window);
 
+/* Whether @window is the one background mode keeps ready. */
+gboolean   flick_application_is_spare     (FlickApplication *self,
+                                           FlickWindow      *window);
+
 /* A desktop notification about @pane; clicking it shows that terminal. */
 void       flick_application_notify       (FlickApplication *self,
                                            FlickPane        *pane,
