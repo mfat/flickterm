@@ -32,7 +32,7 @@ fi
 if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
     __flickterm_loaded=1
     __flickterm_running=""    # a command ran since the last prompt
-    __flickterm_ready=""      # the next DEBUG trap is the user's command
+    __flickterm_ready=""      # the next DEBUG trap is the user's command (bash before 4.4)
 
     # Percent-encode $1 into __flickterm_url (bytes, not characters).
     __flickterm_urlencode() {
@@ -57,22 +57,41 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
         builtin printf '\e]7;file://%s%s\a\e]133;A\a' "${HOSTNAME-}" "$__flickterm_url"
         # The prompt's end: where input starts. Re-added if a theme resets PS1.
         if [[ "$PS1" != *$'\e]133;B\a'* ]]; then PS1+=$'\[\e]133;B\a\]'; fi
+        # Not where PS0 would be printed as it is written.
+        if [[ -n "$__flickterm_ps0" && "${PS0-}" != *"$__flickterm_ps0"* ]] && shopt -q promptvars; then
+            PS0="${PS0-}$__flickterm_ps0"
+        fi
         return $status
     }
 
-    # Last in PROMPT_COMMAND: from here on, the DEBUG trap sees the user's
-    # command, not the prompt's own.
+    # Tell the terminal the command line that starts.
+    __flickterm_report() {
+        local line
+        line="$(HISTTIMEFORMAT= builtin history 1)"
+        line="${line#*[0-9]*  }"
+        __flickterm_urlencode "${line:-${1-}}"
+        builtin printf '\e]133;C;cmdline_url=%s\a' "$__flickterm_url"
+    }
+
+    # bash 4.4 and later print PS0 before each command they run: not for an
+    # empty line, and for "( ... )" too, which the DEBUG trap misses. Its
+    # $( ) is a subshell; the subscript is not, so it can set the flag.
+    __flickterm_ps0=""
+    if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then
+        __flickterm_ps0='${__flickterm_none[__flickterm_running=1]-}$(__flickterm_report)'
+    fi
+
+    # Older: the DEBUG trap. Last in PROMPT_COMMAND: from here on, it sees
+    # the user's command, not the prompt's own.
     __flickterm_prompt_ready() { __flickterm_ready=1; }
 
     __flickterm_preexec() {
         [[ -n "$__flickterm_ready" ]] || return
         __flickterm_ready=""
+        # An empty line: the prompt's own command is the first to run.
+        [[ "$BASH_COMMAND" != __flickterm_precmd ]] || return 0
         __flickterm_running=1
-        local line
-        line="$(HISTTIMEFORMAT= builtin history 1)"
-        line="${line#*[0-9]*  }"
-        __flickterm_urlencode "${line:-$BASH_COMMAND}"
-        builtin printf '\e]133;C;cmdline_url=%s\a' "$__flickterm_url"
+        __flickterm_report "$BASH_COMMAND"
     }
 
     if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
@@ -81,7 +100,7 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
         PROMPT_COMMAND="__flickterm_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __flickterm_prompt_ready"
     fi
     # Not over someone else's DEBUG trap.
-    if [[ -z "$(trap -p DEBUG)" ]]; then
+    if [[ -z "$__flickterm_ps0" && -z "$(trap -p DEBUG)" ]]; then
         trap '__flickterm_preexec' DEBUG
     fi
 fi
