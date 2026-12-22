@@ -1,3 +1,17 @@
+flickterm (0.1.4) unstable; urgency=medium
+
+  * Command palette (Ctrl+Shift+P); Quit in the main menu.
+  * Preferences in a resizable window with a sidebar.
+  * Tabs and windows show the user, computer and folder from the start.
+  * Login shells: a setting per profile, on by default on macOS.
+  * Settings to copy selected text and to paste with a right click.
+  * Ask before pasting text that could run commands.
+  * bash uses the usual history file again.
+  * The screen holds still while text is selected.
+  * The keyboard goes back to the terminal after menus and dialogs.
+
+ -- Mehdi <mah.fat@gmail.com>  Tue, 22 Dec 2026 03:44:55 +0330
+
 flickterm (0.1.3) unstable; urgency=medium
 
   * New app description; the name is shown as Flickterm.
