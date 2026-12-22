@@ -60,11 +60,7 @@ def keys(d: Driver) -> None:
     time.sleep(0.3)
     d.xdo("key", "ctrl+alt+k")
     d.check("the user can give it others", d.wait_for("probe greedy"))
-    d.xdo("key", "ctrl+shift+p")
-    time.sleep(0.6)
-    d.xdo("type", "--delay", "15", "say hello")
-    time.sleep(0.3)
-    d.xdo("key", "Return")
+    d.palette("say hello")
     d.check("it is in the command palette", d.wait_for("probe hello 3"))
     # Now the entry in its panel has the focus, with a shortcut of its own.
     time.sleep(0.5)

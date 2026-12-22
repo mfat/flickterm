@@ -324,6 +324,12 @@ on_toggle (GtkWidget *widget, GVariant *args, gpointer data)
   return TRUE;
 }
 
+static void
+on_ready (GtkEventControllerFocus *controller, gpointer data)
+{
+  g_debug ("palette ready");   /* for the tests: it takes keys now */
+}
+
 void
 flick_palette_show (FlickWindow *window)
 {
@@ -350,6 +356,9 @@ flick_palette_show (FlickWindow *window)
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key), self);
   gtk_widget_add_controller (entry, keys);
   g_signal_connect (entry, "changed", G_CALLBACK (on_changed), self);
+  GtkEventController *focus = gtk_event_controller_focus_new ();
+  g_signal_connect (focus, "enter", G_CALLBACK (on_ready), NULL);
+  gtk_widget_add_controller (entry, focus);
   g_signal_connect (entry, "activate", G_CALLBACK (on_activate), self);
   gtk_widget_add_css_class (bar, "palette-search");
   gtk_box_append (GTK_BOX (bar), gtk_image_new_from_icon_name ("system-search-symbolic"));

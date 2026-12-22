@@ -94,10 +94,35 @@ class Driver:
     def xdo(self, *args: str) -> None:
         subprocess.run(["xdotool", *args], stdout=subprocess.DEVNULL, timeout=20)
 
-    def focus(self) -> None:
+    def focus(self, *which: str) -> None:
+        """The keyboard to the window, and there to stay: on a busy machine a
+        window can lose it again while it is being set up."""
         self.wait_for("window size remembered", 20)   # painted: it takes keys now
-        self.xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
-        time.sleep(0.5)
+        find = ["xdotool", "search", "--onlyvisible", *(which or ("--class", "flickterm"))]
+        held = 0
+        for _ in range(60):
+            windows = subprocess.run(find, capture_output=True, text=True).stdout.split()
+            has = subprocess.run(["xdotool", "getwindowfocus"], capture_output=True, text=True).stdout.strip()
+            if windows and has == windows[-1]:
+                held += 1
+                if held == 4:
+                    break
+            elif windows:
+                held = 0
+                self.xdo("windowfocus", windows[-1])
+            time.sleep(0.2)
+        else:
+            print("the window did not keep the keyboard", flush=True)
+
+    def palette(self, text: str) -> None:
+        """Run a command from the palette, once it takes keys."""
+        ready = self.log().count("palette ready")
+        self.xdo("key", "ctrl+shift+p")
+        self.wait_for(lambda: self.log().count("palette ready") > ready, 20)
+        time.sleep(0.2)
+        self.xdo("type", "--delay", "15", text)
+        time.sleep(0.3)
+        self.xdo("key", "Return")
 
     def probe(self) -> None:
         """A plugin that tries things itself (plugin-py) gets to its end."""
@@ -110,11 +135,10 @@ class Driver:
         shown = self.log().count("preferences page: Appearance")
         self.xdo("key", "ctrl+comma")
         self.wait_for(lambda: self.log().count("preferences page: Appearance") > shown)
-        time.sleep(1)
+        self.focus_preferences()
 
     def focus_preferences(self) -> None:
-        self.xdo("search", "--sync", "--onlyvisible", "--name", "^Preferences$", "windowfocus", "--sync")
-        time.sleep(0.3)
+        self.focus("--name", "^Preferences$")
 
     def close_preferences(self) -> None:
         for _ in range(4):   # the search first, then the window
