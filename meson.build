@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 project('flickterm', 'c',
-  version: '0.1.4',
+  version: '0.1.5',
   license: 'GPL-3.0-or-later',
   license_files: ['COPYING'],
   meson_version: '>= 1.1',

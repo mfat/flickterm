@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.4
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -79,6 +79,10 @@ rm -f %{buildroot}%{_libdir}/%{name}/libflickterm-plugin-1.so
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 Mehdi <mah.fat@gmail.com> - 0.1.5-1
+- bash: an empty line is no longer taken for a command
+- New description
+
 * Tue Dec 22 2026 Mehdi <mah.fat@gmail.com> - 0.1.4-1
 - Command palette; Preferences in a resizable window with a sidebar
 - Titles say where each terminal is; login shells; settings to copy selected
