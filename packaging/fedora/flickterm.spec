@@ -34,6 +34,8 @@ BuildRequires:  /usr/bin/sha256sum
 # Plugins in Python (it brings PyGObject).
 Recommends:     libpeas-loader-python
 Recommends:     curl
+# GTK draws with it where it can, and stops without it; desktops have it.
+Recommends:     libglvnd-gles%{?_isa}
 
 # The private libraries are flickterm's own: neither provided nor required.
 %global __provides_exclude_from ^%{_libdir}/%{name}/.*$
