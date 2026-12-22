@@ -54,6 +54,19 @@ target_monitor (GdkDisplay *display)
   return first;
 }
 
+#ifdef HAVE_GTK4_LAYER_SHELL
+/* On X11 the library would complain about being asked. */
+static gboolean
+has_layer_shell (void)
+{
+# ifdef GDK_WINDOWING_WAYLAND
+  return GDK_IS_WAYLAND_DISPLAY (gdk_display_get_default ()) && gtk_layer_is_supported ();
+# else
+  return FALSE;
+# endif
+}
+#endif
+
 /* Top of the screen, full width, part of the height. */
 static void
 place (FlickWindow *window)
@@ -78,7 +91,7 @@ place (FlickWindow *window)
   gtk_window_set_default_size (GTK_WINDOW (window), area.width, height);
 
 #ifdef HAVE_GTK4_LAYER_SHELL
-  if (gtk_layer_is_layer_window (GTK_WINDOW (window)))
+  if (has_layer_shell () && gtk_layer_is_layer_window (GTK_WINDOW (window)))
     {
       gtk_layer_set_monitor (GTK_WINDOW (window), monitor);
       gtk_widget_set_size_request (GTK_WIDGET (window), -1, height);
@@ -155,7 +168,7 @@ unplaceable_wayland (void)
   if (!GDK_IS_WAYLAND_DISPLAY (gdk_display_get_default ()))
     return FALSE;
 # ifdef HAVE_GTK4_LAYER_SHELL
-  if (gtk_layer_is_supported ())
+  if (has_layer_shell ())
     return FALSE;
 # endif
   return TRUE;
@@ -236,7 +249,7 @@ create (FlickApplication *app)
 #ifdef HAVE_GTK4_LAYER_SHELL
   /* Wayland compositors with layer-shell (KDE, wlroots; not GNOME): a
    * panel along the top edge, above windows. */
-  if (gtk_layer_is_supported ())
+  if (has_layer_shell ())
     {
       gtk_layer_init_for_window (GTK_WINDOW (window));
       gtk_layer_set_namespace (GTK_WINDOW (window), "flickterm-dropdown");
