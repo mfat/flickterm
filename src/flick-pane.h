@@ -41,6 +41,12 @@ const char         *flick_pane_get_title         (FlickPane          *self);
  * shell reported (OSC 7), else the one the system knows, else NULL. */
 char               *flick_pane_get_directory     (FlickPane          *self);
 
+/* For plugins: @text to the program as a paste, without the question about
+ * risky ones, and Enter after it if @run. FALSE if no program runs. */
+gboolean            flick_pane_send_text         (FlickPane          *self,
+                                                  const char         *text,
+                                                  gboolean            run);
+
 /* A program other than the idle shell is running; *program its name. */
 gboolean            flick_pane_is_busy           (FlickPane          *self,
                                                   char              **program);

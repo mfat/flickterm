@@ -105,16 +105,31 @@ A plugin provides a class that implements `Flickterm.WindowAddin`:
   plugin is turned on, and each new one.
 - `unload(window)` is called when the plugin is turned off or the window
   closes. Take back everything that load added: panels, tabs, timers, and
-  signal handlers on objects that outlive the plugin.
+  signal handlers on objects that outlive the plugin. It is called once for
+  each load.
+- `active_terminal_changed(window, terminal)` (optional) is called when
+  another terminal becomes the active one, or none: `terminal` is `None` while
+  a plugin's tab is selected.
+- `active_directory_changed(window, directory)` (optional) is called when the
+  active terminal's folder is another one, or `None` when there is none.
 
-In Python these methods are named `do_load` and `do_unload`.
+In Python these methods are named `do_load`, `do_unload`,
+`do_active_terminal_changed` and `do_active_directory_changed`.
+
+The two `changed` methods come a moment after the change, once for changes
+that happen together. They report changes only: a plugin turned on in an open
+window asks for the current state in `load`.
 
 Each window gets its own instance of the class, so `self` can hold what
 belongs to that window. The window is a `Gtk.Window`.
 
 **In `load`, a new window has no terminal yet.** The functions for the active
-terminal return `None` then. Call them later, for example when a button is
-clicked or from a timer.
+terminal return `None` then. `active_terminal_changed` is called when the
+window has its first terminal.
+
+A window can be loaded before the user sees it: in background mode Flickterm
+keeps one ready. Leave expensive work until the window is shown (its `map`
+signal).
 
 Plugins run inside Flickterm, on GTK's main thread:
 
@@ -152,8 +167,14 @@ Removes a panel. `widget` is the one given to `window_add_panel`.
 ### `Flickterm.window_add_tab(window, widget, title)`
 
 Opens `widget` in a new tab and selects it. The user can close it like any
-other tab. [Closing it from the plugin](#a-tab-that-goes-with-the-plugin)
-takes a few lines.
+other tab, or move it to another window. Flickterm does not close it when the
+plugin is turned off: do that in `unload`.
+
+### `Flickterm.window_remove_tab(window, widget)`
+
+Closes the tab with `widget`, the one given to `window_add_tab`, in whichever
+window it is now. Returns `False` if there is none, because the user closed it
+already. A window closes with its last tab.
 
 ### `Flickterm.window_get_active_directory(window)`
 
@@ -164,7 +185,12 @@ tab. There is none while a plugin's tab is selected.
 ### `Flickterm.window_get_active_terminal(window)`
 
 Returns the active terminal's widget, or `None`. See
-[Following a terminal](#following-a-terminal) for what it offers.
+[Following a terminal](#following-a-terminal) for what it offers. The widget
+stands for that terminal as long as it is open, also in another tab or window.
+
+### `Flickterm.window_list_terminals(window)`
+
+Returns the widgets of all terminals in the window, tab by tab.
 
 ### `Flickterm.window_send_text(window, text)`
 
@@ -173,49 +199,62 @@ A line break in the text may run it at once or not, depending on the program:
 bash and zsh wait for Enter. The user is not asked first, so do not send text
 from a source you do not trust.
 
+Returns `False` if there is no active terminal, or its program has ended.
+
+### `Flickterm.terminal_send_text(terminal, text)`
+
+The same for a terminal you name, whichever is active. Use it when the text
+comes later than the click, or goes to several terminals. Returns `False` if
+the terminal is closed.
+
+### `Flickterm.terminal_run_command(terminal, command)`
+
+Like `terminal_send_text`, and presses Enter. It goes to whatever runs in the
+terminal, which may be an editor and not the shell.
+
+### `Flickterm.terminal_get_directory(terminal)`
+
+Returns that terminal's folder, or `None` if it is closed.
+
 ## Common tasks
 
 These are methods for a class like the one in [First plugin](#first-plugin).
 
 ### Following the current folder
 
-There is no signal for a change of the active terminal, so look at regular
-intervals:
-
 ```python
 def do_load(self, window):
-    self.window = window
-    self.directory = None
-    self.timer = GLib.timeout_add_seconds(1, self.refresh)
+    self.show(Flickterm.window_get_active_directory(window))
 
-def do_unload(self, window):
-    GLib.source_remove(self.timer)
+def do_active_directory_changed(self, window, directory):
+    self.show(directory)
 
-def refresh(self):
-    directory = Flickterm.window_get_active_directory(self.window)
-    if directory is not None and directory != self.directory:
-        self.directory = directory
-        # update your widgets here
-    return GLib.SOURCE_CONTINUE
+def show(self, directory):
+    ...   # update your widgets here; directory can be None
 ```
 
-### A tab that goes with the plugin
+This works without shell integration too, on systems where Flickterm can see
+the shell's folder. In a remote shell (ssh) it is the local folder.
 
-Flickterm does not close a plugin's tabs when it is turned off. The tabs are
-in an `Adw.TabView`:
+### A tab that goes with the plugin
 
 ```python
 def open_tab(self):
     self.notes = Gtk.TextView()
     Flickterm.window_add_tab(self.window, self.notes, "Notes")
 
-def close_tab(self):
-    view = self.notes.get_ancestor(Adw.TabView)
-    if view is not None:   # None: the user closed it already
-        view.close_page(view.get_page(self.notes))
+def do_unload(self, window):
+    if self.notes is not None:   # set to None in do_load
+        Flickterm.window_remove_tab(window, self.notes)
 ```
 
-This needs `gi.require_version("Adw", "1")` and `Adw` from `gi.repository`.
+### Running a command in every terminal
+
+```python
+def run_everywhere(self, command):
+    for terminal in Flickterm.window_list_terminals(self.window):
+        Flickterm.terminal_run_command(terminal, command)
+```
 
 ### Following a terminal
 
@@ -242,14 +281,16 @@ The command and prompt signals need shell integration (bash, zsh or fish).
 For changes of a property, connect to `notify::title` and the like.
 
 ```python
-def watch(self):
-    terminal = Flickterm.window_get_active_terminal(self.window)
+def do_active_terminal_changed(self, window, terminal):
+    self.unwatch()
     if terminal is not None:
         self.terminal = terminal
         self.handler = terminal.connect("command-finished", self.on_finished)
 
-def unwatch(self):   # from do_unload
-    self.terminal.disconnect(self.handler)
+def unwatch(self):   # also from do_unload; do_load sets self.terminal = None
+    if self.terminal is not None:
+        self.terminal.disconnect(self.handler)
+        self.terminal = None
 
 def on_finished(self, terminal, known, status):
     if known and status != 0:
@@ -271,9 +312,10 @@ API and may change between versions.
 
 ### Keyboard
 
-Flickterm's shortcuts come before a plugin's widgets: Ctrl+Shift+C in a
-plugin's text field copies from the terminal, not from the field. Keys that
-Flickterm does not use reach your widgets as usual.
+Flickterm's shortcuts come before a plugin's widgets. Copy, Paste and Select
+All (Ctrl+Shift+C, V and A) work in a plugin's text field when it has the
+focus. The others do what they always do. Keys that Flickterm does not use
+reach your widgets as usual.
 
 ## Plugins in C
 
@@ -363,7 +405,10 @@ Put `hello.plugin` and `libhello.so` in `~/.local/share/flickterm/plugins/hello`
 
 `flickterm_window_get_active_directory()` returns a string to free with
 `g_free()`. `flickterm_window_get_active_terminal()` returns a widget that is
-not yours to unref.
+not yours to unref. `flickterm_window_list_terminals()` returns a list to free
+with `g_list_free()`; the widgets in it are not yours. To keep a terminal for
+later, take a reference: the functions then return `FALSE` or `NULL` once it is
+closed.
 
 ## Finding problems
 
@@ -377,7 +422,7 @@ G_MESSAGES_DEBUG=flickterm flickterm --new-process
 | Problem | Likely cause |
 |---|---|
 | The plugin is not in Preferences | Flickterm was not restarted, the `.plugin` file is not in a folder of its own, or `Module` or `Name` is missing |
-| It is listed, but turning it on does nothing | An error in the code, or PyGObject is not installed: see the output |
+| It is listed, but could not be turned on | An error in the code, a missing plugin it depends on, or PyGObject is not installed: see the output. Restart Flickterm before trying again |
 | `Namespace Flickterm not available` | The code runs outside Flickterm. The API exists only inside it |
 | The active terminal or folder is `None` | Called from `load`, or a plugin's tab is selected |
 

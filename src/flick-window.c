@@ -55,6 +55,9 @@ G_DEFINE_FINAL_TYPE (FlickWindow, flick_window, ADW_TYPE_APPLICATION_WINDOW)
 
 #define ZOOM_STEP 1.1
 
+enum { SIGNAL_ACTIVE_PANE, N_SIGNALS };
+static guint signals[N_SIGNALS];
+
 /* The terminals' tab on @page, or NULL: a plugin's widget can be a tab. */
 static FlickTab *
 tab_of (AdwTabPage *page)
@@ -222,8 +225,15 @@ close_page_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
 static gboolean
 on_close_page (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
 {
-  g_autoptr (GList) panes = tab_of (page) != NULL ? flick_tab_get_panes (tab_of (page)) : NULL;
+  g_autoptr (GList) panes = NULL;
 
+  if (tab_of (page) == NULL)
+    {
+      /* A plugin's: nothing to ask (and it can close with its window). */
+      adw_tab_view_close_page_finish (view, page, TRUE);
+      return GDK_EVENT_STOP;
+    }
+  panes = flick_tab_get_panes (tab_of (page));
   confirm_close (self, panes, _("Close Tab?"), _("this tab"),
                  close_page_confirmed, g_object_ref (page), g_object_unref);
   return GDK_EVENT_STOP;
@@ -259,16 +269,10 @@ static gboolean
 flick_window_close_request (GtkWindow *window)
 {
   FlickWindow *self = FLICK_WINDOW (window);
-  GList *panes = NULL;
 
   if (!self->close_confirmed)
     {
-      for (guint i = 0; i < (guint) adw_tab_view_get_n_pages (self->view); i++)
-        {
-          AdwTabPage *page = adw_tab_view_get_nth_page (self->view, (int) i);
-          if (tab_of (page) != NULL)
-            panes = g_list_concat (panes, flick_tab_get_panes (tab_of (page)));
-        }
+      GList *panes = flick_window_get_panes (self);
       /* The answer may come at once (nothing running): then close below. */
       confirm_close (self, panes, _("Close Window?"), _("this window"),
                      close_window_confirmed, NULL, NULL);
@@ -446,6 +450,7 @@ on_selected_page (AdwTabView *view, GParamSpec *pspec, FlickWindow *self)
   AdwTabPage *page = adw_tab_view_get_selected_page (view);
 
   g_clear_pointer (&self->title_binding, g_binding_unbind);
+  g_signal_emit (self, signals[SIGNAL_ACTIVE_PANE], 0);
   if (page == NULL)
     return;
   self->title_binding = g_object_bind_property (page, "title", self, "title", G_BINDING_SYNC_CREATE);
@@ -470,6 +475,13 @@ static void on_command_done (FlickTab *tab, FlickPane *pane, const char *command
 static void on_notify_request (FlickTab *tab, FlickPane *pane, const char *title, const char *body,
                                FlickWindow *self);
 
+static void
+on_tab_active_changed (FlickTab *tab, FlickWindow *self)
+{
+  if (tab == selected_tab (self))
+    g_signal_emit (self, signals[SIGNAL_ACTIVE_PANE], 0);
+}
+
 /* Tabs arriving from another window (dragged in) need our handlers. */
 static void
 on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow *self)
@@ -477,6 +489,7 @@ on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow 
   if (tab_of (page) == NULL)
     return;   /* a plugin's widget */
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
+  g_signal_connect (adw_tab_page_get_child (page), "active-changed", G_CALLBACK (on_tab_active_changed), self);
   g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
   g_signal_connect (adw_tab_page_get_child (page), "command-done", G_CALLBACK (on_command_done), self);
   g_signal_connect (adw_tab_page_get_child (page), "notify-request", G_CALLBACK (on_notify_request), self);
@@ -738,6 +751,39 @@ flick_window_add_widget_tab (FlickWindow *self,
   AdwTabPage *page = adw_tab_view_add_page (self->view, widget, adw_tab_view_get_selected_page (self->view));
   adw_tab_page_set_title (page, title);
   adw_tab_view_set_selected_page (self->view, page);
+  g_debug ("plugin tab added: %s", title);
+}
+
+gboolean
+flick_window_remove_widget_tab (GtkWidget *widget)
+{
+  GtkWidget *view = gtk_widget_get_ancestor (widget, ADW_TYPE_TAB_VIEW);
+  int n = view != NULL ? adw_tab_view_get_n_pages (ADW_TAB_VIEW (view)) : 0;
+
+  for (int i = 0; i < n; i++)
+    {
+      AdwTabPage *page = adw_tab_view_get_nth_page (ADW_TAB_VIEW (view), i);
+      if (adw_tab_page_get_child (page) != widget || FLICK_IS_TAB (widget))
+        continue;
+      adw_tab_view_close_page (ADW_TAB_VIEW (view), page);
+      g_debug ("plugin tab removed");
+      return TRUE;
+    }
+  return FALSE;
+}
+
+GList *
+flick_window_get_panes (FlickWindow *self)
+{
+  GList *panes = NULL;
+
+  for (int i = 0; i < adw_tab_view_get_n_pages (self->view); i++)
+    {
+      FlickTab *tab = tab_of (adw_tab_view_get_nth_page (self->view, i));
+      if (tab != NULL)
+        panes = g_list_concat (panes, flick_tab_get_panes (tab));
+    }
+  return panes;
 }
 
 static GtkWidget *
@@ -814,11 +860,31 @@ flick_window_get_tab_view (FlickWindow *self)
 /* Actions. Window actions are a GActionMap (not widget actions), so they
  * are also exported on D-Bus, where the tests drive them. */
 
+/* Copy, Paste and Select All are for the text field with the focus, if a
+ * plugin's panel or tab has one, not for the terminal beside it. */
+static gboolean
+plugin_text_action (FlickWindow *self, const char *action)
+{
+  GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (self));
+  gboolean plugins = FALSE;
+
+  if (focus == NULL || !(GTK_IS_TEXT (focus) || GTK_IS_TEXT_VIEW (focus)))
+    return FALSE;
+  for (int i = 0; i < 3; i++)
+    plugins |= gtk_widget_is_ancestor (focus, GTK_WIDGET (self->panels[i].stack));
+  plugins |= gtk_widget_is_ancestor (focus, GTK_WIDGET (self->view))
+             && gtk_widget_get_ancestor (focus, FLICK_TYPE_TAB) == NULL;
+  if (!plugins)
+    return FALSE;
+  gtk_widget_activate_action (focus, action, NULL);
+  return TRUE;
+}
+
 static void
 copy_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   GtkGhosttyTerminal *terminal = active_terminal (user_data);
-  if (terminal != NULL)
+  if (!plugin_text_action (user_data, "clipboard.copy") && terminal != NULL)
     gtk_ghostty_terminal_copy_clipboard (terminal);
 }
 
@@ -826,7 +892,7 @@ static void
 paste_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   GtkGhosttyTerminal *terminal = active_terminal (user_data);
-  if (terminal != NULL)
+  if (!plugin_text_action (user_data, "clipboard.paste") && terminal != NULL)
     gtk_ghostty_terminal_paste_clipboard (terminal);
 }
 
@@ -834,7 +900,7 @@ static void
 select_all_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   GtkGhosttyTerminal *terminal = active_terminal (user_data);
-  if (terminal != NULL)
+  if (!plugin_text_action (user_data, "selection.select-all") && terminal != NULL)
     gtk_ghostty_terminal_select_all (terminal);
 }
 
@@ -1401,6 +1467,9 @@ flick_window_class_init (FlickWindowClass *klass)
   object_class->dispose = flick_window_dispose;
   object_class->finalize = flick_window_finalize;
   window_class->close_request = flick_window_close_request;
+
+  signals[SIGNAL_ACTIVE_PANE] = g_signal_new ("active-pane-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                              0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 /* Restore Window Size: the active terminal's grid, once a resize settles,

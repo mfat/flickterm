@@ -151,6 +151,14 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
+  test('plugin-api', python,
+    args: [files('plugin_api.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.current_source_dir() / 'plugin-py'],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
 endif
 
 # Linux, on its own X display: the context menu and links.

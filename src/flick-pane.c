@@ -948,6 +948,19 @@ flick_pane_get_directory (FlickPane *self)
 }
 
 gboolean
+flick_pane_send_text (FlickPane  *self,
+                      const char *text,
+                      gboolean    run)
+{
+  if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
+    return FALSE;
+  gtk_ghostty_terminal_paste_text (self->terminal, text);
+  if (run)
+    gtk_ghostty_pty_write_data (self->pty, (const guint8 *) "\r", 1);
+  return TRUE;
+}
+
+gboolean
 flick_pane_is_busy (FlickPane *self,
                     char     **program)
 {

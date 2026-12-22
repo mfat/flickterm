@@ -20,8 +20,8 @@ void       flick_plugins_start    (FlickApplication *app,
 void       flick_plugins_attach   (FlickWindow      *window);
 /* The engine as a list of plugin infos, or NULL without libpeas. Starts it. */
 GListModel *flick_plugins_get_list (FlickApplication *app);
-/* Turn a plugin on or off (by module name). */
-void       flick_plugins_set_enabled (FlickApplication *app,
+/* Turn a plugin on or off (by module name). FALSE if that did not work. */
+gboolean   flick_plugins_set_enabled (FlickApplication *app,
                                       const char       *module,
                                       gboolean          enabled);
 

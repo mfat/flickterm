@@ -60,6 +60,34 @@ flickterm_window_addin_unload (FlicktermWindowAddin *self, GtkWindow *window)
 }
 
 /**
+ * flickterm_window_addin_active_terminal_changed:
+ * @self: the addin
+ * @window: a flickterm window
+ * @terminal: (nullable): the terminal that is active now
+ */
+void
+flickterm_window_addin_active_terminal_changed (FlicktermWindowAddin *self, GtkWindow *window, GtkWidget *terminal)
+{
+  FlicktermWindowAddinInterface *iface = FLICKTERM_WINDOW_ADDIN_GET_IFACE (self);
+  if (iface->active_terminal_changed != NULL)
+    iface->active_terminal_changed (self, window, terminal);
+}
+
+/**
+ * flickterm_window_addin_active_directory_changed:
+ * @self: the addin
+ * @window: a flickterm window
+ * @directory: (nullable): the active terminal's directory now
+ */
+void
+flickterm_window_addin_active_directory_changed (FlicktermWindowAddin *self, GtkWindow *window, const char *directory)
+{
+  FlicktermWindowAddinInterface *iface = FLICKTERM_WINDOW_ADDIN_GET_IFACE (self);
+  if (iface->active_directory_changed != NULL)
+    iface->active_directory_changed (self, window, directory);
+}
+
+/**
  * flickterm_window_add_panel:
  * @window: a flickterm window
  * @widget: what the panel shows
@@ -106,6 +134,24 @@ flickterm_window_add_tab (GtkWindow *window, GtkWidget *widget, const char *titl
 }
 
 /**
+ * flickterm_window_remove_tab:
+ * @window: a flickterm window
+ * @widget: a widget given to flickterm_window_add_tab()
+ *
+ * Closes the tab with @widget, also if the user has moved it to another
+ * window since. A window closes with its last tab.
+ *
+ * Returns: %FALSE if there is none: the user has closed it already
+ */
+gboolean
+flickterm_window_remove_tab (GtkWindow *window, GtkWidget *widget)
+{
+  g_return_val_if_fail (host != NULL, FALSE);
+  g_return_val_if_fail (GTK_IS_WIDGET (widget), FALSE);
+  return host->remove_tab (widget);
+}
+
+/**
  * flickterm_window_get_active_directory:
  * @window: a flickterm window
  *
@@ -133,13 +179,82 @@ flickterm_window_get_active_terminal (GtkWindow *window)
 }
 
 /**
+ * flickterm_window_list_terminals:
+ * @window: a flickterm window
+ *
+ * Every terminal of @window: tab by tab, and within a tab from left to
+ * right and top to bottom.
+ *
+ * Returns: (element-type Gtk.Widget) (transfer container): the terminals
+ */
+GList *
+flickterm_window_list_terminals (GtkWindow *window)
+{
+  g_return_val_if_fail (host != NULL, NULL);
+  return host->list_terminals (window);
+}
+
+/**
  * flickterm_window_send_text:
  * @window: a flickterm window
  * @text: what to send to the active terminal's program, as if pasted
+ *
+ * Returns: %FALSE if there is no active terminal or its program has ended
  */
-void
+gboolean
 flickterm_window_send_text (GtkWindow *window, const char *text)
 {
-  g_return_if_fail (host != NULL);
-  host->send_text (window, text);
+  GtkWidget *terminal = flickterm_window_get_active_terminal (window);
+  return terminal != NULL && flickterm_terminal_send_text (terminal, text);
+}
+
+/**
+ * flickterm_terminal_get_directory:
+ * @terminal: a terminal of a flickterm window
+ *
+ * Returns: (transfer full) (nullable): its working directory
+ */
+char *
+flickterm_terminal_get_directory (GtkWidget *terminal)
+{
+  g_return_val_if_fail (host != NULL, NULL);
+  g_return_val_if_fail (GTK_IS_WIDGET (terminal), NULL);
+  return host->terminal_get_directory (terminal);
+}
+
+/**
+ * flickterm_terminal_send_text:
+ * @terminal: a terminal of a flickterm window
+ * @text: what to send to its program, as if pasted
+ *
+ * Sends to @terminal, whichever terminal is active. The user is not asked.
+ *
+ * Returns: %FALSE if the terminal is closed or its program has ended
+ */
+gboolean
+flickterm_terminal_send_text (GtkWidget *terminal, const char *text)
+{
+  g_return_val_if_fail (host != NULL, FALSE);
+  g_return_val_if_fail (GTK_IS_WIDGET (terminal), FALSE);
+  g_return_val_if_fail (text != NULL, FALSE);
+  return host->terminal_send_text (terminal, text, FALSE);
+}
+
+/**
+ * flickterm_terminal_run_command:
+ * @terminal: a terminal of a flickterm window
+ * @command: what to send, followed by Enter
+ *
+ * Like flickterm_terminal_send_text(), and presses Enter after it. It goes
+ * to whatever program runs in the terminal, which may not be the shell.
+ *
+ * Returns: %FALSE if the terminal is closed or its program has ended
+ */
+gboolean
+flickterm_terminal_run_command (GtkWidget *terminal, const char *command)
+{
+  g_return_val_if_fail (host != NULL, FALSE);
+  g_return_val_if_fail (GTK_IS_WIDGET (terminal), FALSE);
+  g_return_val_if_fail (command != NULL, FALSE);
+  return host->terminal_send_text (terminal, command, TRUE);
 }

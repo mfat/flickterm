@@ -57,6 +57,12 @@ void         flick_window_remove_panel   (FlickWindow            *self,
 void         flick_window_add_widget_tab (FlickWindow            *self,
                                           GtkWidget              *widget,
                                           const char             *title);
+/* Close the tab of a widget given to flick_window_add_widget_tab(), in
+ * whichever window it is now. FALSE if it is in none. */
+gboolean     flick_window_remove_widget_tab (GtkWidget           *widget);
+GList       *flick_window_get_panes      (FlickWindow            *self);   /* (transfer container) */
+/* Signal "active-pane-changed": it may be another pane now, or none. Comes
+ * in the middle of changes to the tabs: act on it later. */
 FlickPane   *flick_window_get_active_pane (FlickWindow           *self);
 AdwTabView  *flick_window_get_tab_view    (FlickWindow           *self);
 

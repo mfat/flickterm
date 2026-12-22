@@ -1,0 +1,5 @@
+[Plugin]
+Module=broken
+Loader=python
+Name=Broken & Sons
+Description=Fails when it is turned on.

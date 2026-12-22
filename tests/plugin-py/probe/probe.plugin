@@ -1,0 +1,5 @@
+[Plugin]
+Module=probe
+Loader=python
+Name=Probe
+Description=Tries the plugin interface.
