@@ -62,8 +62,10 @@ starts each one. A `v*` tag attaches them to a GitHub release.
 The CI workflow builds the Flatpak. The macOS app is signed ad hoc, not
 notarized.
 
-The download links in the README name a version. Once a new release has its
-files, update them: `sed -i 's/OLD/NEW/g' README.md`.
+Release files have no version in their names, so the README's download links
+always give the newest. Changing a name in the workflow means changing its
+link. The `.dmg` can come later than the rest, when no macOS runner is free;
+until then its link does not work.
 
 ## Source
 

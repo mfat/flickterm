@@ -14,16 +14,16 @@ Ghostty's terminal engine (libghostty-vt).
 
 ## Download
 
-Version 0.1.3:
+These links always give the latest version:
 
 | System | Download |
 |---|---|
-| Debian 13, Ubuntu 25.04 or newer | [amd64 .deb](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm_0.1.3_amd64.deb), [arm64 .deb](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm_0.1.3_arm64.deb) |
-| Fedora 43 | [x86_64 .rpm](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-1.fc43.x86_64.rpm), [aarch64 .rpm](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-1.fc43.aarch64.rpm) |
-| Arch Linux | [x86_64 .pkg.tar.zst](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-1-x86_64.pkg.tar.zst) |
-| Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-aarch64.AppImage) |
-| Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-windows-x86_64-setup.exe) |
-| macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/download/v0.1.3/flickterm-0.1.3-macos-arm64.dmg) |
+| Debian 13, Ubuntu 25.04 or newer | [amd64 .deb](https://github.com/mfat/flickterm/releases/latest/download/flickterm-amd64.deb), [arm64 .deb](https://github.com/mfat/flickterm/releases/latest/download/flickterm-arm64.deb) |
+| Fedora 43 | [x86_64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.rpm), [aarch64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.rpm) |
+| Arch Linux | [x86_64 .pkg.tar.zst](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.pkg.tar.zst) |
+| Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
+| Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe) |
+| macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
 
 Older versions are on the [releases page](https://github.com/mfat/flickterm/releases).
 
