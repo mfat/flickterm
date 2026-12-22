@@ -27,6 +27,12 @@ These links always give the latest version. All versions are available on the
 | Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe), [x86_64 portable .exe](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-portable.exe) |
 | macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
 
+On Arch Linux, install it from the AUR with an AUR helper such as yay:
+
+```sh
+yay -S flickterm
+```
+
 The Windows and macOS builds are not signed by a registered developer, so the
 system may block the first start. On Windows, choose More info > Run anyway.
 On macOS, choose Open Anyway in System Settings > Privacy & Security.
