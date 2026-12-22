@@ -957,9 +957,7 @@ flick_pane_send_text (FlickPane  *self,
   if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
     return FALSE;
   gtk_ghostty_terminal_paste_text (self->terminal, text);
-  if (run)
-    gtk_ghostty_pty_write_data (self->pty, (const guint8 *) "\r", 1);
-  return TRUE;
+  return !run || gtk_ghostty_pty_write_data (self->pty, (const guint8 *) "\r", 1);
 }
 
 gboolean
@@ -982,9 +980,7 @@ flick_pane_send_input (FlickPane *self,
 
   if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
     return FALSE;
-  if (size > 0)
-    gtk_ghostty_pty_write_data (self->pty, bytes, size);
-  return TRUE;
+  return size == 0 || gtk_ghostty_pty_write_data (self->pty, bytes, size);
 }
 
 GtkGhosttyPty *

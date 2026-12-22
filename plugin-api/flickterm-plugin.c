@@ -701,7 +701,8 @@ flickterm_terminal_move (GtkWidget *terminal, FlicktermPlace place)
  *
  * Sends bytes as they are, as keys would: "\x03" is Ctrl+C.
  *
- * Returns: %FALSE if the terminal is closed or its program has ended
+ * Returns: %FALSE if the terminal is closed, or its program has ended or has
+ *   16 MiB of input still to read
  */
 gboolean
 flickterm_terminal_send_input (GtkWidget *terminal, GBytes *data)
@@ -787,7 +788,8 @@ flickterm_terminal_send_text (GtkWidget *terminal, const char *text)
  * Like flickterm_terminal_send_text(), and presses Enter after it. It goes
  * to whatever program runs in the terminal, which may not be the shell.
  *
- * Returns: %FALSE if the terminal is closed or its program has ended
+ * Returns: %FALSE if the terminal is closed, or its program has ended or has
+ *   16 MiB of input still to read
  */
 gboolean
 flickterm_terminal_run_command (GtkWidget *terminal, const char *command)

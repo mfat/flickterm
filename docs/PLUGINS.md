@@ -294,6 +294,8 @@ Returns that terminal's folder, or `None` if it is closed. In a remote shell
 ### Other functions for a terminal (2)
 
 Those that do something return `False` if the terminal is closed.
+`terminal_send_input` and `terminal_run_command` also do when the program has
+left 16 MiB of input unread: try again later.
 
 | Function | |
 |---|---|

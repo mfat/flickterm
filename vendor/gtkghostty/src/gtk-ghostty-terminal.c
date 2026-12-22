@@ -12,6 +12,7 @@
  */
 
 #include "gtk-ghostty-terminal.h"
+#include "gtk-ghostty-accessible.h"
 #include "gtk-ghostty-tables.h"
 
 #include <ghostty/vt.h>
@@ -34,6 +35,7 @@
 #endif
 #define DEFAULT_COLUMNS 80
 #define DEFAULT_ROWS 24
+#define ACCESSIBLE_DELAY_MS 30
 #define DEFAULT_SCROLLBACK_LINES 10000
 
 typedef struct
@@ -139,6 +141,9 @@ struct _GtkGhosttyTerminal
   GString *key_commit;          /* IM text committed while filtering a key */
   GArray *held_keys;            /* keycodes pressed and not yet released */
   GhosttySearch plain_search;   /* libghostty search for plain, caseless text */
+  GtkGhosttyAccessible *accessible;   /* the text screen readers get */
+  guint accessible_id;
+  gboolean accessible_filled;
   GRegex *search;               /* regex or case-sensitive search, if any */
   int search_row, search_column;  /* last hit (screen row), or -1 */
   /* The link under the pointer, underlined: a screen row, so it stays with
@@ -239,10 +244,31 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_IBEAM, "ibeam"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE, "underline"))
 
+static void accessible_text_init (GtkAccessibleTextInterface *iface);
+
+/**
+ * GtkGhosttyTerminal:
+ *
+ * A terminal: it shows the output it is given and reports what the user types.
+ *
+ * It does not run anything itself. Give it output with
+ * [method@GtkGhostty.Terminal.feed], and send the data of
+ * [signal@GtkGhostty.Terminal::input] and [signal@GtkGhostty.Terminal::reply]
+ * to the program, whatever connects the two. For a program on this computer,
+ * [class@GtkGhostty.Pty] does all that.
+ *
+ * It is a [iface@Gtk.Scrollable]: put it in a [class@Gtk.ScrolledWindow] for a
+ * scroll bar.
+ */
 G_DEFINE_FINAL_TYPE_WITH_CODE (GtkGhosttyTerminal, gtk_ghostty_terminal, GTK_TYPE_WIDGET,
-                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, NULL))
+                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, NULL)
+                               G_IMPLEMENT_INTERFACE (GTK_TYPE_ACCESSIBLE_TEXT, accessible_text_init))
 
 static void update_adjustment (GtkGhosttyTerminal *self);
+static void to_grid (GtkGhosttyTerminal *self, double *x, double *y);
+static void viewport_cell (GtkGhosttyTerminal *self, double x, double y, guint *column, guint *row);
+static char *format_range (GtkGhosttyTerminal *self, const GhosttySelection *selection,
+                           GhosttyFormatterFormat emit, bool unwrap);
 static void scroll_to_bottom (GtkGhosttyTerminal *self);
 static gboolean is_grid_symbol (gunichar c);
 static void apply_pending_cursor_reset (GtkGhosttyTerminal *self);
@@ -1470,25 +1496,31 @@ static bool
 decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *data, size_t length,
             GhosttySysImage *out)
 {
-  g_autoptr (GBytes) bytes = g_bytes_new_static (data, length);
-  g_autoptr (GdkTexture) texture = gdk_texture_new_from_bytes (bytes, NULL);
-  g_autoptr (GdkTextureDownloader) downloader = NULL;
+  /* Freed by hand: g_autoptr needs GCC or Clang, and MSVC builds this too. */
+  GBytes *bytes = g_bytes_new_static (data, length);
+  GdkTexture *texture = gdk_texture_new_from_bytes (bytes, NULL);
+  GdkTextureDownloader *downloader;
   gsize width, height, size;
-  uint8_t *pixels;
+  uint8_t *pixels = NULL;
 
+  g_bytes_unref (bytes);
   if (texture == NULL)
     return false;
   width = (gsize) gdk_texture_get_width (texture);
   height = (gsize) gdk_texture_get_height (texture);
-  if (width == 0 || height == 0 || width * height > 64u * 1024 * 1024)
-    return false;
   size = width * height * 4;
-  pixels = ghostty_alloc (allocator, size);
+  if (width > 0 && height > 0 && width * height <= 64u * 1024 * 1024)
+    pixels = ghostty_alloc (allocator, size);
   if (pixels == NULL)
-    return false;
+    {
+      g_object_unref (texture);
+      return false;
+    }
   downloader = gdk_texture_downloader_new (texture);
   gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);   /* straight alpha, as the library wants */
   gdk_texture_downloader_download_into (downloader, pixels, width * 4);
+  gdk_texture_downloader_free (downloader);
+  g_object_unref (texture);
   out->width = (uint32_t) width;
   out->height = (uint32_t) height;
   out->data = pixels;
@@ -1529,7 +1561,7 @@ image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
     GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS,
   };
   void *values[] = { &width, &height, &format, &pixels };
-  g_autoptr (GBytes) bytes = NULL;
+  GBytes *bytes;
   gsize channels;
   GdkMemoryFormat memory_format;
 
@@ -1574,6 +1606,7 @@ image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
     }
   g_clear_object (&cached->texture);
   cached->texture = gdk_memory_texture_new ((int) width, (int) height, memory_format, bytes, width * channels);
+  g_bytes_unref (bytes);
   cached->generation = generation;
   return cached->texture;
 }
@@ -2207,10 +2240,205 @@ on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
 
 /* -------------------------------------------------------------- scrolling */
 
+/* ------------------------------------------------------- accessibility */
+
+/* Tells assistive technologies what is on screen now; see
+ * gtk-ghostty-accessible.c. */
+static void
+update_accessible (GtkGhosttyTerminal *self)
+{
+  GtkGhosttyAccessibleRow *rows = g_new0 (GtkGhosttyAccessibleRow, self->n_rows);
+  GhosttyTerminalScrollbar bar = { 0 };
+  uint16_t cursor_x = 0, cursor_y = 0;
+  bool pending_wrap = false;
+  gint64 caret_row;
+
+  for (guint i = 0; i < self->n_rows; i++)
+    {
+      GhosttyPoint start = { GHOSTTY_POINT_TAG_VIEWPORT }, end = { GHOSTTY_POINT_TAG_VIEWPORT };
+      GhosttySelection range = { 0 };
+      GhosttyRow row;
+      bool wrapped = false;
+      start.value.coordinate.y = end.value.coordinate.y = i;
+      end.value.coordinate.x = (uint16_t) (self->columns - 1);
+      if (ghostty_terminal_grid_ref (self->terminal, start, &range.start) == GHOSTTY_SUCCESS
+          && ghostty_terminal_grid_ref (self->terminal, end, &range.end) == GHOSTTY_SUCCESS)
+        {
+          rows[i].text = format_range (self, &range, GHOSTTY_FORMATTER_FORMAT_PLAIN, false);
+          if (ghostty_grid_ref_row (&range.start, &row) == GHOSTTY_SUCCESS)
+            ghostty_row_get (row, GHOSTTY_ROW_DATA_WRAP, &wrapped);
+        }
+      if (rows[i].text == NULL)
+        rows[i].text = g_strdup ("");
+      rows[i].wrapped = wrapped;
+    }
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &cursor_x);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursor_y);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &pending_wrap);
+  /* The cursor is in the last rows; the view may be further up. */
+  caret_row = (gint64) bar.total - self->n_rows + cursor_y - (gint64) bar.offset;
+  if (caret_row < 0 || caret_row >= self->n_rows)
+    caret_row = -1;
+  gtk_ghostty_accessible_update (self->accessible, GTK_ACCESSIBLE_TEXT (self), rows, self->n_rows,
+                                 self->columns, (int) caret_row, (guint) cursor_x + (pending_wrap ? 1 : 0));
+  for (guint i = 0; i < self->n_rows; i++)
+    g_free (rows[i].text);
+  g_free (rows);
+  self->accessible_filled = TRUE;
+}
+
+static gboolean
+on_accessible_update (gpointer data)
+{
+  GtkGhosttyTerminal *self = data;
+  self->accessible_id = 0;
+  update_accessible (self);
+  return G_SOURCE_REMOVE;
+}
+
+/* After output, scrolling or a resize. Not at once: output comes in many
+ * small pieces, and each costs a look at every row. */
+static void
+queue_accessible_update (GtkGhosttyTerminal *self)
+{
+  if (self->accessible_id == 0 && gtk_widget_get_mapped (GTK_WIDGET (self)))
+    self->accessible_id = g_timeout_add (ACCESSIBLE_DELAY_MS, on_accessible_update, self);
+}
+
+static GtkGhosttyAccessible *
+accessible_text (GtkAccessibleText *widget)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  if (!self->accessible_filled)
+    update_accessible (self);
+  return self->accessible;
+}
+
+static GBytes *
+accessible_get_contents (GtkAccessibleText *widget, unsigned int start, unsigned int end)
+{
+  return gtk_ghostty_accessible_get_contents (accessible_text (widget), start, end);
+}
+
+static GBytes *
+accessible_get_contents_at (GtkAccessibleText *widget, unsigned int offset, GtkAccessibleTextGranularity granularity,
+                            unsigned int *start, unsigned int *end)
+{
+  return gtk_ghostty_accessible_get_contents_at (accessible_text (widget), offset, granularity, start, end);
+}
+
+static unsigned int
+accessible_get_caret_position (GtkAccessibleText *widget)
+{
+  return gtk_ghostty_accessible_get_caret (accessible_text (widget));
+}
+
+static gboolean
+accessible_get_selection (GtkAccessibleText *widget, gsize *n_ranges, GtkAccessibleTextRange **ranges)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  GtkGhosttyAccessible *text = accessible_text (widget);
+  GhosttySelection selection = { 0 };
+  GhosttyTerminalScrollbar bar = { 0 };
+  GhosttyPointCoordinate a, b;
+  gint64 first, last;
+  guint start, end;
+
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != GHOSTTY_SUCCESS
+      || ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection.start, GHOSTTY_POINT_TAG_SCREEN, &a)
+         != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection.end, GHOSTTY_POINT_TAG_SCREEN, &b)
+         != GHOSTTY_SUCCESS)
+    return FALSE;
+  if (a.y > b.y || (a.y == b.y && a.x > b.x))
+    {
+      GhosttyPointCoordinate c = a;
+      a = b;
+      b = c;
+    }
+  /* The part of it that is in view. */
+  first = (gint64) a.y - (gint64) bar.offset;
+  last = (gint64) b.y - (gint64) bar.offset;
+  if (last < 0 || first >= self->n_rows)
+    return FALSE;
+  start = first < 0 ? 0 : gtk_ghostty_accessible_get_offset (text, (guint) first, a.x, FALSE);
+  end = last >= self->n_rows ? gtk_ghostty_accessible_get_offset (text, G_MAXUINT, 0, FALSE)
+                             : gtk_ghostty_accessible_get_offset (text, (guint) last, b.x, TRUE);
+  if (end <= start)
+    return FALSE;
+  *n_ranges = 1;
+  if (ranges != NULL)
+    {
+      *ranges = g_new (GtkAccessibleTextRange, 1);
+      (*ranges)[0].start = start;
+      (*ranges)[0].length = end - start;
+    }
+  return TRUE;
+}
+
+static gboolean
+accessible_get_attributes (GtkAccessibleText *widget, unsigned int offset, gsize *n_ranges,
+                           GtkAccessibleTextRange **ranges, char ***names, char ***values)
+{
+  *n_ranges = 0;
+  return FALSE;
+}
+
+#if GTK_CHECK_VERSION (4, 16, 0)
+static gboolean
+accessible_get_extents (GtkAccessibleText *widget, unsigned int start, unsigned int end, graphene_rect_t *extents)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  GdkRectangle cells;
+  if (!gtk_ghostty_accessible_get_cells (accessible_text (widget), start, end, &cells))
+    return FALSE;
+  graphene_rect_init (extents, (float) (self->padding_x + (guint) (cells.x * self->cell_width)),
+                      (float) (self->padding_y + (guint) (cells.y * self->cell_height)),
+                      (float) (cells.width * self->cell_width), (float) (cells.height * self->cell_height));
+  return TRUE;
+}
+
+static gboolean
+accessible_get_offset (GtkAccessibleText *widget, const graphene_point_t *point, unsigned int *offset)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  double x = point->x, y = point->y;
+  guint column, row;
+  to_grid (self, &x, &y);
+  viewport_cell (self, x, y, &column, &row);
+  *offset = gtk_ghostty_accessible_get_offset (accessible_text (widget), row, column, FALSE);
+  return TRUE;
+}
+#endif
+
+static void
+accessible_text_init (GtkAccessibleTextInterface *iface)
+{
+  iface->get_contents = accessible_get_contents;
+  iface->get_contents_at = accessible_get_contents_at;
+  iface->get_caret_position = accessible_get_caret_position;
+  iface->get_selection = accessible_get_selection;
+  iface->get_attributes = accessible_get_attributes;
+#if GTK_CHECK_VERSION (4, 16, 0)
+  iface->get_extents = accessible_get_extents;
+  iface->get_offset = accessible_get_offset;
+#endif
+}
+
+static void
+gtk_ghostty_terminal_map (GtkWidget *widget)
+{
+  GTK_WIDGET_CLASS (gtk_ghostty_terminal_parent_class)->map (widget);
+  queue_accessible_update (GTK_GHOSTTY_TERMINAL (widget));
+}
+
 static void
 update_adjustment (GtkGhosttyTerminal *self)
 {
   GhosttyTerminalScrollbar bar = { 0 };
+  queue_accessible_update (self);
   if (self->vadjustment == NULL
       || ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
     return;
@@ -2372,6 +2600,7 @@ set_selection (GtkGhosttyTerminal *self, const GhosttySelection *selection)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, selection);
   gtk_widget_queue_draw (GTK_WIDGET (self));
   g_signal_emit (self, signals[SIGNAL_SELECTION_CHANGED], 0);
+  gtk_accessible_text_update_selection_bound (GTK_ACCESSIBLE_TEXT (self));
 }
 
 /* The selected text as Ghostty copies it: soft wraps joined, trailing blanks trimmed. */
@@ -2857,6 +3086,9 @@ on_scroll (GtkEventControllerScroll *controller, double dx, double dy, GtkGhostt
 /**
  * gtk_ghostty_terminal_new:
  *
+ * Creates an empty terminal of 80 columns and 24 rows. Connect [signal@GtkGhostty.Terminal::input] and
+ * [signal@GtkGhostty.Terminal::reply] to what runs in it, or use [method@GtkGhostty.Pty.attach].
+ *
  * Returns: (transfer floating): a new terminal view
  */
 GtkWidget *
@@ -2872,7 +3104,7 @@ gtk_ghostty_terminal_new (void)
  * @length: number of bytes
  *
  * Feeds program output into the terminal. Replies the terminal generates
- * are emitted as #GtkGhosttyTerminal::reply after the bytes are processed.
+ * are emitted as [signal@GtkGhostty.Terminal::reply] after the bytes are processed.
  * While the user drags out a selection the bytes wait, and are processed
  * when the mouse button is let go.
  */
@@ -2914,6 +3146,9 @@ gtk_ghostty_terminal_feed_data (GtkGhosttyTerminal *self, const guint8 *data, gs
  * gtk_ghostty_terminal_feed:
  * @self: the terminal
  * @data: bytes the program wrote
+ *
+ * Shows output from the program: text and escape sequences, in pieces of any
+ * size. A sequence may be split anywhere.
  */
 void
 gtk_ghostty_terminal_feed (GtkGhosttyTerminal *self, GBytes *data)
@@ -2930,9 +3165,9 @@ gtk_ghostty_terminal_feed (GtkGhosttyTerminal *self, GBytes *data)
  * @self: the terminal
  * @text: UTF-8 text to paste
  *
- * Emits @text as input, with control bytes replaced and framed for
+ * Emits `text` as input, with control bytes replaced and framed for
  * bracketed paste when the program asked for it. Whether to confirm an
- * unsafe paste first (see gtk_ghostty_terminal_paste_is_safe()) is up to
+ * unsafe paste first (see [func@GtkGhostty.Terminal.paste_is_safe]) is up to
  * the caller.
  */
 void
@@ -2969,7 +3204,11 @@ gtk_ghostty_terminal_paste_text (GtkGhosttyTerminal *self, const char *text)
  * gtk_ghostty_terminal_paste_is_safe:
  * @text: UTF-8 text
  *
- * Returns: %FALSE when @text could run commands on its own (newlines,
+ * Whether pasting `text` could not run a command by itself. It looks at the text
+ * alone; [signal@GtkGhostty.Terminal::unsafe-paste] also knows whether the program asked
+ * for pastes to be marked.
+ *
+ * Returns: `FALSE` when `text` could run commands on its own (newlines,
  *   or an attempt to end bracketed paste early)
  */
 gboolean
@@ -2992,9 +3231,9 @@ to_rgb (const GdkRGBA *color)
 /**
  * gtk_ghostty_terminal_set_colors:
  * @self: the terminal
- * @foreground: (nullable): default text colour, or %NULL for the built-in one
- * @background: (nullable): default background, or %NULL for the built-in one
- * @cursor: (nullable): cursor colour, or %NULL to follow the text
+ * @foreground: (nullable): default text colour, or `NULL` for the built-in one
+ * @background: (nullable): default background, or `NULL` for the built-in one
+ * @cursor: (nullable): cursor colour, or `NULL` to follow the text
  * @palette: (array length=palette_size) (nullable): the first palette
  *   entries (16 for a usual theme); the rest keep their defaults
  * @palette_size: number of palette entries, at most 256
@@ -3090,8 +3329,11 @@ gtk_ghostty_terminal_set_cursor_shape (GtkGhosttyTerminal *self, GtkGhosttyCurso
  * gtk_ghostty_terminal_get_cursor_shape:
  * @self: the terminal
  *
+ * The default shape set with [method@GtkGhostty.Terminal.set_cursor_shape], not what
+ * a program changed it to.
+ *
  * Returns: the default cursor shape set with
- *   gtk_ghostty_terminal_set_cursor_shape()
+ *   [method@GtkGhostty.Terminal.set_cursor_shape]
  */
 GtkGhosttyCursorShape
 gtk_ghostty_terminal_get_cursor_shape (GtkGhosttyTerminal *self)
@@ -3105,8 +3347,10 @@ gtk_ghostty_terminal_get_cursor_shape (GtkGhosttyTerminal *self)
  * @self: the terminal
  * @blink: whether the cursor blinks by default
  *
- * Recorded as the terminal's default; the widget does not animate the
- * cursor yet.
+ * The default, which programs can override (DECSCUSR, mode 12). The cursor
+ * blinks only while the terminal has the focus, and follows GTK's
+ * gtk-cursor-blink, gtk-cursor-blink-time and gtk-cursor-blink-timeout
+ * settings.
  */
 void
 gtk_ghostty_terminal_set_cursor_blink (GtkGhosttyTerminal *self, gboolean blink)
@@ -3120,6 +3364,8 @@ gtk_ghostty_terminal_set_cursor_blink (GtkGhosttyTerminal *self, gboolean blink)
  * gtk_ghostty_terminal_set_scrollback_lines:
  * @self: the terminal
  * @lines: rows of history to keep (approximately: whole pages are pruned)
+ *
+ * Sets how much history is kept; 0 keeps none.
  */
 void
 gtk_ghostty_terminal_set_scrollback_lines (GtkGhosttyTerminal *self, guint lines)
@@ -3136,6 +3382,9 @@ gtk_ghostty_terminal_set_scrollback_lines (GtkGhosttyTerminal *self, guint lines
  * gtk_ghostty_terminal_set_font_scale:
  * @self: the terminal
  * @scale: zoom factor applied to the font size (1.0 is the font's own)
+ *
+ * Zooms the text without changing the font set with
+ * [method@GtkGhostty.Terminal.set_font_desc].
  */
 void
 gtk_ghostty_terminal_set_font_scale (GtkGhosttyTerminal *self, double scale)
@@ -3153,7 +3402,9 @@ gtk_ghostty_terminal_set_font_scale (GtkGhosttyTerminal *self, double scale)
  * gtk_ghostty_terminal_get_font_scale:
  * @self: the terminal
  *
- * Returns: the zoom factor set with gtk_ghostty_terminal_set_font_scale()
+ * The zoom factor set with [method@GtkGhostty.Terminal.set_font_scale].
+ *
+ * Returns: the zoom factor set with [method@GtkGhostty.Terminal.set_font_scale]
  */
 double
 gtk_ghostty_terminal_get_font_scale (GtkGhosttyTerminal *self)
@@ -3207,11 +3458,13 @@ column_of (const char *line, int offset)
 /**
  * gtk_ghostty_terminal_search_set_pattern:
  * @self: the terminal
- * @pattern: (nullable): text to find, or %NULL to end the search
- * @regex: whether @pattern is a regular expression (PCRE)
+ * @pattern: (nullable): text to find, or `NULL` to end the search
+ * @regex: whether `pattern` is a regular expression (PCRE)
  * @case_sensitive: whether case must match
  *
- * Returns: %FALSE when @pattern is not a valid regular expression (it is
+ * Starts a search; [method@GtkGhostty.Terminal.search_find] then goes from hit to hit.
+ *
+ * Returns: `FALSE` when `pattern` is not a valid regular expression (it is
  *   then searched as plain text)
  */
 gboolean
@@ -3362,24 +3615,14 @@ gtk_ghostty_terminal_search_find (GtkGhosttyTerminal *self, gboolean backwards)
 
 /* -------------------------------------------------------------- links */
 
-/**
- * gtk_ghostty_terminal_hyperlink_at:
- * @self: the terminal
- * @x: widget x
- * @y: widget y
- *
- * Returns: (transfer full) (nullable): the OSC 8 link of the cell under
- *   (@x, @y), or %NULL
- */
-char *
-gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
+/* The OSC 8 link of the cell under a grid position (see to_grid()). */
+static char *
+hyperlink_at_grid (GtkGhosttyTerminal *self, double x, double y)
 {
   GhosttyGridRef ref;
   char buf[512];
   size_t length = 0;
   GhosttyResult result;
-  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
-  to_grid (self, &x, &y);
   if (!viewport_ref (self, x, y, &ref))
     return NULL;
   result = ghostty_grid_ref_hyperlink_uri (&ref, (uint8_t *) buf, sizeof buf, &length);
@@ -3396,13 +3639,34 @@ gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
 }
 
 /**
+ * gtk_ghostty_terminal_hyperlink_at:
+ * @self: the terminal
+ * @x: widget x
+ * @y: widget y
+ *
+ * The link a program attached to the text (OSC 8) at a position, for example
+ * to open it on a click. For links that are only text, see
+ * [method@GtkGhostty.Terminal.get_line_at].
+ *
+ * Returns: (transfer full) (nullable): the OSC 8 link of the cell under
+ *   (`x`, `y`), or `NULL`
+ */
+char *
+gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  to_grid (self, &x, &y);
+  return hyperlink_at_grid (self, x, y);
+}
+
+/**
  * gtk_ghostty_terminal_get_line_at:
  * @self: the terminal
  * @x: widget x
  * @y: widget y
- * @column: (out) (optional): the cell column under @x
+ * @column: (out) (optional): the cell column under `x`
  *
- * For finding plain-text links: the text of the row under (@x, @y).
+ * For finding plain-text links: the text of the row under (`x`, `y`).
  *
  * Returns: (transfer full): the row's text
  */
@@ -3436,10 +3700,12 @@ gtk_ghostty_terminal_get_line_at (GtkGhosttyTerminal *self, double x, double y, 
  * @start_column: (out) (optional): the link's first column on that row
  * @end_column: (out) (optional): the column after its last one
  *
- * Where the OSC 8 link under (@x, @y) begins and ends on its row: the
+ * Where the OSC 8 link under (`x`, `y`) begins and ends on its row: the
  * neighbouring cells that carry the same URI.
  *
- * Returns: %TRUE when there is a link under (@x, @y)
+ * Returns: `TRUE` when there is a link under (`x`, `y`)
+ *
+ * Since: 0.5.0
  */
 gboolean
 gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, double y,
@@ -3449,7 +3715,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
   char *uri;
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
   to_grid (self, &x, &y);
-  uri = gtk_ghostty_terminal_hyperlink_at (self, x, y);
+  uri = hyperlink_at_grid (self, x, y);
   if (uri == NULL)
     return FALSE;
   viewport_cell (self, x, y, &column, &row);
@@ -3460,7 +3726,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
     double cy = ((double) row + 0.5) * MAX (1, self->cell_height);
     while (start > 0)
       {
-        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) start - 0.5) * cw, cy);
+        char *other = hyperlink_at_grid (self, ((double) start - 0.5) * cw, cy);
         gboolean same = g_strcmp0 (other, uri) == 0;
         g_free (other);
         if (!same)
@@ -3469,7 +3735,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
       }
     while (end < self->columns)
       {
-        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) end + 0.5) * cw, cy);
+        char *other = hyperlink_at_grid (self, ((double) end + 0.5) * cw, cy);
         gboolean same = g_strcmp0 (other, uri) == 0;
         g_free (other);
         if (!same)
@@ -3494,10 +3760,12 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
  *
  * Underlines a link the pointer is over, as VTE does for its matches and
  * OSC 8 links. Applications find plain-text links themselves (see
- * gtk_ghostty_terminal_get_line_at()) and OSC 8 ones with
- * gtk_ghostty_terminal_hyperlink_extent_at(). The underline stays with its
+ * [method@GtkGhostty.Terminal.get_line_at]) and OSC 8 ones with
+ * [method@GtkGhostty.Terminal.hyperlink_extent_at]. The underline stays with its
  * text when the view scrolls; a resize removes it. Call
- * gtk_ghostty_terminal_clear_hovered_link() when the pointer leaves it.
+ * [method@GtkGhostty.Terminal.clear_hovered_link] when the pointer leaves it.
+ *
+ * Since: 0.5.0
  */
 void
 gtk_ghostty_terminal_set_hovered_link (GtkGhosttyTerminal *self, double y, guint start_column, guint end_column)
@@ -3527,7 +3795,9 @@ gtk_ghostty_terminal_set_hovered_link (GtkGhosttyTerminal *self, double y, guint
  * gtk_ghostty_terminal_clear_hovered_link:
  * @self: the terminal
  *
- * Removes the underline gtk_ghostty_terminal_set_hovered_link() added.
+ * Removes the underline [method@GtkGhostty.Terminal.set_hovered_link] added.
+ *
+ * Since: 0.5.0
  */
 void
 gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal *self)
@@ -3634,13 +3904,15 @@ encode_input (GtkGhosttyTerminal *self, const guint8 *data, gsize length)
  * gtk_ghostty_terminal_set_encoding:
  * @self: the terminal
  * @encoding: (nullable): the program's character encoding (an iconv name
- *   such as "ISO-8859-1", "Shift_JIS" or "GBK"), or %NULL for UTF-8
+ *   such as "ISO-8859-1", "Shift_JIS" or "GBK"), or `NULL` for UTF-8
  *
  * For programs and hosts that do not use UTF-8. Encodings that keep ASCII
  * as it is work; UTF-16 and other non-ASCII-compatible ones do not.
  * "Shift_JIS" means Windows' CP932, which keeps the backslash.
  *
- * Returns: %FALSE (and the encoding unchanged) when it is not known
+ * Returns: `FALSE` (and the encoding unchanged) when it is not known
+ *
+ * Since: 0.3.0
  */
 gboolean
 gtk_ghostty_terminal_set_encoding (GtkGhosttyTerminal *self, const char *encoding)
@@ -3689,8 +3961,12 @@ gtk_ghostty_terminal_set_encoding (GtkGhosttyTerminal *self, const char *encodin
  * gtk_ghostty_terminal_get_encoding:
  * @self: the terminal
  *
+ * Gets [property@GtkGhostty.Terminal:encoding].
+ *
  * Returns: (nullable): the encoding set with
- *   gtk_ghostty_terminal_set_encoding(), %NULL for UTF-8
+ *   [method@GtkGhostty.Terminal.set_encoding], `NULL` for UTF-8
+ *
+ * Since: 0.3.0
  */
 const char *
 gtk_ghostty_terminal_get_encoding (GtkGhosttyTerminal *self)
@@ -3704,13 +3980,15 @@ gtk_ghostty_terminal_get_encoding (GtkGhosttyTerminal *self)
  * @self: the terminal
  * @option_as_alt: what the macOS Option key means
  *
- * With %GTK_GHOSTTY_OPTION_AS_ALT_NEVER (the default, as in Terminal.app)
+ * With `GTK_GHOSTTY_OPTION_AS_ALT_NEVER` (the default, as in Terminal.app)
  * Option types the character the keyboard layout gives it ("|" on
  * Option+Shift+L with a French layout, "@" on Option+G with a German one).
- * With %GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS it acts as Alt (Meta) for shells and
+ * With `GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS` it acts as Alt (Meta) for shells and
  * editors: Option+B sends ESC b. LEFT and RIGHT make only that Option key
  * Alt and leave the other for characters. Only macOS has an Option key;
  * elsewhere this has no effect.
+ *
+ * Since: 0.4.0
  */
 void
 gtk_ghostty_terminal_set_option_as_alt (GtkGhosttyTerminal *self, GtkGhosttyOptionAsAlt option_as_alt)
@@ -3723,6 +4001,16 @@ gtk_ghostty_terminal_set_option_as_alt (GtkGhosttyTerminal *self, GtkGhosttyOpti
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_OPTION_AS_ALT]);
 }
 
+/**
+ * gtk_ghostty_terminal_get_option_as_alt:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:option-as-alt].
+ *
+ * Returns: what Option means
+ *
+ * Since: 0.4.0
+ */
 GtkGhosttyOptionAsAlt
 gtk_ghostty_terminal_get_option_as_alt (GtkGhosttyTerminal *self)
 {
@@ -3734,6 +4022,10 @@ gtk_ghostty_terminal_get_option_as_alt (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_set_wheel_scroll_lines:
  * @self: the terminal
  * @lines: history rows a mouse-wheel notch scrolls (1-20)
+ *
+ * Sets [property@GtkGhostty.Terminal:wheel-scroll-lines].
+ *
+ * Since: 0.3.0
  */
 void
 gtk_ghostty_terminal_set_wheel_scroll_lines (GtkGhosttyTerminal *self, guint lines)
@@ -3746,6 +4038,16 @@ gtk_ghostty_terminal_set_wheel_scroll_lines (GtkGhosttyTerminal *self, guint lin
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_WHEEL_SCROLL_LINES]);
 }
 
+/**
+ * gtk_ghostty_terminal_get_wheel_scroll_lines:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:wheel-scroll-lines].
+ *
+ * Returns: rows per wheel notch
+ *
+ * Since: 0.3.0
+ */
 guint
 gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal *self)
 {
@@ -3759,6 +4061,8 @@ gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal *self)
  * @speed: how far to scroll for a finger's travel, 0.1 to 10; 1 follows it
  *
  * Sets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
+ *
+ * Since: 0.12.0
  */
 void
 gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal *self, double speed)
@@ -3778,6 +4082,8 @@ gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal *self, double
  * Gets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
  *
  * Returns: the speed, 1 being as far as the finger moves
+ *
+ * Since: 0.12.0
  */
 double
 gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal *self)
@@ -3791,9 +4097,11 @@ gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal *self)
  * @self: the terminal
  *
  * The selection as HTML that keeps its colours and styles (what
- * gtk_ghostty_terminal_copy_clipboard() offers besides plain text).
+ * [method@GtkGhostty.Terminal.copy_clipboard] offers besides plain text).
  *
- * Returns: (transfer full) (nullable): the HTML, or %NULL without a selection
+ * Returns: (transfer full) (nullable): the HTML, or `NULL` without a selection
+ *
+ * Since: 0.3.0
  */
 char *
 gtk_ghostty_terminal_get_selected_html (GtkGhosttyTerminal *self)
@@ -3811,7 +4119,9 @@ gtk_ghostty_terminal_get_selected_html (GtkGhosttyTerminal *self)
  * for the others usually a bare path. Shells report it when configured to,
  * as with VTE's vte.sh.
  *
- * Returns: (nullable): the directory, or %NULL until the shell reports one
+ * Returns: (nullable): the directory, or `NULL` until the shell reports one
+ *
+ * Since: 0.3.0
  */
 const char *
 gtk_ghostty_terminal_get_current_directory_uri (GtkGhosttyTerminal *self)
@@ -3824,8 +4134,11 @@ gtk_ghostty_terminal_get_current_directory_uri (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_get_selected_text:
  * @self: the terminal
  *
+ * What [method@GtkGhostty.Terminal.copy_clipboard] would copy, with lines the terminal
+ * wrapped joined again.
+ *
  * Returns: (transfer full) (nullable): the selection as Ghostty copies it
- *   (soft-wrapped lines joined, trailing blanks trimmed), or %NULL
+ *   (soft-wrapped lines joined, trailing blanks trimmed), or `NULL`
  */
 char *
 gtk_ghostty_terminal_get_selected_text (GtkGhosttyTerminal *self)
@@ -3837,6 +4150,8 @@ gtk_ghostty_terminal_get_selected_text (GtkGhosttyTerminal *self)
 /**
  * gtk_ghostty_terminal_has_selection:
  * @self: the terminal
+ *
+ * Whether text is selected, for example to enable a Copy action.
  *
  * Returns: whether text is selected
  */
@@ -3879,9 +4194,11 @@ gtk_ghostty_terminal_unselect_all (GtkGhosttyTerminal *self)
 /**
  * gtk_ghostty_terminal_set_context_menu_model:
  * @self: the terminal
- * @model: (nullable): the menu, or %NULL for none
+ * @model: (nullable): the menu, or `NULL` for none
  *
- * Sets #GtkGhosttyTerminal:context-menu-model.
+ * Sets [property@GtkGhostty.Terminal:context-menu-model].
+ *
+ * Since: 0.9.0
  */
 void
 gtk_ghostty_terminal_set_context_menu_model (GtkGhosttyTerminal *self, GMenuModel *model)
@@ -3898,7 +4215,11 @@ gtk_ghostty_terminal_set_context_menu_model (GtkGhosttyTerminal *self, GMenuMode
  * gtk_ghostty_terminal_get_context_menu_model:
  * @self: the terminal
  *
- * Returns: (transfer none) (nullable): #GtkGhosttyTerminal:context-menu-model
+ * Gets [property@GtkGhostty.Terminal:context-menu-model].
+ *
+ * Returns: (transfer none) (nullable): [property@GtkGhostty.Terminal:context-menu-model]
+ *
+ * Since: 0.9.0
  */
 GMenuModel *
 gtk_ghostty_terminal_get_context_menu_model (GtkGhosttyTerminal *self)
@@ -3913,7 +4234,9 @@ gtk_ghostty_terminal_get_context_menu_model (GtkGhosttyTerminal *self)
  *
  * Opens the context menu at the cursor, for the keyboard (Menu, Shift+F10).
  *
- * Returns: %FALSE when there is no #GtkGhosttyTerminal:context-menu-model
+ * Returns: `FALSE` when there is no [property@GtkGhostty.Terminal:context-menu-model]
+ *
+ * Since: 0.9.0
  */
 gboolean
 gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
@@ -3934,6 +4257,8 @@ gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
  * Resets the terminal in full, as a program's RIS would and more: modes,
  * colours, the screen and the scrollback. For a terminal left in a bad
  * state; the program running in it is not told.
+ *
+ * Since: 0.9.0
  */
 void
 gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
@@ -3955,6 +4280,8 @@ gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
  * Erases the screen and the scrollback and puts the cursor at the top
  * left; modes and colours stay. A shell at its prompt can then be asked to
  * draw it again (Ctrl+L), which is up to the caller.
+ *
+ * Since: 0.9.0
  */
 void
 gtk_ghostty_terminal_clear (GtkGhosttyTerminal *self)
@@ -3977,7 +4304,9 @@ gtk_ghostty_terminal_clear (GtkGhosttyTerminal *self)
  * @x: pixels at the left and the right
  * @y: pixels at the top and the bottom
  *
- * Sets #GtkGhosttyTerminal:padding-x and #GtkGhosttyTerminal:padding-y.
+ * Sets [property@GtkGhostty.Terminal:padding-x] and [property@GtkGhostty.Terminal:padding-y].
+ *
+ * Since: 0.10.0
  */
 void
 gtk_ghostty_terminal_set_padding (GtkGhosttyTerminal *self, guint x, guint y)
@@ -4024,13 +4353,19 @@ gtk_ghostty_terminal_get_##name (GtkGhosttyTerminal *self) \
  * @self: the terminal
  * @value: whether typing scrolls back to the bottom
  *
- * Sets #GtkGhosttyTerminal:scroll-on-keystroke.
+ * Sets [property@GtkGhostty.Terminal:scroll-on-keystroke].
+ *
+ * Since: 0.10.0
  */
 /**
  * gtk_ghostty_terminal_get_scroll_on_keystroke:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:scroll-on-keystroke
+ * Gets [property@GtkGhostty.Terminal:scroll-on-keystroke].
+ *
+ * Returns: [property@GtkGhostty.Terminal:scroll-on-keystroke]
+ *
+ * Since: 0.10.0
  */
 BOOL_PROPERTY (scroll_on_keystroke, scroll_on_keystroke, PROP_SCROLL_ON_KEYSTROKE)
 
@@ -4039,13 +4374,19 @@ BOOL_PROPERTY (scroll_on_keystroke, scroll_on_keystroke, PROP_SCROLL_ON_KEYSTROK
  * @self: the terminal
  * @value: whether new output scrolls back to the bottom
  *
- * Sets #GtkGhosttyTerminal:scroll-on-output.
+ * Sets [property@GtkGhostty.Terminal:scroll-on-output].
+ *
+ * Since: 0.10.0
  */
 /**
  * gtk_ghostty_terminal_get_scroll_on_output:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:scroll-on-output
+ * Gets [property@GtkGhostty.Terminal:scroll-on-output].
+ *
+ * Returns: [property@GtkGhostty.Terminal:scroll-on-output]
+ *
+ * Since: 0.10.0
  */
 BOOL_PROPERTY (scroll_on_output, scroll_on_output, PROP_SCROLL_ON_OUTPUT)
 
@@ -4054,13 +4395,19 @@ BOOL_PROPERTY (scroll_on_output, scroll_on_output, PROP_SCROLL_ON_OUTPUT)
  * @self: the terminal
  * @value: the setting
  *
- * Sets #GtkGhosttyTerminal:copy-on-select.
+ * Sets [property@GtkGhostty.Terminal:copy-on-select].
+ *
+ * Since: 0.10.0
  */
 /**
  * gtk_ghostty_terminal_get_copy_on_select:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:copy-on-select
+ * Gets [property@GtkGhostty.Terminal:copy-on-select].
+ *
+ * Returns: [property@GtkGhostty.Terminal:copy-on-select]
+ *
+ * Since: 0.10.0
  */
 BOOL_PROPERTY (copy_on_select, copy_on_select, PROP_COPY_ON_SELECT)
 
@@ -4069,13 +4416,19 @@ BOOL_PROPERTY (copy_on_select, copy_on_select, PROP_COPY_ON_SELECT)
  * @self: the terminal
  * @value: the setting
  *
- * Sets #GtkGhosttyTerminal:right-click-paste.
+ * Sets [property@GtkGhostty.Terminal:right-click-paste].
+ *
+ * Since: 0.10.0
  */
 /**
  * gtk_ghostty_terminal_get_right_click_paste:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:right-click-paste
+ * Gets [property@GtkGhostty.Terminal:right-click-paste].
+ *
+ * Returns: [property@GtkGhostty.Terminal:right-click-paste]
+ *
+ * Since: 0.10.0
  */
 BOOL_PROPERTY (right_click_paste, right_click_paste, PROP_RIGHT_CLICK_PASTE)
 
@@ -4084,7 +4437,9 @@ BOOL_PROPERTY (right_click_paste, right_click_paste, PROP_RIGHT_CLICK_PASTE)
  * @self: the terminal
  * @binding: what the Backspace key sends
  *
- * Sets #GtkGhosttyTerminal:backspace-binding.
+ * Sets [property@GtkGhostty.Terminal:backspace-binding].
+ *
+ * Since: 0.10.0
  */
 void
 gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal *self, GtkGhosttyEraseBinding binding)
@@ -4100,7 +4455,11 @@ gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal *self, GtkGhostty
  * gtk_ghostty_terminal_get_backspace_binding:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:backspace-binding
+ * Gets [property@GtkGhostty.Terminal:backspace-binding].
+ *
+ * Returns: [property@GtkGhostty.Terminal:backspace-binding]
+ *
+ * Since: 0.10.0
  */
 GtkGhosttyEraseBinding
 gtk_ghostty_terminal_get_backspace_binding (GtkGhosttyTerminal *self)
@@ -4114,7 +4473,9 @@ gtk_ghostty_terminal_get_backspace_binding (GtkGhosttyTerminal *self)
  * @self: the terminal
  * @binding: what the Delete key sends
  *
- * Sets #GtkGhosttyTerminal:delete-binding.
+ * Sets [property@GtkGhostty.Terminal:delete-binding].
+ *
+ * Since: 0.10.0
  */
 void
 gtk_ghostty_terminal_set_delete_binding (GtkGhosttyTerminal *self, GtkGhosttyEraseBinding binding)
@@ -4130,7 +4491,11 @@ gtk_ghostty_terminal_set_delete_binding (GtkGhosttyTerminal *self, GtkGhosttyEra
  * gtk_ghostty_terminal_get_delete_binding:
  * @self: the terminal
  *
- * Returns: #GtkGhosttyTerminal:delete-binding
+ * Gets [property@GtkGhostty.Terminal:delete-binding].
+ *
+ * Returns: [property@GtkGhostty.Terminal:delete-binding]
+ *
+ * Since: 0.10.0
  */
 GtkGhosttyEraseBinding
 gtk_ghostty_terminal_get_delete_binding (GtkGhosttyTerminal *self)
@@ -4158,9 +4523,9 @@ gtk_ghostty_terminal_copy_clipboard (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_paste_clipboard:
  * @self: the terminal
  *
- * Reads the clipboard and pastes it as gtk_ghostty_terminal_paste_text()
+ * Reads the clipboard and pastes it as [method@GtkGhostty.Terminal.paste_text]
  * does. For text that could run commands by itself,
- * #GtkGhosttyTerminal::unsafe-paste is emitted first.
+ * [signal@GtkGhostty.Terminal::unsafe-paste] is emitted first.
  */
 void
 gtk_ghostty_terminal_paste_clipboard (GtkGhosttyTerminal *self)
@@ -4173,6 +4538,8 @@ gtk_ghostty_terminal_paste_clipboard (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_scroll_lines:
  * @self: the terminal
  * @lines: rows to scroll, negative towards older output
+ *
+ * Scrolls the view through the history, as the mouse wheel does.
  */
 void
 gtk_ghostty_terminal_scroll_lines (GtkGhosttyTerminal *self, int lines)
@@ -4191,6 +4558,8 @@ gtk_ghostty_terminal_scroll_lines (GtkGhosttyTerminal *self, int lines)
  * Scrolls the view to an earlier (or later) shell prompt. Needs the shell
  * to mark its prompts (OSC 133, shell integration); without marks nothing
  * moves.
+ *
+ * Since: 0.8.0
  */
 void
 gtk_ghostty_terminal_scroll_to_prompt (GtkGhosttyTerminal *self, int prompts)
@@ -4217,6 +4586,9 @@ gtk_ghostty_terminal_scroll_to_bottom (GtkGhosttyTerminal *self)
 /**
  * gtk_ghostty_terminal_get_text:
  * @self: the terminal
+ *
+ * Everything in the terminal as plain text, history included. A line the
+ * terminal wrapped is one line per row.
  *
  * Returns: (transfer full): the screen and its history as plain text
  */
@@ -4247,6 +4619,8 @@ gtk_ghostty_terminal_get_text (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_get_columns:
  * @self: the terminal
  *
+ * The width of the grid in cells. It follows the size GTK gives the widget.
+ *
  * Returns: the number of columns in the grid
  */
 guint
@@ -4259,6 +4633,8 @@ gtk_ghostty_terminal_get_columns (GtkGhosttyTerminal *self)
 /**
  * gtk_ghostty_terminal_get_rows:
  * @self: the terminal
+ *
+ * The height of the grid in cells. It follows the size GTK gives the widget.
  *
  * Returns: the number of visible rows in the grid
  */
@@ -4275,7 +4651,7 @@ gtk_ghostty_terminal_get_rows (GtkGhosttyTerminal *self)
  * @columns: columns
  * @rows: rows
  *
- * Resizes the terminal grid, and makes @columns by @rows its natural size,
+ * Resizes the terminal grid, and makes `columns` by `rows` its natural size,
  * so a window that has not been given a size opens fitting it (as
  * vte_terminal_set_size() does). Once shown, an allocated widget sets its
  * grid from the allocation.
@@ -4299,6 +4675,8 @@ gtk_ghostty_terminal_set_grid_size (GtkGhosttyTerminal *self, guint columns, gui
  * @height: (out) (optional): a cell's height in pixels
  *
  * The size of one cell with the current font.
+ *
+ * Since: 0.10.0
  */
 void
 gtk_ghostty_terminal_get_cell_size (GtkGhosttyTerminal *self, guint *width, guint *height)
@@ -4317,7 +4695,7 @@ gtk_ghostty_terminal_get_cell_size (GtkGhosttyTerminal *self, guint *width, guin
  *
  * The window title the program set (OSC 0 or 2).
  *
- * Returns: (nullable): the title, or %NULL before the program sets one
+ * Returns: (nullable): the title, or `NULL` before the program sets one
  */
 const char *
 gtk_ghostty_terminal_get_title (GtkGhosttyTerminal *self)
@@ -4329,10 +4707,10 @@ gtk_ghostty_terminal_get_title (GtkGhosttyTerminal *self)
 /**
  * gtk_ghostty_terminal_set_font_desc:
  * @self: the terminal
- * @font_desc: (nullable): a monospace font, or %NULL for the default one
+ * @font_desc: (nullable): a monospace font, or `NULL` for the default one
  *
  * Sets the font. A description without a size gets 11 points. The grid is
- * recomputed, so #GtkGhosttyTerminal::size-changed follows once allocated.
+ * recomputed, so [signal@GtkGhostty.Terminal::size-changed] follows once allocated.
  */
 void
 gtk_ghostty_terminal_set_font_desc (GtkGhosttyTerminal *self, const PangoFontDescription *font_desc)
@@ -4352,6 +4730,8 @@ gtk_ghostty_terminal_set_font_desc (GtkGhosttyTerminal *self, const PangoFontDes
  * gtk_ghostty_terminal_get_font_desc:
  * @self: the terminal
  *
+ * The font set with [method@GtkGhostty.Terminal.set_font_desc], before zooming.
+ *
  * Returns: (transfer full): the font
  */
 PangoFontDescription *
@@ -4365,7 +4745,9 @@ gtk_ghostty_terminal_get_font_desc (GtkGhosttyTerminal *self)
  * gtk_ghostty_terminal_get_legacy_keyboard:
  * @self: the terminal
  *
- * Returns: the #GtkGhosttyTerminal:legacy-keyboard property
+ * Gets [property@GtkGhostty.Terminal:legacy-keyboard].
+ *
+ * Returns: the [property@GtkGhostty.Terminal:legacy-keyboard] property
  */
 gboolean
 gtk_ghostty_terminal_get_legacy_keyboard (GtkGhosttyTerminal *self)
@@ -4397,7 +4779,9 @@ gtk_ghostty_terminal_set_legacy_keyboard (GtkGhosttyTerminal *self, gboolean leg
  * gtk_ghostty_terminal_get_pull_history_on_grow:
  * @self: the terminal
  *
- * Returns: the #GtkGhosttyTerminal:pull-history-on-grow property
+ * Gets [property@GtkGhostty.Terminal:pull-history-on-grow].
+ *
+ * Returns: the [property@GtkGhostty.Terminal:pull-history-on-grow] property
  */
 gboolean
 gtk_ghostty_terminal_get_pull_history_on_grow (GtkGhosttyTerminal *self)
@@ -4535,6 +4919,7 @@ gtk_ghostty_terminal_dispose (GObject *object)
   g_clear_pointer (&self->context_menu, gtk_widget_unparent);
   g_clear_object (&self->context_menu_model);
   g_clear_handle_id (&self->animation_id, g_source_remove);
+  g_clear_handle_id (&self->accessible_id, g_source_remove);
   stop_autoscroll (self);
   g_clear_pointer (&self->held_output, g_byte_array_unref);
   g_clear_handle_id (&self->selection_check_id, g_source_remove);
@@ -4551,6 +4936,7 @@ gtk_ghostty_terminal_finalize (GObject *object)
 {
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (object);
   g_clear_pointer (&self->row_cache, g_ptr_array_unref);
+  gtk_ghostty_accessible_free (self->accessible);
   ghostty_render_state_row_cells_free (self->cells);
   ghostty_render_state_row_iterator_free (self->rows);
   if (self->images != NULL)
@@ -4602,6 +4988,7 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   object_class->dispose = gtk_ghostty_terminal_dispose;
   object_class->finalize = gtk_ghostty_terminal_finalize;
   widget_class->measure = gtk_ghostty_terminal_measure;
+  widget_class->map = gtk_ghostty_terminal_map;
   widget_class->size_allocate = gtk_ghostty_terminal_size_allocate;
   widget_class->snapshot = gtk_ghostty_terminal_snapshot;
   widget_class->realize = gtk_ghostty_terminal_realize;
@@ -4611,7 +4998,7 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:columns:
    *
    * Columns in the grid; set by the allocation, or by
-   * gtk_ghostty_terminal_set_grid_size() before there is one.
+   * [method@GtkGhostty.Terminal.set_grid_size] before there is one.
    */
   properties[PROP_COLUMNS] = g_param_spec_uint ("columns", NULL, NULL, 0, G_MAXUINT16, DEFAULT_COLUMNS,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
@@ -4625,7 +5012,7 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   /**
    * GtkGhosttyTerminal:title:
    *
-   * The window title the program set (OSC 0 or 2), %NULL until it sets one.
+   * The window title the program set (OSC 0 or 2), `NULL` until it sets one.
    */
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
@@ -4652,7 +5039,7 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   /**
    * GtkGhosttyTerminal:font-desc:
    *
-   * The font (see gtk_ghostty_terminal_set_font_desc()).
+   * The font (see [method@GtkGhostty.Terminal.set_font_desc]).
    */
   properties[PROP_FONT_DESC] =
     g_param_spec_boxed ("font-desc", NULL, NULL, PANGO_TYPE_FONT_DESCRIPTION,
@@ -4663,6 +5050,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * Whether programs may set the clipboard (OSC 52), as tmux and editors do
    * to copy over SSH. On by default, as in Ghostty and kitty. Programs can
    * never read the clipboard.
+   *
+   * Since: 0.2.0
    */
   properties[PROP_ALLOW_CLIPBOARD_WRITE] =
     g_param_spec_boolean ("allow-clipboard-write", NULL, NULL, TRUE,
@@ -4671,7 +5060,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:current-directory-uri:
    *
    * The working directory the shell last reported (see
-   * gtk_ghostty_terminal_get_current_directory_uri()), %NULL until then.
+   * [method@GtkGhostty.Terminal.get_current_directory_uri]), `NULL` until then.
+   *
+   * Since: 0.3.0
    */
   properties[PROP_CURRENT_DIRECTORY_URI] =
     g_param_spec_string ("current-directory-uri", NULL, NULL, NULL,
@@ -4680,7 +5071,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:encoding:
    *
    * The program's character encoding (see
-   * gtk_ghostty_terminal_set_encoding()), %NULL for UTF-8.
+   * [method@GtkGhostty.Terminal.set_encoding]), `NULL` for UTF-8.
+   *
+   * Since: 0.3.0
    */
   properties[PROP_ENCODING] =
     g_param_spec_string ("encoding", NULL, NULL, NULL,
@@ -4689,6 +5082,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:wheel-scroll-lines:
    *
    * History rows a mouse-wheel notch scrolls.
+   *
+   * Since: 0.3.0
    */
   properties[PROP_WHEEL_SCROLL_LINES] =
     g_param_spec_uint ("wheel-scroll-lines", NULL, NULL, 1, 20, 3,
@@ -4698,7 +5093,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    *
    * How far a touchpad scrolls: 1 as far as the finger moves, 2 twice that.
    * Also for other devices that scroll by pixels. The mouse wheel has
-   * GtkGhosttyTerminal:wheel-scroll-lines.
+   * [property@GtkGhostty.Terminal:wheel-scroll-lines].
+   *
+   * Since: 0.12.0
    */
   properties[PROP_TOUCHPAD_SCROLL_SPEED] =
     g_param_spec_double ("touchpad-scroll-speed", NULL, NULL, 0.1, 10.0, 1.0,
@@ -4707,7 +5104,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:option-as-alt:
    *
    * What the macOS Option key means; see
-   * gtk_ghostty_terminal_set_option_as_alt().
+   * [method@GtkGhostty.Terminal.set_option_as_alt].
+   *
+   * Since: 0.4.0
    */
   properties[PROP_OPTION_AS_ALT] =
     g_param_spec_enum ("option-as-alt", NULL, NULL, GTK_GHOSTTY_TYPE_OPTION_AS_ALT,
@@ -4717,10 +5116,12 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:context-menu-model:
    *
    * The menu a secondary click shows (or
-   * gtk_ghostty_terminal_popup_context_menu()), or %NULL for none. Its
+   * [method@GtkGhostty.Terminal.popup_context_menu]), or `NULL` for none. Its
    * actions are looked up from the terminal up, as for any widget.
    * Programs that ask for mouse reports get the click instead, unless Shift
    * is held.
+   *
+   * Since: 0.9.0
    */
   properties[PROP_CONTEXT_MENU_MODEL] =
     g_param_spec_object ("context-menu-model", NULL, NULL, G_TYPE_MENU_MODEL,
@@ -4731,6 +5132,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * Pixels between the grid and the left and right edges, filled with the
    * background color (Ghostty's window-padding-x). Space left over after
    * whole cells stays at the right.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_PADDING_X] =
     g_param_spec_uint ("padding-x", NULL, NULL, 0, 200, 0,
@@ -4740,6 +5143,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    *
    * Pixels between the grid and the top and bottom edges (Ghostty's
    * window-padding-y). Space left over after whole cells stays at the bottom.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_PADDING_Y] =
     g_param_spec_uint ("padding-y", NULL, NULL, 0, 200, 0,
@@ -4748,6 +5153,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:scroll-on-keystroke:
    *
    * Typing scrolls back to the bottom. On by default.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_SCROLL_ON_KEYSTROKE] =
     g_param_spec_boolean ("scroll-on-keystroke", NULL, NULL, TRUE,
@@ -4757,6 +5164,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    *
    * New output scrolls back to the bottom. Off by default: a view scrolled
    * back stays where it is.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_SCROLL_ON_OUTPUT] =
     g_param_spec_boolean ("scroll-on-output", NULL, NULL, FALSE,
@@ -4767,6 +5176,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    *
    * Whether text selected with the mouse goes to the clipboard as well.
    * The primary selection gets it in any case.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_COPY_ON_SELECT] =
     g_param_spec_boolean ("copy-on-select", NULL, NULL, FALSE,
@@ -4777,6 +5188,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    *
    * Whether a secondary click pastes the clipboard. With Shift held it
    * opens the context menu instead, if there is one.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_RIGHT_CLICK_PASTE] =
     g_param_spec_boolean ("right-click-paste", NULL, NULL, FALSE,
@@ -4785,6 +5198,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:backspace-binding:
    *
    * What the Backspace key sends.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_BACKSPACE_BINDING] =
     g_param_spec_enum ("backspace-binding", NULL, NULL, GTK_GHOSTTY_TYPE_ERASE_BINDING, GTK_GHOSTTY_ERASE_AUTO,
@@ -4793,6 +5208,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * GtkGhosttyTerminal:delete-binding:
    *
    * What the Delete key sends.
+   *
+   * Since: 0.10.0
    */
   properties[PROP_DELETE_BINDING] =
     g_param_spec_enum ("delete-binding", NULL, NULL, GTK_GHOSTTY_TYPE_ERASE_BINDING, GTK_GHOSTTY_ERASE_AUTO,
@@ -4808,8 +5225,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @self: the terminal
    * @data: bytes to write to the program (keys, committed text, paste, focus)
    *
-   * Emitted for what the user does: write @data to the program (its pty, or
-   * the remote end of a connection). See also #GtkGhosttyTerminal::reply.
+   * Emitted for what the user does: write `data` to the program (its pty, or
+   * the remote end of a connection). See also [signal@GtkGhostty.Terminal::reply].
    */
   signals[SIGNAL_INPUT] = g_signal_new ("input", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                         0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_BYTES);
@@ -4866,6 +5283,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @self: the terminal
    *
    * The shell started a new prompt (OSC 133;A, from shell integration).
+   *
+   * Since: 0.8.0
    */
   signals[SIGNAL_SHELL_PROMPT] = g_signal_new ("shell-prompt", G_TYPE_FROM_CLASS (klass),
                                                G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
@@ -4875,6 +5294,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @command: (nullable): the command line, if the shell sent it
    *
    * The shell started running a command (OSC 133;C).
+   *
+   * Since: 0.8.0
    */
   signals[SIGNAL_COMMAND_STARTED] = g_signal_new ("command-started", G_TYPE_FROM_CLASS (klass),
                                                   G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
@@ -4886,6 +5307,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @exit_code: the command's exit code (can be negative on Windows)
    *
    * A command the shell ran has finished (OSC 133;D).
+   *
+   * Since: 0.8.0
    */
   signals[SIGNAL_COMMAND_FINISHED] = g_signal_new ("command-finished", G_TYPE_FROM_CLASS (klass),
                                                    G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
@@ -4899,6 +5322,8 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * The program asked for a desktop notification (OSC 9 or OSC 777). The
    * text is the program's: untrusted, not markup, and a notification
    * should say which terminal it came from.
+   *
+   * Since: 0.8.0
    */
   signals[SIGNAL_NOTIFICATION] = g_signal_new ("notification", G_TYPE_FROM_CLASS (klass),
                                                G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
@@ -4910,8 +5335,10 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @y: likewise
    *
    * Emitted just before the context menu opens, so the host can enable or
-   * hide items for that spot (gtk_ghostty_terminal_hyperlink_at() tells
+   * hide items for that spot ([method@GtkGhostty.Terminal.hyperlink_at] tells
    * whether there is a link under it).
+   *
+   * Since: 0.9.0
    */
   signals[SIGNAL_SETUP_CONTEXT_MENU] = g_signal_new ("setup-context-menu", G_TYPE_FROM_CLASS (klass),
                                                      G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
@@ -4922,13 +5349,15 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    * @text: what is about to be pasted
    *
    * Emitted when the user pastes text (a middle or right click, or
-   * gtk_ghostty_terminal_paste_clipboard()) that could run commands by
+   * [method@GtkGhostty.Terminal.paste_clipboard]) that could run commands by
    * itself: it has line breaks, and the program did not ask for pastes to be
    * marked as such, or it tries to end that mark. A host that wants to ask
-   * first returns %TRUE and, once the user agrees, calls
-   * gtk_ghostty_terminal_paste_text().
+   * first returns `TRUE` and, once the user agrees, calls
+   * [method@GtkGhostty.Terminal.paste_text].
    *
-   * Returns: %TRUE to stop the paste, %FALSE to let it through
+   * Returns: `TRUE` to stop the paste, `FALSE` to let it through
+   *
+   * Since: 0.10.0
    */
   signals[SIGNAL_UNSAFE_PASTE] = g_signal_new ("unsafe-paste", G_TYPE_FROM_CLASS (klass),
                                                G_SIGNAL_RUN_LAST, 0,
@@ -4968,6 +5397,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->pending_events = g_array_new (FALSE, FALSE, sizeof (PendingEvent));
   g_array_set_clear_func (self->pending_events, pending_event_clear);
   self->row_cache = g_ptr_array_new_with_free_func (row_free);
+  self->accessible = gtk_ghostty_accessible_new ();
   self->font = pango_font_description_from_string (DEFAULT_FONT);
 
   if (ghostty_terminal_new (NULL, &self->terminal, self->columns, self->n_rows) != GHOSTTY_SUCCESS)

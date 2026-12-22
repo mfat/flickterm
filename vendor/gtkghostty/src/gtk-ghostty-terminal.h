@@ -25,9 +25,9 @@ G_BEGIN_DECLS
  */
 typedef enum
 {
-  GTK_GHOSTTY_CURSOR_SHAPE_BLOCK,
-  GTK_GHOSTTY_CURSOR_SHAPE_IBEAM,
-  GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE,
+  GTK_GHOSTTY_CURSOR_SHAPE_BLOCK = 0,
+  GTK_GHOSTTY_CURSOR_SHAPE_IBEAM = 1,
+  GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE = 2,
 } GtkGhosttyCursorShape;
 
 #define GTK_GHOSTTY_TYPE_CURSOR_SHAPE (gtk_ghostty_cursor_shape_get_type ())
@@ -42,14 +42,16 @@ GType gtk_ghostty_cursor_shape_get_type (void);
  * @GTK_GHOSTTY_OPTION_AS_ALT_RIGHT: only the right Option is Alt
  *
  * What the macOS Option key means; see
- * gtk_ghostty_terminal_set_option_as_alt().
+ * [method@GtkGhostty.Terminal.set_option_as_alt].
+ *
+ * Since: 0.4.0
  */
 typedef enum
 {
-  GTK_GHOSTTY_OPTION_AS_ALT_NEVER,
-  GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS,
-  GTK_GHOSTTY_OPTION_AS_ALT_LEFT,
-  GTK_GHOSTTY_OPTION_AS_ALT_RIGHT,
+  GTK_GHOSTTY_OPTION_AS_ALT_NEVER = 0,
+  GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS = 1,
+  GTK_GHOSTTY_OPTION_AS_ALT_LEFT = 2,
+  GTK_GHOSTTY_OPTION_AS_ALT_RIGHT = 3,
 } GtkGhosttyOptionAsAlt;
 
 #define GTK_GHOSTTY_TYPE_OPTION_AS_ALT (gtk_ghostty_option_as_alt_get_type ())
@@ -65,15 +67,17 @@ GType gtk_ghostty_option_as_alt_get_type (void);
  * @GTK_GHOSTTY_ERASE_DELETE_SEQUENCE: the Delete escape sequence (CSI 3 ~)
  *
  * What the Backspace or Delete key sends; see
- * gtk_ghostty_terminal_set_backspace_binding() and
- * gtk_ghostty_terminal_set_delete_binding().
+ * [method@GtkGhostty.Terminal.set_backspace_binding] and
+ * [method@GtkGhostty.Terminal.set_delete_binding].
+ *
+ * Since: 0.10.0
  */
 typedef enum
 {
-  GTK_GHOSTTY_ERASE_AUTO,
-  GTK_GHOSTTY_ERASE_ASCII_BACKSPACE,
-  GTK_GHOSTTY_ERASE_ASCII_DELETE,
-  GTK_GHOSTTY_ERASE_DELETE_SEQUENCE,
+  GTK_GHOSTTY_ERASE_AUTO = 0,
+  GTK_GHOSTTY_ERASE_ASCII_BACKSPACE = 1,
+  GTK_GHOSTTY_ERASE_ASCII_DELETE = 2,
+  GTK_GHOSTTY_ERASE_DELETE_SEQUENCE = 3,
 } GtkGhosttyEraseBinding;
 
 #define GTK_GHOSTTY_TYPE_ERASE_BINDING (gtk_ghostty_erase_binding_get_type ())
