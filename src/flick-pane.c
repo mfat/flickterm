@@ -40,7 +40,7 @@ struct _FlickPane
   gint64 command_start;
   GtkGhosttyPty *pty;
   char *spawn_cwd;
-  gboolean asking_paste;              /* the question about a paste is open */
+  AdwDialog *paste_question;          /* open now, about a paste (weak) */
   char *launch_command;               /* started instead of the shell, or NULL */
   char *title;                        /* shown: the program's, or a default */
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
@@ -530,6 +530,12 @@ flick_pane_dispose (GObject *object)
 
   g_signal_handlers_disconnect_by_func (flick_appearance_get_default (), on_appearance_changed, self);
   g_clear_handle_id (&self->flash_id, g_source_remove);
+  if (self->paste_question != NULL)
+    {
+      AdwDialog *question = self->paste_question;
+      g_clear_weak_pointer (&self->paste_question);
+      adw_dialog_force_close (question);
+    }
 
   /* Gone before the program ended: it was hung up on, 128 + SIGHUP. */
   release_command_line (self, 129);
@@ -610,7 +616,7 @@ flick_pane_class_init (FlickPaneClass *klass)
  * Ghostty does): show it and ask. */
 
 typedef struct {
-  FlickPane *pane;
+  FlickPane *pane;           /* weak: the question goes with it */
   char *text;
   GtkCheckButton *dont_ask;
 } Paste;
@@ -623,15 +629,14 @@ on_paste_response (GObject *source, GAsyncResult *result, gpointer data)
   Paste *paste = data;
   const char *response = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
 
-  paste->pane->asking_paste = FALSE;
-  if (g_str_equal (response, "paste"))
+  if (paste->pane != NULL && g_str_equal (response, "paste"))
     {
       if (gtk_check_button_get_active (paste->dont_ask) && app_settings () != NULL)
         g_settings_set_boolean (app_settings (), "confirm-unsafe-paste", FALSE);
       gtk_ghostty_terminal_paste_text (paste->pane->terminal, paste->text);
     }
   g_debug ("paste: %s", response);
-  g_object_unref (paste->pane);
+  g_clear_weak_pointer (&paste->pane);
   g_free (paste->text);
   g_free (paste);
 }
@@ -646,7 +651,7 @@ on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self
 
   if (settings != NULL && !g_settings_get_boolean (settings, "confirm-unsafe-paste"))
     return FALSE;
-  if (self->asking_paste)
+  if (self->paste_question != NULL)
     return TRUE;   /* one question at a time */
 
   AdwDialog *dialog = adw_alert_dialog_new (_("Paste This Text?"),
@@ -684,9 +689,9 @@ on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self
   adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "cancel");
   adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
 
-  paste->pane = g_object_ref (self);
+  g_set_weak_pointer (&paste->pane, self);
   paste->text = g_strdup (text);
-  self->asking_paste = TRUE;
+  g_set_weak_pointer (&self->paste_question, dialog);
   g_debug ("paste: asking");
   adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL, on_paste_response, paste);
   return TRUE;

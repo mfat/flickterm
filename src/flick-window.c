@@ -395,6 +395,21 @@ on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   update_bars (self);
 }
 
+/* A dialog has closed. It gives the focus back to what had it, but that can
+ * be gone (a terminal whose program ended meanwhile): then it would end up
+ * in the header bar. */
+static void
+on_visible_dialog (FlickWindow *self, GParamSpec *pspec, gpointer data)
+{
+  GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (self));
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+
+  if (adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self)) != NULL || page == NULL)
+    return;
+  if (focus == NULL || !gtk_widget_is_ancestor (focus, GTK_WIDGET (self->view)))
+    flick_window_keep_focus (self, GTK_WIDGET (self->header), adw_tab_page_get_child (page));
+}
+
 static void
 on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
 {
@@ -1533,6 +1548,7 @@ flick_window_init (FlickWindow *self)
   gtk_widget_add_controller (GTK_WIDGET (self), motion);
   g_signal_connect (self, "notify::fullscreened", G_CALLBACK (on_fullscreened), self);
   g_signal_connect (self, "notify::focus-widget", G_CALLBACK (on_focus_widget), self);
+  g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (on_visible_dialog), NULL);
   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "unfullscreen")),
                                FALSE);
   g_signal_connect (self, "realize", G_CALLBACK (on_realize), NULL);
