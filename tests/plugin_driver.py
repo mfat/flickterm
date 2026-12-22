@@ -54,14 +54,18 @@ class Driver:
 
     def __exit__(self, kind, value, trace) -> None:
         if kind is None and self.proc.poll() is None:
-            text = self.log()
-            self.check("no critical warnings", not any(word in text for word in (
-                "CRITICAL", "Gtk-WARNING", "Adwaita-WARNING", "GLib-GObject-WARNING")))
+            # CI's containers have no accessibility bus, which GTK mentions.
+            warnings = [line for line in self.log().splitlines() if "accessibility bus" not in line and any(
+                word in line for word in ("CRITICAL", "Gtk-WARNING", "Adwaita-WARNING", "GLib-GObject-WARNING"))]
+            self.check("no critical warnings" + "".join(f"\n     {line}" for line in warnings), not warnings)
+        # Gone before the next test looks for its own window here.
         subprocess.run(["pkill", "-P", str(self.proc.pid)])
+        self.proc.terminate()
         try:
             self.proc.wait(10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            self.proc.wait()
         if self.failures or kind is not None:
             print(self.log())
 
