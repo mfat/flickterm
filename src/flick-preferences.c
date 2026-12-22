@@ -315,6 +315,13 @@ behaviour_page (GSettings *settings)
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (scrollback), _("Lines of Scrollback"));
   g_settings_bind (settings, "scrollback-lines", scrollback, "value", G_SETTINGS_BIND_DEFAULT);
 
+  GtkWidget *wheel = adw_spin_row_new_with_range (1, 20, 1);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (wheel), _("Lines per Mouse Wheel Step"));
+  g_settings_bind (settings, "wheel-scroll-lines", wheel, "value", G_SETTINGS_BIND_DEFAULT);
+  GtkWidget *touchpad = adw_spin_row_new_with_range (10, 500, 10);
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (touchpad), _("Touchpad Speed (%)"));
+  g_settings_bind (settings, "touchpad-scroll-speed", touchpad, "value", G_SETTINGS_BIND_DEFAULT);
+
   adw_preferences_page_set_title (ADW_PREFERENCES_PAGE (page), _("Behavior"));
   adw_preferences_page_set_icon_name (ADW_PREFERENCES_PAGE (page), "preferences-system-symbolic");
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Terminals"),
@@ -322,6 +329,7 @@ behaviour_page (GSettings *settings)
                 _("When a program is still running")),
     scrollback, NULL)));
   adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Scrolling"),
+    wheel, touchpad,
     switch_row (settings, "scroll-on-keystroke", _("Scroll on Keystroke"), NULL),
     switch_row (settings, "scroll-on-output", _("Scroll on Output"), NULL),
     NULL)));

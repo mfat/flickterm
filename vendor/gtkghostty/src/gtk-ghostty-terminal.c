@@ -116,6 +116,7 @@ struct _GtkGhosttyTerminal
   gboolean legacy_keyboard;
   gboolean allow_clipboard_write;
   guint wheel_lines;              /* rows per wheel notch */
+  double touchpad_speed;          /* rows per row's height of finger travel */
   GtkGhosttyOptionAsAlt option_as_alt;
   gboolean alt_right;             /* the Alt/Option held is the right one */
   char *encoding;                 /* NULL: UTF-8 */
@@ -179,6 +180,7 @@ enum
   PROP_CURRENT_DIRECTORY_URI,
   PROP_ENCODING,
   PROP_WHEEL_SCROLL_LINES,
+  PROP_TOUCHPAD_SCROLL_SPEED,
   PROP_OPTION_AS_ALT,
   PROP_CONTEXT_MENU_MODEL,
   PROP_PADDING_X,
@@ -2814,7 +2816,8 @@ on_scroll (GtkEventControllerScroll *controller, double dx, double dy, GtkGhostt
 {
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (controller));
   GdkScrollUnit unit = gtk_event_controller_scroll_get_unit (controller);
-  double rows = unit == GDK_SCROLL_UNIT_WHEEL ? dy * self->wheel_lines : dy / MAX (1, self->cell_height);
+  double rows = unit == GDK_SCROLL_UNIT_WHEEL ? dy * self->wheel_lines
+                                                 : dy * self->touchpad_speed / MAX (1, self->cell_height);
   int steps;
 
   self->scroll_remainder += rows;
@@ -3751,6 +3754,39 @@ gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal *self)
 }
 
 /**
+ * gtk_ghostty_terminal_set_touchpad_scroll_speed:
+ * @self: the terminal
+ * @speed: how far to scroll for a finger's travel, 0.1 to 10; 1 follows it
+ *
+ * Sets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
+ */
+void
+gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal *self, double speed)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  speed = CLAMP (speed, 0.1, 10.0);
+  if (speed == self->touchpad_speed)
+    return;
+  self->touchpad_speed = speed;
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TOUCHPAD_SCROLL_SPEED]);
+}
+
+/**
+ * gtk_ghostty_terminal_get_touchpad_scroll_speed:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
+ *
+ * Returns: the speed, 1 being as far as the finger moves
+ */
+double
+gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), 1.0);
+  return self->touchpad_speed;
+}
+
+/**
  * gtk_ghostty_terminal_get_selected_html:
  * @self: the terminal
  *
@@ -4410,6 +4446,7 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_CURRENT_DIRECTORY_URI: g_value_set_string (value, self->current_directory_uri); break;
     case PROP_ENCODING: g_value_set_string (value, self->encoding); break;
     case PROP_WHEEL_SCROLL_LINES: g_value_set_uint (value, self->wheel_lines); break;
+    case PROP_TOUCHPAD_SCROLL_SPEED: g_value_set_double (value, self->touchpad_speed); break;
     case PROP_OPTION_AS_ALT: g_value_set_enum (value, self->option_as_alt); break;
     case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
     case PROP_PADDING_X: g_value_set_uint (value, self->padding_x); break;
@@ -4441,6 +4478,7 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_FONT_DESC: gtk_ghostty_terminal_set_font_desc (self, g_value_get_boxed (value)); break;
     case PROP_ENCODING: gtk_ghostty_terminal_set_encoding (self, g_value_get_string (value)); break;
     case PROP_WHEEL_SCROLL_LINES: gtk_ghostty_terminal_set_wheel_scroll_lines (self, g_value_get_uint (value)); break;
+    case PROP_TOUCHPAD_SCROLL_SPEED: gtk_ghostty_terminal_set_touchpad_scroll_speed (self, g_value_get_double (value)); break;
     case PROP_OPTION_AS_ALT: gtk_ghostty_terminal_set_option_as_alt (self, g_value_get_enum (value)); break;
     case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
     case PROP_PADDING_X: gtk_ghostty_terminal_set_padding (self, g_value_get_uint (value), self->padding_y); break;
@@ -4655,6 +4693,16 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   properties[PROP_WHEEL_SCROLL_LINES] =
     g_param_spec_uint ("wheel-scroll-lines", NULL, NULL, 1, 20, 3,
                        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:touchpad-scroll-speed:
+   *
+   * How far a touchpad scrolls: 1 as far as the finger moves, 2 twice that.
+   * Also for other devices that scroll by pixels. The mouse wheel has
+   * GtkGhosttyTerminal:wheel-scroll-lines.
+   */
+  properties[PROP_TOUCHPAD_SCROLL_SPEED] =
+    g_param_spec_double ("touchpad-scroll-speed", NULL, NULL, 0.1, 10.0, 1.0,
+                         G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
   /**
    * GtkGhosttyTerminal:option-as-alt:
    *
@@ -4911,6 +4959,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->font_scale = 1.0;
   self->allow_clipboard_write = TRUE;
   self->wheel_lines = 3;
+  self->touchpad_speed = 1.0;
   self->decoder = self->encoder = (GIConv) -1;
   self->undecoded = g_byte_array_new ();
   self->held_keys = g_array_new (FALSE, FALSE, sizeof (guint));

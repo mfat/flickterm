@@ -213,6 +213,11 @@ void        gtk_ghostty_terminal_set_wheel_scroll_lines (GtkGhosttyTerminal     
 GTK_GHOSTTY_API
 guint       gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal     *self);
 GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal  *self,
+                                                            double               speed);
+GTK_GHOSTTY_API
+double      gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal  *self);
+GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_option_as_alt  (GtkGhosttyTerminal         *self,
                                                      GtkGhosttyOptionAsAlt       option_as_alt);
 GTK_GHOSTTY_API

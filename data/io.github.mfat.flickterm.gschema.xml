@@ -104,6 +104,18 @@
       <summary>Scroll on output</summary>
       <description>New output scrolls back to the bottom.</description>
     </key>
+    <key name="wheel-scroll-lines" type="u">
+      <range min="1" max="20"/>
+      <default>3</default>
+      <summary>Mouse wheel scroll lines</summary>
+      <description>Lines that one step of the mouse wheel scrolls.</description>
+    </key>
+    <key name="touchpad-scroll-speed" type="u">
+      <range min="10" max="500"/>
+      <default>100</default>
+      <summary>Touchpad scroll speed</summary>
+      <description>How far a touchpad scrolls, in percent of the finger's movement. The mouse wheel has wheel-scroll-lines.</description>
+    </key>
     <key name="backspace-binding" type="s">
       <choices>
         <choice value="auto"/>

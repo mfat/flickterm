@@ -18,6 +18,7 @@ struct _FlickAppearance
   gboolean cursor_blink;
   guint scrollback_lines;
   guint padding;
+  guint wheel_lines, touchpad_speed;   /* the latter in percent */
   gboolean scroll_on_keystroke, scroll_on_output;
   gboolean copy_on_select, right_click_paste;
   GtkGhosttyEraseBinding backspace, delete;
@@ -87,6 +88,8 @@ reload (FlickAppearance *self)
   self->padding = self->settings != NULL ? g_settings_get_uint (self->settings, "padding") : 8;
   self->scroll_on_keystroke = self->settings == NULL || g_settings_get_boolean (self->settings, "scroll-on-keystroke");
   self->scroll_on_output = self->settings != NULL && g_settings_get_boolean (self->settings, "scroll-on-output");
+  self->wheel_lines = self->settings != NULL ? g_settings_get_uint (self->settings, "wheel-scroll-lines") : 3;
+  self->touchpad_speed = self->settings != NULL ? g_settings_get_uint (self->settings, "touchpad-scroll-speed") : 100;
   self->copy_on_select = self->settings != NULL && g_settings_get_boolean (self->settings, "copy-on-select");
   self->right_click_paste = self->settings != NULL && g_settings_get_boolean (self->settings, "right-click-paste");
   self->backspace = erase_binding (self, "backspace-binding");
@@ -152,7 +155,7 @@ on_setting_changed (GSettings *settings, const char *key, FlickAppearance *self)
   static const char * const keys[] = {
     "color-scheme", "theme-same", "theme-light", "theme-dark", "font", "cursor-shape", "cursor-blink",
     "scrollback-lines", "window-follows-theme", "padding", "scroll-on-keystroke", "scroll-on-output",
-    "copy-on-select", "right-click-paste",
+    "wheel-scroll-lines", "touchpad-scroll-speed", "copy-on-select", "right-click-paste",
     "backspace-binding", "delete-binding", NULL
   };
   if (g_strv_contains (keys, key))
@@ -223,6 +226,8 @@ flick_appearance_apply (FlickAppearance    *self,
   gtk_ghostty_terminal_set_padding (terminal, self->padding, self->padding);
   gtk_ghostty_terminal_set_scroll_on_keystroke (terminal, self->scroll_on_keystroke);
   gtk_ghostty_terminal_set_scroll_on_output (terminal, self->scroll_on_output);
+  gtk_ghostty_terminal_set_wheel_scroll_lines (terminal, self->wheel_lines);
+  gtk_ghostty_terminal_set_touchpad_scroll_speed (terminal, self->touchpad_speed / 100.0);
   gtk_ghostty_terminal_set_copy_on_select (terminal, self->copy_on_select);
   gtk_ghostty_terminal_set_right_click_paste (terminal, self->right_click_paste);
   gtk_ghostty_terminal_set_backspace_binding (terminal, self->backspace);

@@ -24,7 +24,7 @@ TESTS = {
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
     "shortcuts", "dropdown", "plugins", "plugin-api", "plugin-features",
     "plugin-contract", "plugin-manager", "plugin-catalog",
-    "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "selection",
+    "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "scrolling", "selection",
     "preferences", "focus", "palette", "paste", "teardown",
 }
 

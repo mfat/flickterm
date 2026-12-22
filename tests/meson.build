@@ -238,6 +238,15 @@ test('keys-and-bell', python,
   is_parallel: false,
 )
 
+# Linux, on its own X display: how far the wheel scrolls, as set.
+test('scrolling', python,
+  args: [files('scrolling.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 90,
+  is_parallel: false,
+)
+
 # Linux, on its own X display: selecting while the program redraws.
 test('selection', python,
   args: [files('selection.py'), flickterm_exe, meson.project_build_root() / 'data'],
