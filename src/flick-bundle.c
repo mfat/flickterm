@@ -115,6 +115,7 @@ flick_bundle_child_environment (char **env)
   const char *list = g_environ_getenv (env, "FLICKTERM_BUNDLE_CHANGED");
   g_auto (GStrv) names = list != NULL ? g_strsplit (list, ":", -1) : NULL;
 
+  env = g_environ_unsetenv (env, "FLICKTERM_PORTABLE");   /* packaging/windows/portable.c's */
   if (names == NULL)
     return env;
   for (char **name = names; *name != NULL; name++)

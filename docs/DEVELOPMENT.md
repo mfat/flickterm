@@ -61,7 +61,7 @@ packages as a GitHub release if they pass.
 | `.rpm` | `packaging/fedora/flickterm.spec` |
 | Arch package, and files for the AUR | `packaging/arch/PKGBUILD` |
 | AppImage | `packaging/appimage/` |
-| Windows installer | `packaging/windows/` |
+| Windows installer and portable `.exe` | `packaging/windows/` |
 | macOS `.dmg` | `packaging/macos/` |
 
 The CI workflow builds the Flatpak bundles, which a release includes. After a

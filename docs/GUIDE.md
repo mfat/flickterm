@@ -1,5 +1,13 @@
 # User guide
 
+## Portable version for Windows
+
+The portable version is one file that runs without being installed. The first
+start takes a few seconds: it unpacks itself to
+`%LOCALAPPDATA%\flickterm-portable`. To remove it, delete the file and that
+folder. Settings are kept in your Windows account and shared with an installed
+Flickterm.
+
 ## Command line
 
 ```sh

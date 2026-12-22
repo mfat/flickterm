@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build the Windows installer, in an MSYS2 UCRT64 shell:
+# Build the Windows installer and the portable .exe, in an MSYS2 UCRT64 shell:
 #
 #   packaging/windows/build-installer.sh VT_PREFIX [OUTDIR]
+#
+# The portable .exe holds the folder the installer installs (portable.c).
 #
 # VT_PREFIX is libghostty-vt for the MinGW ABI (gtkghostty's
 # build-libghostty-vt.py, as CI builds it). The folder it installs is
@@ -86,3 +88,6 @@ OUT="$(cygpath -w "$OUTDIR")\\flickterm-$VERSION-windows-x86_64-setup.exe"
 makensis -V2 -DVERSION="$VERSION" -DSOURCE="$(cygpath -w "$STAGE")" -DOUTFILE="$OUT" \
   "$(cygpath -w "$ROOT/packaging/windows/installer.nsi")"
 echo "$OUT"
+
+log "portable .exe"
+"$ROOT/packaging/windows/build-portable.sh" "$STAGE" "$VERSION" "$OUTDIR/flickterm-$VERSION-windows-x86_64-portable.exe"

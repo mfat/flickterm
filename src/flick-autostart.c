@@ -19,6 +19,10 @@ char *
 flick_autostart_program_path (void)
 {
 #if defined(G_OS_WIN32)
+  /* The portable .exe runs a copy it unpacked: start the .exe itself. */
+  const char *portable = g_getenv ("FLICKTERM_PORTABLE");
+  if (portable != NULL && g_path_is_absolute (portable))
+    return g_strdup (portable);
   wchar_t path[MAX_PATH];
   DWORD length = GetModuleFileNameW (NULL, path, G_N_ELEMENTS (path));
   return length > 0 && length < G_N_ELEMENTS (path)
