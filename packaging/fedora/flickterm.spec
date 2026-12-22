@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.5
+Version:        0.1.6
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -83,6 +83,14 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 Mehdi <mah.fat@gmail.com> - 0.1.6-1
+- Plugins can open and read terminals, add commands, shortcuts and menu
+  items, and have their own settings; Preferences lists, installs and
+  updates them
+- Plugins in Python also on Windows, macOS and in the Flatpak
+- Scroll speed for the mouse wheel and for the touchpad
+- gtkghostty 0.11.0: screen readers, quick large pastes, Ctrl+C fixes
+
 * Tue Dec 22 2026 Mehdi <mah.fat@gmail.com> - 0.1.5-1
 - bash: an empty line is no longer taken for a command
 - New description

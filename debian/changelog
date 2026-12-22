@@ -1,3 +1,14 @@
+flickterm (0.1.6) unstable; urgency=medium
+
+  * Plugins can open and read terminals, add commands, shortcuts and menu
+    items, and have their own settings; Preferences lists, installs and
+    updates them.
+  * Plugins in Python also on Windows, macOS and in the Flatpak.
+  * Scroll speed for the mouse wheel and for the touchpad.
+  * gtkghostty 0.11.0: screen readers, quick large pastes, Ctrl+C fixes.
+
+ -- Mehdi <mah.fat@gmail.com>  Tue, 22 Dec 2026 16:13:30 +0330
+
 flickterm (0.1.5) unstable; urgency=medium
 
   * bash: an empty line is no longer taken for a command.
