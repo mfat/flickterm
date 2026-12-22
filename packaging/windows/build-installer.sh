@@ -58,8 +58,12 @@ bundle() { # PE files: copy the MSYS2 DLLs they need, recursively
     done < <(ldd "$file" | awk -v sys="$SYS/" 'index($3, sys) == 1 {print $3}')
   done
 }
+# The Vulkan loader GTK links to. A build machine with a graphics driver has
+# one in Windows' folder, which ldd finds first; not every PC does.
+cp "$SYS/bin/vulkan-1.dll" "$STAGE/bin/"
 mapfile -t pe < <(find "$STAGE" -name '*.exe' -o -name '*.dll')
 bundle "${pe[@]}"
+python "$(cygpath -m "$ROOT/packaging/windows/check-dlls.py")" "$(cygpath -m "$STAGE")"
 
 log "data"
 # Loader paths relative to the install folder, which gdk-pixbuf resolves.

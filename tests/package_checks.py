@@ -7,6 +7,7 @@ the workflow and the README agree with them. No display needed.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import subprocess
@@ -97,6 +98,18 @@ class ReleaseNames(unittest.TestCase):
     def test_refuses(self):
         self.assertNotEqual(self.rename(["notes.txt"])[0], 0)
         self.assertNotEqual(self.rename(["flickterm_1.0_amd64.deb", "flickterm_2.0_amd64.deb"])[0], 0)
+
+
+class WindowsLibraries(unittest.TestCase):
+    def test_what_a_clean_windows_lacks(self):
+        spec = importlib.util.spec_from_file_location(
+            "check_dlls", os.path.join(SOURCE, "packaging", "windows", "check-dlls.py"))
+        check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check)
+        files = {"flickterm.exe": ["KERNEL32.dll", "libgtk-4-1.dll", "api-ms-win-crt-heap-l1-1-0.dll"],
+                 "libgtk-4-1.dll": ["vulkan-1.dll", "WINSPOOL.DRV", "ntdll.dll"]}
+        self.assertEqual(check.needed(files), {"vulkan-1.dll": ["libgtk-4-1.dll"]})
+        self.assertEqual(check.needed(files | {"Vulkan-1.dll": ["CFGMGR32.dll"]}), {})
 
 
 class Workflow(unittest.TestCase):
