@@ -71,6 +71,10 @@ through it. Preferences has an alternative that uses XWayland.
 
 ## Plugins
 
-Turn plugins on in Preferences > Plugins. The included one, Files, shows the
-terminal's current folder in a side panel. Python plugins work on Linux only
-and need Python and PyGObject installed. See [Writing plugins](PLUGINS.md).
+Plugins go in `~/.local/share/flickterm/plugins`, or
+`%LOCALAPPDATA%\flickterm\plugins` on Windows, each in its own folder. Restart
+Flickterm, then turn them on in Preferences > Plugins. Python plugins work on
+Linux only and need Python and PyGObject. Plugins can do anything you can, so
+install only ones you trust.
+
+To make one, see [Writing plugins](PLUGINS.md).

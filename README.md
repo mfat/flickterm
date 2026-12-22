@@ -10,11 +10,12 @@ Ghostty's terminal engine (libghostty-vt).
 - Ghostty themes, with about 900 included
 - Notifications when a long command finishes (bash, zsh, fish)
 - Search, clickable links, and images in the terminal
-- Plugins in Python or C; a file panel is included
+- Plugins in Python or C
 
 ## Download
 
-These links always give the latest version:
+These links always give the latest version. All versions are available on the
+[releases page](https://github.com/mfat/flickterm/releases).
 
 | System | Download |
 |---|---|
@@ -24,8 +25,6 @@ These links always give the latest version:
 | Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
 | Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe) |
 | macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
-
-Older versions are on the [releases page](https://github.com/mfat/flickterm/releases).
 
 The Windows and macOS builds are not signed by a registered developer, so the
 system may block the first start. On Windows, choose More info > Run anyway.
