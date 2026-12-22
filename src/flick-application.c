@@ -492,7 +492,7 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   adw_about_dialog_set_application_name (ADW_ABOUT_DIALOG (dialog), "Flickterm");
   adw_about_dialog_set_application_icon (ADW_ABOUT_DIALOG (dialog), APP_ID);
   adw_about_dialog_set_version (ADW_ABOUT_DIALOG (dialog), PACKAGE_VERSION);
-  adw_about_dialog_set_comments (ADW_ABOUT_DIALOG (dialog), _("Your terminal, in an instant."));
+  adw_about_dialog_set_comments (ADW_ABOUT_DIALOG (dialog), _("Cross-platform terminal app powered by libghostty and GTK4."));
   adw_about_dialog_set_developer_name (ADW_ABOUT_DIALOG (dialog), "mFat");
   adw_about_dialog_set_license_type (ADW_ABOUT_DIALOG (dialog), GTK_LICENSE_GPL_3_0);
   adw_about_dialog_add_legal_section (ADW_ABOUT_DIALOG (dialog), "gtkghostty", NULL,
@@ -888,7 +888,7 @@ flick_application_init (FlickApplication *self)
 {
   g_application_add_main_option_entries (G_APPLICATION (self), options);
   g_application_set_option_context_parameter_string (G_APPLICATION (self), N_("[-e COMMAND [ARGS...]]"));
-  g_application_set_option_context_summary (G_APPLICATION (self), N_("Your terminal, in an instant."));
+  g_application_set_option_context_summary (G_APPLICATION (self), N_("Cross-platform terminal app powered by libghostty and GTK4."));
 }
 
 FlickApplication *

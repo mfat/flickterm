@@ -7,7 +7,7 @@
 Name:           flickterm
 Version:        0.1.4
 Release:        1%{?dist}
-Summary:        Fast, modern terminal
+Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT AND OFL-1.1
 URL:            https://github.com/mfat/flickterm
@@ -40,7 +40,7 @@ Recommends:     python3-gobject
 %global _missing_build_ids_terminate_build 0
 
 %description
-Flickterm is a fast, modern terminal for Linux, Windows and macOS.
+Flickterm is a cross-platform terminal app powered by libghostty and GTK4.
 
 - Tabs and split views, all driven from the keyboard
 - A dropdown terminal that slides in with a single key

@@ -32,8 +32,8 @@ Depends: ${shlibs:Depends},
          ${misc:Depends}
 Recommends: python3-gi,
             gir1.2-gtk-4.0
-Description: fast, modern terminal
- Flickterm is a fast, modern terminal for Linux, Windows and macOS.
+Description: Cross-platform terminal app powered by libghostty and GTK4
+ Flickterm is a cross-platform terminal app powered by libghostty and GTK4.
  .
   * Tabs and split views, all driven from the keyboard
   * A dropdown terminal that slides in with a single key

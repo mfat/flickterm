@@ -1,7 +1,7 @@
 # Flickterm
 
-A terminal for Linux, Windows and macOS. It uses GTK 4 and libadwaita, and
-Ghostty's terminal engine (libghostty-vt).
+Cross-platform terminal app powered by libghostty and GTK4, for Linux,
+Windows and macOS.
 
 - Tabs and splits
 - Command palette

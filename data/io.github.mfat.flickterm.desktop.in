@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Flickterm
 GenericName=Terminal
-Comment=Your terminal, in an instant
+Comment=Cross-platform terminal app powered by libghostty and GTK4
 Keywords=terminal;shell;command;prompt;console;cli;
 Exec=@BINDIR@/flickterm
 Icon=@APP_ID@

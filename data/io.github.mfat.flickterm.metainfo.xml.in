@@ -5,10 +5,10 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Flickterm</name>
-  <summary>Your terminal, in an instant</summary>
+  <summary>Cross-platform terminal app powered by libghostty and GTK4</summary>
   <description>
     <p>
-      Flickterm is a fast, modern terminal for Linux, Windows and macOS.
+      Flickterm is a cross-platform terminal app powered by libghostty and GTK4.
     </p>
     <ul>
       <li>Tabs and split views, all driven from the keyboard</li>

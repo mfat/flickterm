@@ -16,7 +16,7 @@ update this file when one is made.
 - What gtkghostty lacks is added **upstream in gtkghostty** (own tests and
   release), then re-vendored here, as sshPilot does.
 
-## Startup ("Your terminal, in an instant")
+## Startup
 
 - Single instance by default: every launch after the first opens its window in
   the running process. Linux and Windows hand launches over D-Bus

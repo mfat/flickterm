@@ -5,7 +5,7 @@
 pkgname=flickterm
 pkgver=0.1.4
 pkgrel=1
-pkgdesc='Fast, modern terminal'
+pkgdesc='Cross-platform terminal app powered by libghostty and GTK4'
 arch=('x86_64' 'aarch64')
 url='https://github.com/mfat/flickterm'
 license=('GPL-3.0-or-later' 'LGPL-2.1-or-later' 'MIT' 'OFL-1.1')
