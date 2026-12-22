@@ -31,7 +31,8 @@ BuildRequires:  appstream
 BuildRequires:  python3
 BuildRequires:  /usr/bin/sha256sum
 
-Recommends:     python3-gobject
+# Plugins in Python (it brings PyGObject).
+Recommends:     libpeas-loader-python
 Recommends:     curl
 
 # The private libraries are flickterm's own: neither provided nor required.
@@ -87,7 +88,8 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 - Plugins can open and read terminals, add commands, shortcuts and menu
   items, and have their own settings; Preferences lists, installs and
   updates them
-- Plugins in Python also on Windows, macOS and in the Flatpak
+- Plugins in Python also on Windows, macOS and in the Flatpak, and on Fedora
+  without installing anything else
 - Scroll speed for the mouse wheel and for the touchpad
 - gtkghostty 0.11.0: screen readers, quick large pastes, Ctrl+C fixes
 

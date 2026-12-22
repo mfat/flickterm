@@ -96,7 +96,8 @@ jobs:
         run: |
           set -eu
           RPM=$(ls rpmbuild/RPMS/*/flickterm-[0-9]*.rpm)
-          dnf -y install "$RPM"
+          # With what it recommends, as on a desktop: plugins in Python need it.
+          dnf -y --setopt=install_weak_deps=True install "$RPM"
           ldd /usr/bin/flickterm > ldd.txt
           cat ldd.txt
           packaging/ci/check-text.sh require "libghostty-vt.so.1 => /usr/bin/../lib64/flickterm/" ldd.txt
@@ -106,7 +107,7 @@ jobs:
       - name: Check plugins
         run: |
           set -eu
-          dnf -y install python3-gobject xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+          dnf -y install xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
           meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
           meson install -C hello
           xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c flickterm
@@ -291,6 +292,13 @@ jobs:
       - name: Build
         run: packaging/windows/build-installer.sh _deps/ghostty-vt dist
 
+      - name: Build a plugin in C with the developer files
+        run: |
+          python -m zipfile -e dist/*-plugin-sdk.zip sdk
+          export PKG_CONFIG_PATH="$(cygpath -m "$PWD")/sdk/flickterm-plugin-sdk/lib/pkgconfig"
+          meson setup hello examples/plugins/hello-c -Dplugins-dir="$(cygpath -m "$PWD")/hello-out"
+          meson install -C hello
+
       - name: Check
         shell: pwsh
         run: |
@@ -308,14 +316,8 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue   # it may have closed with its command
           if (-not (Test-Path $ran)) { throw "the installed flickterm did not run the command" }
           Write-Output "ran a command in a terminal"
-          # A Python plugin, on the Python that comes with it, and one in C
-          # built with the developer files: with only what Windows has on PATH.
-          $sdk = "$env:RUNNER_TEMP\sdk"
-          Expand-Archive (Get-ChildItem dist\*-plugin-sdk.zip).FullName $sdk
-          $env:MSYSTEM = 'UCRT64'; $env:CHERE_INVOKING = '1'
-          $env:SDK = "$sdk\flickterm-plugin-sdk"
-          msys2 -c 'PKG_CONFIG_PATH="$(cygpath -m "$SDK")/lib/pkgconfig" meson setup hello examples/plugins/hello-c -Dplugins-dir="$(cygpath -m "$PWD")/hello-out" && meson install -C hello'
-          if ($LASTEXITCODE -ne 0) { throw "the plugin in C did not build" }
+          # A Python plugin, on the Python that comes with it, and the one in C:
+          # with only what Windows has on PATH.
           $python = (Get-Command python).Source
           $path = $env:PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"

@@ -9,8 +9,23 @@ if plugins_dir == ''
   plugins_dir = import('fs').expanduser('~/.local/share/flickterm/plugins')
 endif
 
+dependencies = [dependency('flickterm-plugin-1'), dependency('libpeas-2')]
+link_args = []
+if host_machine.system() == 'darwin'
+  # Flickterm.app has its own GTK and GLib, which are loaded already. Linked
+  # to Homebrew's, the plugin would load those beside them and not work: so
+  # only their headers, and the functions as they are found in the app.
+  headers = []
+  foreach each : dependencies
+    headers += each.partial_dependency(compile_args: true, includes: true)
+  endforeach
+  dependencies = headers
+  link_args = ['-Wl,-undefined,dynamic_lookup']
+endif
+
 shared_module('hello-c', 'hello-c.c',
-  dependencies: [dependency('flickterm-plugin-1'), dependency('libpeas-2')],
+  dependencies: dependencies,
+  link_args: link_args,
   install: true,
   install_dir: plugins_dir / 'hello-c',
 )

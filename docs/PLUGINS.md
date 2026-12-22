@@ -521,6 +521,15 @@ cc -shared -fPIC -o libhello.so hello.c \
 
 Put `hello.plugin` and `libhello.so` in `~/.local/share/flickterm/plugins/hello`.
 
+On macOS do not link with Homebrew's libraries: Flickterm.app has its own, and
+with two copies of GTK the plugin does not work. Take only the headers, and
+the functions as they are in the app:
+
+```sh
+cc -bundle -undefined dynamic_lookup -o libhello.dylib hello.c \
+  $(pkg-config --cflags flickterm-plugin-1 libpeas-2)
+```
+
 Everything in the interface is for the main thread. The comments in the header
 say what each function takes and returns, and who owns it:
 
