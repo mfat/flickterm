@@ -3,6 +3,8 @@
 directory. Shows the plugin API (Flickterm 1): FlicktermWindowAddin's
 load/unload, panels, following the active directory, sending text."""
 
+import os
+
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -55,4 +57,6 @@ class FilesAddin(GObject.Object, Flickterm.WindowAddin):
             name.encode()
         except UnicodeEncodeError:
             return   # not UTF-8: it cannot be typed as text
-        Flickterm.window_send_text(self.window, GLib.shell_quote(name) + " ")
+        # cmd and PowerShell quote with ", which no file name there can have.
+        quoted = f'"{name}"' if os.name == "nt" else GLib.shell_quote(name)
+        Flickterm.window_send_text(self.window, quoted + " ")
