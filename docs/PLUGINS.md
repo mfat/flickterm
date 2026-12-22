@@ -396,6 +396,8 @@ This replaces the list of plugins that are on.
 | Linux | Yes, with the system's Python and PyGObject | Yes |
 | Windows, macOS | No: the builds do not include Python | Yes, built with the same tools as Flickterm |
 
+The Flatpak has no support for plugins.
+
 A C plugin has to be built for the system and processor it runs on.
 
 The Flickterm source has a complete Python example in `plugins/files`.

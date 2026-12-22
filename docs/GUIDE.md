@@ -74,7 +74,7 @@ through it. Preferences has an alternative that uses XWayland.
 Plugins go in `~/.local/share/flickterm/plugins`, or
 `%LOCALAPPDATA%\flickterm\plugins` on Windows, each in its own folder. Restart
 Flickterm, then turn them on in Preferences > Plugins. Python plugins work on
-Linux only and need Python and PyGObject. Plugins can do anything you can, so
-install only ones you trust.
+Linux only and need Python and PyGObject. The Flatpak has no plugins. Plugins
+can do anything you can, so install only ones you trust.
 
 To make one, see [Writing plugins](PLUGINS.md).

@@ -11,7 +11,7 @@ for f in *; do
     *.deb)         new=flickterm-${f##*_} ;;
     *.rpm)         arch=${f%.rpm}; new=flickterm-${arch##*.}.rpm ;;
     *.pkg.tar.zst) arch=${f%.pkg.tar.zst}; new=flickterm-${arch##*-}.pkg.tar.zst ;;
-    *.AppImage)    new=flickterm-${f##*-} ;;
+    *.AppImage|*.flatpak) new=flickterm-${f##*-} ;;
     *-setup.exe)   new=flickterm-windows-x86_64-setup.exe ;;
     *.dmg)         new=flickterm-macos-${f##*-} ;;
     *)             echo "unexpected file: $f" >&2; exit 1 ;;

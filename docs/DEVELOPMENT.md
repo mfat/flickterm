@@ -28,8 +28,7 @@ it, the running one opens the window.
 On Windows (MSYS2 UCRT64) and macOS (Homebrew), libghostty-vt is built with
 gtkghostty's Zig script; `.github/workflows/ci.yml` has the steps.
 
-Flatpak, whose terminals run the shell on the host. There is no published
-Flatpak yet:
+Flatpak, whose terminals run the shell on the host:
 
 ```sh
 flatpak-builder --force-clean build-flatpak io.github.mfat.flickterm.yaml
@@ -65,7 +64,9 @@ packages as a GitHub release if they pass.
 | Windows installer | `packaging/windows/` |
 | macOS `.dmg` | `packaging/macos/` |
 
-The CI workflow builds the Flatpak. The macOS app is signed ad hoc, not
+The CI workflow builds the Flatpak bundles, which a release includes. After a
+release, the PKGBUILD goes to the AUR with the checksum of the release's source;
+this needs the repository secret `AUR_SSH_PRIVATE_KEY`. The macOS app is signed ad hoc, not
 notarized.
 
 Release files have no version in their names, so the README's download links

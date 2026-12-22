@@ -222,9 +222,18 @@ jobs:
 
   flatpak:
     # The Flatpak from this checkout (io.github.mfat.flickterm.yaml), as a
-    # bundle artifact. The two workarounds are sshPilot's (flatpak-tests.yml).
+    # bundle artifact, which packages.yml attaches to a release. The two
+    # workarounds are sshPilot's (flatpak-tests.yml).
     if: inputs.platforms != 'macos'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
@@ -248,14 +257,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .flatpak-builder
-          key: flatpak-${{ github.run_id }}-x86_64
-          restore-keys: flatpak-
+          key: flatpak-${{ matrix.arch }}-${{ github.run_id }}-${{ matrix.arch }}
+          restore-keys: flatpak-${{ matrix.arch }}-
 
       - name: Build
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: flickterm.flatpak
+          bundle: flickterm-${{ matrix.arch }}.flatpak
           manifest-path: io.github.mfat.flickterm.yaml
-          cache-key: flatpak-${{ github.run_id }}
+          cache-key: flatpak-${{ matrix.arch }}-${{ github.run_id }}
           restore-cache: false
-          arch: x86_64
+          arch: ${{ matrix.arch }}

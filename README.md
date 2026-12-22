@@ -21,7 +21,8 @@ These links always give the latest version. All versions are available on the
 |---|---|
 | Debian 13, Ubuntu 25.04 or newer | [amd64 .deb](https://github.com/mfat/flickterm/releases/latest/download/flickterm-amd64.deb), [arm64 .deb](https://github.com/mfat/flickterm/releases/latest/download/flickterm-arm64.deb) |
 | Fedora 43 | [x86_64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.rpm), [aarch64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.rpm) |
-| Arch Linux | [x86_64 .pkg.tar.zst](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.pkg.tar.zst) |
+| Arch Linux | [AUR](https://aur.archlinux.org/packages/flickterm), [x86_64 .pkg.tar.zst](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.pkg.tar.zst) |
+| Any Linux with Flatpak | [x86_64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.flatpak), [aarch64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.flatpak) |
 | Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
 | Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe) |
 | macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
