@@ -85,6 +85,9 @@ Section "flickterm"
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
+  ; A shortcut starts in the last SetOutPath, and so does the finish page's Run:
+  ; the home folder, where terminals should open, not the installation.
+  SetOutPath "$PROFILE"
   CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\bin\flickterm.exe"
 
   WriteRegStr HKCU "Software\${APP_ID}" "InstallDir" "$INSTDIR"
