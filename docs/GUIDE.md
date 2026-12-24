@@ -56,7 +56,8 @@ they do not, unless the profile has Use Login Shell turned on.
 ## Themes
 
 Use the palette button in the header to search for a theme and choose it for
-the current style. Profiles with their own theme keep it.
+the current style. Point at a tile to see its name; the theme in use has a
+ring. Profiles with their own theme keep it.
 
 Preferences > Appearance sets one theme for the light style and one for the
 dark style. To add your own, put Ghostty theme files in

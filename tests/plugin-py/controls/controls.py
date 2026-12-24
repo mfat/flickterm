@@ -137,6 +137,9 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the themes are listed", lambda: find(theme, Gtk.GridView) is not None
         grid = find(theme, Gtk.GridView)
         yield "all of them", lambda: grid.get_model().get_n_items() > 100
+        tiles = [w for w in walk(grid) if isinstance(w, Gtk.DrawingArea)]
+        yield "without names, but for the tooltips", lambda: tiles and all(t.get_tooltip_text() for t in tiles) \
+            and find(grid, Gtk.Label) is None
         grid.emit("activate", 0)
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal

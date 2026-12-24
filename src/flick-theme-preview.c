@@ -326,18 +326,75 @@ choose_theme (GtkGridView *grid, guint position, GSettings *settings)
     }
 }
 
+/* A tile: the theme's background with a word of its text and its colors. Its
+ * name is in the tooltip. */
 static void
-setup_card (GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
+draw_tile (GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
 {
-  on_setup (factory, item, data);
-  GtkWidget *box = gtk_list_item_get_child (item);
-  GtkWidget *label = gtk_widget_get_last_child (box);
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (box), GTK_ORIENTATION_VERTICAL);
-  gtk_box_set_spacing (GTK_BOX (box), 4);
-  gtk_widget_set_halign (gtk_widget_get_first_child (box), GTK_ALIGN_CENTER);
-  gtk_label_set_xalign (GTK_LABEL (label), 0.5);
-  gtk_label_set_max_width_chars (GTK_LABEL (label), 15);
-  gtk_widget_add_css_class (label, "caption");
+  const FlickTheme *theme = g_object_get_data (G_OBJECT (area), "flick-theme");
+  GdkRGBA bg = bg_of (theme), fg = fg_of (theme);
+  PangoLayout *layout;
+  PangoFontDescription *font;
+  enum { DOTS = 6, MARGIN = 14 };
+  double radius = 6, step = (width - 2 * MARGIN - 2 * radius) / (DOTS - 1);
+  int text_height;
+
+  rounded_rect (cr, 0.5, 0.5, width - 1, height - 1, 8);
+  gdk_cairo_set_source_rgba (cr, &bg);
+  cairo_fill_preserve (cr);
+  cairo_set_source_rgba (cr, 0.5, 0.5, 0.5, 0.35);
+  cairo_set_line_width (cr, 1);
+  cairo_stroke (cr);
+  if (g_object_get_data (G_OBJECT (area), "flick-current") != NULL)
+    {
+      GdkRGBA *accent = adw_style_manager_get_accent_color_rgba (adw_style_manager_get_default ());
+      rounded_rect (cr, 1.5, 1.5, width - 3, height - 3, 7);
+      gdk_cairo_set_source_rgba (cr, accent);
+      cairo_set_line_width (cr, 3);
+      cairo_stroke (cr);
+      gdk_rgba_free (accent);
+    }
+  layout = gtk_widget_create_pango_layout (GTK_WIDGET (area), "Aa");
+  font = pango_font_description_from_string ("Monospace Bold 18");
+  pango_layout_set_font_description (layout, font);
+  pango_layout_get_pixel_size (layout, NULL, &text_height);
+  gdk_cairo_set_source_rgba (cr, &fg);
+  cairo_move_to (cr, MARGIN, (height - MARGIN - 2 * radius - text_height) / 2.0);
+  pango_cairo_show_layout (cr, layout);
+  for (guint i = 0; i < DOTS; i++)
+    {
+      GdkRGBA color = color_of (theme, i + 1);   /* red to cyan */
+      gdk_cairo_set_source_rgba (cr, &color);
+      cairo_arc (cr, MARGIN + radius + i * step, height - MARGIN - radius, radius, 0, 2 * G_PI);
+      cairo_fill (cr);
+    }
+  pango_font_description_free (font);
+  g_object_unref (layout);
+}
+
+static void
+setup_tile (GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
+{
+  GtkWidget *tile = gtk_drawing_area_new ();
+
+  gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (tile), 136);
+  gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (tile), 88);
+  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (tile), draw_tile, NULL, NULL);
+  gtk_list_item_set_child (item, tile);
+}
+
+/* @data: the name of the theme in use, which gets a ring. */
+static void
+bind_tile (GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
+{
+  GtkWidget *tile = gtk_list_item_get_child (item);
+  const char *name = gtk_string_object_get_string (GTK_STRING_OBJECT (gtk_list_item_get_item (item)));
+
+  gtk_widget_set_tooltip_text (tile, name);
+  g_object_set_data (G_OBJECT (tile), "flick-current", GINT_TO_POINTER (g_strcmp0 (name, data) == 0));
+  gtk_list_item_set_accessible_label (item, name);
+  g_object_set_data_full (G_OBJECT (tile), "flick-theme", flick_theme_load (name), (GDestroyNotify) flick_theme_free);
+  gtk_widget_queue_draw (tile);
 }
 
 /* Rebuild on open so newly installed themes and style changes are reflected. */
@@ -349,15 +406,15 @@ show_themes (GtkPopover *popover, GSettings *settings)
   GtkStringList *strings = gtk_string_list_new ((const char * const *) names);
   GtkStringFilter *filter = gtk_string_filter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string"));
   GtkFilterListModel *model = gtk_filter_list_model_new (G_LIST_MODEL (strings), GTK_FILTER (filter));
-  GtkSingleSelection *selection = gtk_single_selection_new (G_LIST_MODEL (model));
+  GtkNoSelection *selection = gtk_no_selection_new (G_LIST_MODEL (model));
   GtkListItemFactory *factory = gtk_signal_list_item_factory_new ();
   GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
   GtkWidget *search = gtk_search_entry_new ();
   GtkWidget *scroll = gtk_scrolled_window_new ();
   GtkWidget *grid = gtk_grid_view_new (GTK_SELECTION_MODEL (selection), factory);
 
-  g_signal_connect (factory, "setup", G_CALLBACK (setup_card), NULL);
-  g_signal_connect (factory, "bind", G_CALLBACK (on_bind), NULL);
+  g_signal_connect (factory, "setup", G_CALLBACK (setup_tile), NULL);
+  g_signal_connect_data (factory, "bind", G_CALLBACK (bind_tile), g_strdup (current), (GClosureNotify) (GCallback) g_free, 0);
   g_signal_connect_object (grid, "activate", G_CALLBACK (choose_theme), settings, 0);
   gtk_grid_view_set_min_columns (GTK_GRID_VIEW (grid), 3);
   gtk_grid_view_set_max_columns (GTK_GRID_VIEW (grid), 3);
@@ -366,18 +423,15 @@ show_themes (GtkPopover *popover, GSettings *settings)
   /* It keeps Escape to itself. */
   g_signal_connect_object (search, "stop-search", G_CALLBACK (gtk_popover_popdown), popover, G_CONNECT_SWAPPED);
   g_object_bind_property (search, "text", filter, "search", G_BINDING_DEFAULT);
-  gtk_widget_set_size_request (scroll, 360, 300);
+  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+  gtk_widget_set_size_request (scroll, -1, 400);
   gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), grid);
   gtk_box_append (GTK_BOX (box), search);
   gtk_box_append (GTK_BOX (box), scroll);
   gtk_popover_set_child (popover, box);
   for (guint i = 0; names[i] != NULL; i++)
     if (g_str_equal (names[i], current))
-      {
-        gtk_single_selection_set_selected (selection, i);
-        gtk_grid_view_scroll_to (GTK_GRID_VIEW (grid), i, GTK_LIST_SCROLL_NONE, NULL);
-        break;
-      }
+      gtk_grid_view_scroll_to (GTK_GRID_VIEW (grid), i, GTK_LIST_SCROLL_NONE, NULL);
   gtk_widget_grab_focus (search);
 }
 
