@@ -4,7 +4,7 @@ if exists('g:loaded_flickterm') || $TERM_PROGRAM !=# 'flickterm' ||
       \ empty($XDG_RUNTIME_DIR) || !has('channel') || !has('timers') || !exists('*state')
   finish
 endif
-" The plugin's settings know the companion by this name: keep it.
+" The plugin knows the companion by this name: keep it.
 let g:loaded_flickterm = 1
 let s:path = $XDG_RUNTIME_DIR .. '/flickterm-vim-' .. getpid()
 let s:channel = v:null
@@ -19,6 +19,7 @@ let s:actions = [
       \ ['select-all', 'normal! ggVG'],
       \ ['copy', 'normal! "+y'],
       \ ['paste', 'normal! "+gP'],
+      \ ['find', 'call feedkeys("/", "in")'],
       \ ['next-match', 'normal! nzv'],
       \ ['previous-match', 'normal! Nzv'],
       \ ['clear-highlighting', ''],
@@ -56,7 +57,7 @@ function! s:state() abort
         \ writable, writable, normal,
         \ normal && &modifiable && s:undo, normal && &modifiable && s:redo,
         \ normal, clipboard ? visual : -1, clipboard ? (normal || visual) && &modifiable : -1,
-        \ search, search, search && v:hlsearch,
+        \ normal, search, search, search && v:hlsearch,
         \ normal, normal && winnr('$') > 1, normal && files > 1,
         \ normal, normal]
 endfunction

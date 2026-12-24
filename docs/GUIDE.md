@@ -167,13 +167,13 @@ shows, and scrolls when space is tight. In full screen, move the pointer to
 the bottom edge to bring it in. Enabled commands also appear in the command
 palette (Ctrl+Shift+P). The controls follow the focused split.
 
-On native Linux, enable **Vim Controls** in Preferences → Plugins. Open
-its settings and choose **Set Up Vim**, then start Vim again. This installs
-`~/.vim/plugin/flickterm.vim` without replacing a file of your own. The
-same settings update the companion after a new version of Flickterm, and
-remove it: do that before disabling the plugin.
+On native Linux, enable **Vim Controls** in Preferences → Plugins, then
+reopen Vim if it is running. While the plugin is on, Flickterm keeps
+`~/.vim/plugin/flickterm.vim` there and up to date, and removes it when you
+turn the plugin off. If you have a file of your own with that name, Flickterm
+leaves it alone and the controls do not show.
 
-The menu saves, closes, undoes, moves between matches, windows and files,
+The menu saves, closes, undoes, finds text, moves between matches, windows and files,
 splits the window, and turns line numbers and wrapping on or off. The bottom
 bar has only Save, Undo, Redo and Line Numbers. Use them in Normal mode. Save
 requires a named, changed buffer that allows writing. Vim handles write

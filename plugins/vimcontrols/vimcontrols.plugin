@@ -2,7 +2,7 @@
 Module=vimcontrols
 Loader=python
 Name=Vim Controls
-Description=Set up Vim in the plugin settings to show editing buttons.
+Description=Menu and buttons for Vim, once you reopen it.
 Authors=mFat
 Version=1.0
 Website=https://github.com/mfat/flickterm

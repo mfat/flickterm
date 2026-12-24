@@ -156,7 +156,8 @@ update this file when one is made.
   with the palette. Users can hide either or both. Only the header menu shows
   by default: the bar uses terminal rows, so every split would change its
   height as the focus moves between programs. The bundled Vim integration is opt-in on native Linux,
-  with a companion installed explicitly from its settings.
+  and turning it on is all the setup: its companion is installed, updated and
+  removed with the plugin, never over a file that is not Flickterm's.
 - **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), off until
   turned on: it takes a line from every terminal. It works without Folders;
   with it, it has its favorites and visited folders

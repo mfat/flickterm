@@ -142,7 +142,9 @@ call timer_start(50, 'Seen', {'repeat': -1})
         yield "menu commands", lambda: can("Close") and can("Next File") and sees("one 1 1 1 n 1")
         yield "nothing to do", lambda: not any(can(label) for label in (
             "Save and Close", "Next Match", "Previous Match", "Clear Highlighting", "Next Window", "Copy"))
-        send(b"/cat\r")
+        run("Find")
+        yield "search prompt", lambda: not can("Find") and seen.read_text().split()[4] == "c"
+        send(b"cat\r")
         yield "searched", lambda: can("Next Match") and can("Clear Highlighting") and sees("one 3 1 1 n 1")
         run("Clear Highlighting")
         yield "highlighting cleared", lambda: not can("Clear Highlighting") and can("Previous Match") and (
@@ -230,22 +232,19 @@ call timer_start(50, 'Seen', {'repeat': -1})
             Flickterm.terminal_send_input(shell, GLib.Bytes.new(keys))
 
         from vimcontrols import VimSetup
-        preferences = VimSetup().do_create_preferences()
-        setup, remove = preferences.get_last_child()
         companion = Path(os.environ["HOME"]) / ".vim/plugin/flickterm.vim"
-        companion.parent.mkdir(parents=True)
-        companion.write_text("mine")
-        setup.emit("clicked")
-        yield "someone else's file is kept", lambda: companion.read_text() == "mine"
-        companion.unlink()
-        setup.emit("clicked")
-        yield "setup", lambda: companion.is_file() and remove.get_visible() and not setup.get_visible()
+        yield "set up when turned on", companion.is_file
         current = companion.read_bytes()
+        companion.write_text("mine")
+        VimSetup().do_load(app)
+        yield "someone else's file is kept", lambda: companion.read_text() == "mine"
         companion.write_bytes(current + b'" older')
-        setup, remove = VimSetup().do_create_preferences().get_last_child()
-        yield "older companion", lambda: setup.get_visible() and remove.get_visible()
-        setup.emit("clicked")
-        yield "companion updated", lambda: companion.read_bytes() == current and not setup.get_visible()
+        VimSetup().do_load(app)
+        yield "older companion updated", lambda: companion.read_bytes() == current
+        VimSetup().do_unload(app)
+        done = []
+        GLib.idle_add(lambda: done.append(True), priority=GLib.PRIORITY_LOW)
+        yield "kept when only quitting", lambda: done and companion.is_file()
         # A clipboard of our own, where Vim can have one without a display's.
         (Path(os.environ["HOME"]) / ".vimrc").write_text('''
 if has('clipboard_provider')
@@ -296,5 +295,4 @@ set hlsearch
         settings = Gio.Settings.new("io.github.mfat.flickterm")
         settings.set_strv("enabled-plugins", ["programs"])
         yield "unload with open menu", lambda: not self.menu("Vim") and not self.buttons()
-        remove.emit("clicked")
-        yield "removed companion", lambda: not companion.exists() and setup.get_visible()
+        yield "companion removed when turned off", lambda: not companion.exists()

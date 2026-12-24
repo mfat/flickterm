@@ -9,76 +9,56 @@ import time
 
 import gi
 
-gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Flickterm, Gio, GLib, GObject  # noqa: E402
 
 
 # In every version of the companion, to tell an older one from someone else's file.
 MARK = b"g:loaded_flickterm"
+# Both ends on this computer, and not kept apart by a sandbox.
+SUPPORTED = (bool(os.getenv("XDG_RUNTIME_DIR")) and hasattr(socket, "SO_PEERCRED")
+             and not os.path.exists("/.flatpak-info"))
 
 
 class VimSetup(GObject.Object, Flickterm.AppAddin):
-    def do_create_preferences(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12,
-                      margin_bottom=12, margin_start=12, margin_end=12)
-        status = Gtk.Label(wrap=True)
-        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
-        install = Gtk.Button()
-        remove = Gtk.Button(label="Remove Vim Controls")
-        buttons.append(install)
-        buttons.append(remove)
-        box.append(status)
-        box.append(buttons)
-        target = Path.home() / ".vim/plugin/flickterm.vim"
-        source = Path(__file__).with_name("flickterm.vim")
+    """Vim's end of the connection is there while the plugin is on."""
+    target = Path.home() / ".vim/plugin/flickterm.vim"
 
-        def read():
-            """What is there: None, or its contents and whether it is ours."""
-            if not os.path.lexists(target):
-                return None
-            data = target.read_bytes()
-            return data, MARK in data
+    def ours(self):
+        """What is there, if it is ours. None if nothing is."""
+        if not os.path.lexists(self.target):
+            return None
+        data = self.target.read_bytes()
+        if MARK not in data:
+            raise FileExistsError(f"{self.target} is not Flickterm's")
+        return data
 
-        def update():
-            found = read()
-            ours = found is not None and found[1]
-            current = ours and found[0] == source.read_bytes()
-            install.set_label("Update Vim Controls" if ours else "Set Up Vim")
-            install.set_visible(not current)
-            remove.set_visible(ours)
-            status.set_label("Reopen Vim to use the editing buttons." if current else
-                             "An update is ready for the editing buttons." if ours else
-                             "Add editing buttons by installing a small Vim plugin.")
-
-        def on_install(_button):
-            try:
-                found = read()
-                target.parent.mkdir(parents=True, exist_ok=True)
-                # Never over a file that is not ours.
-                with target.open("wb" if found and found[1] else "xb") as output:
-                    output.write(source.read_bytes())
-                update()
-            except OSError:
-                status.set_label("Couldn’t change your Vim setup.")
-
-        def on_remove(_button):
-            try:
-                found = read()
-                if found and found[1]:
-                    target.unlink()
-                update()
-            except OSError:
-                status.set_label("Couldn’t change your Vim setup.")
-
-        install.connect("clicked", on_install)
-        remove.connect("clicked", on_remove)
+    def do_load(self, app):
+        if not SUPPORTED:
+            return
         try:
-            update()
-        except OSError:
-            status.set_label("Couldn’t read your Vim setup.")
-            buttons.set_visible(False)
-        return box
+            data = Path(__file__).with_name("flickterm.vim").read_bytes()
+            found = self.ours()
+            if found != data:
+                self.target.parent.mkdir(parents=True, exist_ok=True)
+                with self.target.open("xb" if found is None else "wb") as output:
+                    output.write(data)
+        except OSError as error:
+            print("Vim Controls: not set up:", error, flush=True)
+
+    def do_unload(self, app):
+        # Also when Flickterm quits. The setting changes only after this.
+        if SUPPORTED:
+            GLib.idle_add(self.remove_if_off)
+
+    def remove_if_off(self):
+        if "vimcontrols" not in Gio.Settings.new("io.github.mfat.flickterm").get_strv("enabled-plugins"):
+            try:
+                if self.ours() is not None:
+                    self.target.unlink()
+            except OSError as error:
+                print("Vim Controls: not removed:", error, flush=True)
+        return GLib.SOURCE_REMOVE
 
 
 # Menu order, and that of the actions in flickterm.vim. The bottom bar gets
@@ -92,6 +72,7 @@ COMMANDS = (
     ("select-all", "Select All", None, False),
     ("copy", "Copy", None, False),
     ("paste", "Paste", None, False),
+    ("find", "Find", None, False),
     ("next-match", "Next Match", None, False),
     ("previous-match", "Previous Match", None, False),
     ("clear-highlighting", "Clear Highlighting", None, False),
@@ -106,7 +87,7 @@ COMMANDS = (
 class VimControls(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.timer = self.server = self.peer = None
-        if os.getenv("XDG_RUNTIME_DIR") and hasattr(socket, "SO_PEERCRED"):
+        if SUPPORTED:
             self.watch_program(["vim", "vi", "view", "vimdiff", "vim.basic", "vim.gtk3", "vim.nox"], "Vim", self.attach)
 
     def do_unload(self, window):
