@@ -124,9 +124,12 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         # The tab bar, with one tab.
         tabs = find(window, Adw.TabBar)
         settings = Gio.Settings.new("io.github.mfat.flickterm")
+        header = find(window, Adw.HeaderBar)
         yield "one tab has a tab bar", tabs.get_tabs_revealed
+        yield "and the header no title", lambda: not header.get_show_title() and window.get_title()
         settings.set_boolean("always-show-tab-bar", False)
         yield "it can be hidden", lambda: not tabs.get_tabs_revealed()
+        yield "then the header has the title", header.get_show_title
         settings.reset("always-show-tab-bar")
         yield "and shown again", tabs.get_tabs_revealed
 

@@ -1939,6 +1939,9 @@ flick_window_init (FlickWindow *self)
   adw_tab_bar_set_view (bar, self->view);
   adw_tab_bar_set_autohide (bar, FALSE);   /* unless set otherwise: flick_window_new() */
   self->tab_bar = bar;
+  /* The tabs have the titles: the header has one only without them. */
+  g_object_bind_property (bar, "tabs-revealed", self->header, "show-title",
+                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
 
   GtkWidget *toolbar = adw_toolbar_view_new ();
   self->toolbar = ADW_TOOLBAR_VIEW (toolbar);
