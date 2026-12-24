@@ -363,6 +363,8 @@ show_themes (GtkPopover *popover, GSettings *settings)
   gtk_grid_view_set_max_columns (GTK_GRID_VIEW (grid), 3);
   gtk_grid_view_set_single_click_activate (GTK_GRID_VIEW (grid), TRUE);
   gtk_search_entry_set_placeholder_text (GTK_SEARCH_ENTRY (search), _("Search themes"));
+  /* It keeps Escape to itself. */
+  g_signal_connect_object (search, "stop-search", G_CALLBACK (gtk_popover_popdown), popover, G_CONNECT_SWAPPED);
   g_object_bind_property (search, "text", filter, "search", G_BINDING_DEFAULT);
   gtk_widget_set_size_request (scroll, 360, 300);
   gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), grid);

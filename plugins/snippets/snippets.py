@@ -56,7 +56,8 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
         self.window = window
         self.popover = Gtk.Popover()
         self.menu = Gtk.MenuButton(icon_name="view-list-symbolic", tooltip_text="Snippets", popover=self.popover)
-        self.popover.connect("show", self.show_list)
+        self.editing = False
+        self.popover.connect("show", self.on_show)
         self.add_controls(self.menu, None)
         self.add_action("show", "Show Snippets", None, lambda *_: self.menu.popup())
         window.flickterm_snippet_picker = self.show_list
@@ -64,7 +65,14 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
     def do_unload(self, window):
         del window.flickterm_snippet_picker
 
+    def on_show(self, popover):
+        # A click elsewhere closes the editor too: what was typed stays.
+        if not self.editing:
+            self.show_list(popover)
+
     def show_list(self, popover, insert=None):
+        if popover == self.popover:
+            self.editing = False
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=340)
         popover.set_child(box)
         try:
@@ -97,8 +105,7 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
                 rows.remove(rows.get_first_child())
             query = search.get_text().casefold()
             folder = None
-            for index, item in sorted(enumerate(items), key=lambda pair: (
-                    pair[1]["folder"].casefold(), pair[1]["name"].casefold())):
+            for item in sorted(items, key=lambda i: (i["folder"].casefold(), i["name"].casefold())):
                 if query not in " ".join(item[k] for k in ("name", "folder", "command")).casefold():
                     continue
                 if item["folder"] != folder:
@@ -115,23 +122,25 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
                 if not insert:
                     row.append(button("media-playback-start-symbolic", "Run snippet", lambda _, i=item: use(i, True)))
                     row.append(button("document-edit-symbolic", "Edit snippet",
-                                      lambda _, n=index: self.edit(items, n)))
+                                      lambda _, i=item: self.edit(i)))
                 rows.append(row)
             if not rows.get_first_child():
                 rows.append(Gtk.Label(label="No matches" if items else "No saved snippets"))
 
         search.connect("search-changed", fill)
+        search.connect("stop-search", lambda _: popover.popdown())   # it keeps Escape to itself
         fill()
         status = Gtk.Label(visible=False)
         box.append(status)
         if not insert:
             new = Gtk.Button(label="New Snippet")
-            new.connect("clicked", lambda _: self.edit(items))
+            new.connect("clicked", lambda _: self.edit())
             box.append(new)
         search.grab_focus()
 
-    def edit(self, items, index=None):
-        item = items[index] if index is not None else dict(name="", folder="", command="")
+    def edit(self, original=None):
+        self.editing = True
+        item = original or dict(name="", folder="", command="")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=340)
         name = Gtk.Entry(placeholder_text="Name", text=item["name"])
         folder = Gtk.Entry(placeholder_text="Folder (optional)", text=item["folder"])
@@ -147,33 +156,32 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
         box.append(actions)
 
         def commit(_, remove=False):
-            updated = items.copy()
-            if remove:
-                del updated[index]
-            else:
+            if not remove:
                 value = dict(name=name.get_text().strip(), folder=folder.get_text().strip(),
                              command=command.get_buffer().props.text)
                 if not value["name"] or not value["command"].strip():
                     error.set_text("Enter a name and a command.")
                     error.show()
                     return
-                if index is None:
-                    updated.append(value)
-                else:
-                    updated[index] = value
             try:
-                if read_commands() != items:
-                    error.set_text("Snippets changed in another window. Reopen the list.")
+                items = read_commands()   # as they are now: another window may have saved some
+                if original is None:
+                    items.append(value)
+                elif original not in items:
+                    error.set_text("This snippet was changed or deleted in another window.")
                     error.show()
                     return
-                save_commands(updated)
+                else:
+                    index = items.index(original)
+                    items[index:index + 1] = [] if remove else [value]
+                save_commands(items)
             except (OSError, ValueError):
                 error.set_text("Could not save snippets.")
                 error.show()
                 return
             self.show_list(self.popover)
 
-        if index is not None:
+        if original is not None:
             delete = Gtk.Button(label="Delete")
             delete.add_css_class("destructive-action")
             delete.connect("clicked", commit, True)

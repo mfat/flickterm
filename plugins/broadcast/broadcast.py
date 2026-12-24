@@ -13,6 +13,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window = window
         self.rows = {}
+        self.busy = set()   # left out because a program ran there, not by the user
         self.toggle = Gtk.ToggleButton(icon_name="network-transmit-symbolic", tooltip_text="Broadcast Command")
         self.bar = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6, margin_start=8, margin_end=8, visible=False)
         self.targets = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -57,11 +58,22 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         active = toggle.get_active()
         self.bar.set_visible(active)
         if active:
+            self.leave_out_busy()
             self.entry.grab_focus()
         else:
             terminal = Flickterm.window_get_active_terminal(self.window)
             if terminal:
                 Flickterm.terminal_focus(terminal)
+
+    def leave_out_busy(self):
+        """The command would go to the program there, not to a shell."""
+        for terminal, (check, _) in self.rows.items():
+            if Flickterm.terminal_is_busy(terminal):
+                if check.get_active():
+                    check.set_active(False)
+                    self.busy.add(terminal)
+            elif terminal in self.busy:
+                check.set_active(True)
 
     def pick(self, popover):
         picker = getattr(self.window, "flickterm_snippet_picker", None)
@@ -77,23 +89,31 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
     def do_terminal_added(self, window, terminal):
         title = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
         check = Gtk.CheckButton(child=title, active=not self.toggle.get_active())
-        check.connect("toggled", self.update)
+        check.connect("toggled", self.chosen, terminal)
         self.targets.append(check)
 
         def rename(*_):
             title.set_label(Flickterm.terminal_get_title(terminal) or "Terminal")
 
-        self.rows[terminal] = (check, terminal.connect("notify::title", rename))
+        # Without a title of its own, it is called after its folder.
+        self.rows[terminal] = (check, [terminal.connect(f"notify::{name}", rename)
+                                       for name in ("title", "current-directory-uri")])
         rename()
         self.update()
 
     def do_terminal_removed(self, window, terminal):
+        self.busy.discard(terminal)
         row = self.rows.pop(terminal, None)
         if row:
-            check, handler = row
-            terminal.disconnect(handler)
+            check, handlers = row
+            for handler in handlers:
+                terminal.disconnect(handler)
             self.targets.remove(check)
             self.update()
+
+    def chosen(self, _check, terminal):
+        self.busy.discard(terminal)
+        self.update()
 
     def selected(self):
         return [term for term, (check, _) in self.rows.items() if check.get_active()]
@@ -105,10 +125,14 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         self.send.set_sensitive(bool(count and self.entry.get_buffer().props.text.strip()))
 
     def on_key(self, controller, key, code, state):
+        enter = key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not state & Gdk.ModifierType.SHIFT_MASK
+        # An input method may use them, to accept or cancel what it composes.
+        if (enter or key == Gdk.KEY_Escape) and self.entry.im_context_filter_keypress(controller.get_current_event()):
+            return True
         if key == Gdk.KEY_Escape:
             self.toggle.set_active(False)
             return True
-        if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not state & Gdk.ModifierType.SHIFT_MASK:
+        if enter:
             self.run()
             return True
         return False

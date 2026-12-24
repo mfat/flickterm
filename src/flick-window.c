@@ -398,11 +398,29 @@ flick_window_keep_focus (FlickWindow *self,
   gtk_widget_grab_focus (target);
 }
 
+/* A header button's menu has closed: back to the terminal. */
+static void
+on_menu_closed (GtkPopover *popover, FlickWindow *self)
+{
+  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+  if (page != NULL)
+    flick_window_keep_focus (self, gtk_widget_get_parent (GTK_WIDGET (popover)), adw_tab_page_get_child (page));
+}
+
+static void
+watch_menu (FlickWindow *self, GtkWidget *button)
+{
+  GtkPopover *popover = GTK_IS_MENU_BUTTON (button) ? gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)) : NULL;
+  if (popover != NULL)
+    g_signal_connect_object (popover, "closed", G_CALLBACK (on_menu_closed), self, 0);
+}
+
 void
 flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar)
 {
   gtk_box_append (GTK_BOX (self->plugin_buttons), button);
   gtk_widget_set_visible (self->plugin_buttons, TRUE);
+  watch_menu (self, button);
   if (bar != NULL)
     gtk_box_append (GTK_BOX (self->plugin_bars), bar);
 }
@@ -1513,14 +1531,6 @@ build_style_switcher (void)
   return box;
 }
 
-static void
-on_menu_closed (GtkPopover *popover, FlickWindow *self)
-{
-  AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
-  if (page != NULL)
-    flick_window_keep_focus (self, gtk_widget_get_parent (GTK_WIDGET (popover)), adw_tab_page_get_child (page));
-}
-
 static GtkWidget *
 build_menu_button (FlickWindow *self)
 {
@@ -1563,8 +1573,7 @@ build_menu_button (FlickWindow *self)
   gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (menu));
   gtk_popover_menu_add_child (GTK_POPOVER_MENU (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button))),
                               build_style_switcher (), "style-switcher");
-  g_signal_connect_object (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)), "closed",
-                           G_CALLBACK (on_menu_closed), self, 0);
+  watch_menu (self, button);
   gtk_menu_button_set_primary (GTK_MENU_BUTTON (button), TRUE);
   gtk_widget_set_tooltip_text (button, _("Main Menu"));
   return button;
@@ -1780,7 +1789,11 @@ flick_window_new (FlickApplication   *app,
 
   GSettings *settings = flick_application_get_settings (app);
   if (settings != NULL)
-    adw_header_bar_pack_end (self->header, flick_theme_button_new (settings));
+    {
+      GtkWidget *theme = flick_theme_button_new (settings);
+      adw_header_bar_pack_end (self->header, theme);
+      watch_menu (self, theme);
+    }
 
   self->env = g_strdupv ((char **) envp);
   self->cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());

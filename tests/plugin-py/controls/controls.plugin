@@ -1,0 +1,8 @@
+[Plugin]
+Module=controls
+Loader=python
+Name=Controls
+Description=Tries the header's buttons.
+Version=1.0
+Authors=Tester
+X-Flickterm-Api=3

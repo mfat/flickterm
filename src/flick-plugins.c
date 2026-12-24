@@ -387,7 +387,10 @@ flick_plugins_start (FlickApplication *app,
 
   g_autoptr (GVariant) chosen = settings ? g_settings_get_user_value (settings, "enabled-plugins") : NULL;
   g_autofree char *bundled = g_build_filename (plugins_dir, "snippets", "snippets.plugin", NULL);
-  gboolean defaults = settings != NULL && chosen == NULL && g_file_test (bundled, G_FILE_TEST_IS_REGULAR);
+  /* Not over a default of the system's (a distribution's, an administrator's). */
+  gboolean defaults = settings != NULL && chosen == NULL && enabled[0] == NULL
+                      && g_settings_is_writable (settings, "enabled-plugins")
+                      && g_file_test (bundled, G_FILE_TEST_IS_REGULAR);
 
   if (engine != NULL || (!force && !defaults && (enabled == NULL || enabled[0] == NULL)))
     return;
