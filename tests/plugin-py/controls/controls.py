@@ -96,10 +96,12 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the buttons are at the right", lambda: all(
             b.get_mapped() and b.compute_point(window, Graphene.Point())[1].x > window.get_width() / 2
             for b in buttons.values())
+        yield "always in the same order", lambda: buttons["theme"].get_next_sibling() == buttons["broadcast"] \
+            and buttons["broadcast"].get_next_sibling() == buttons["snippets"]
         icons = Gtk.IconTheme.get_for_display(window.get_display())
         yield "their icons come with Flickterm", lambda: all(
             icons.lookup_icon(b.get_icon_name(), None, 16, 1, Gtk.TextDirection.LTR, 0).get_file().get_uri()
-            .startswith("resource:///io/github/mfat/flickterm/") for b in (snippets.menu, broadcast.toggle))
+            .startswith("resource:///io/github/mfat/flickterm/") for b in buttons.values())
         for name, button in buttons.items():
             action = f"win.header-button.{name}"
             window.activate_action(action, None)

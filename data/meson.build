@@ -18,7 +18,8 @@ install_data(app_id + '.gschema.xml', install_dir: get_option('datadir') / 'glib
 # Compiled in the build tree too, for "meson devenv -C build flickterm".
 gnome.compile_schemas(depend_files: files(app_id + '.gschema.xml'))
 meson.add_devenv({'GSETTINGS_SCHEMA_DIR': meson.current_build_dir(),
-                  'GI_TYPELIB_PATH': meson.project_build_root() / 'plugin-api'})
+                  'GI_TYPELIB_PATH': meson.project_build_root() / 'plugin-api',
+                  'FLICKTERM_PLUGINS_DIR': meson.project_source_root() / 'plugins'})
 
 install_data('icons' / app_id + '.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')

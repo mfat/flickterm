@@ -19,6 +19,8 @@ env.set('G_DEBUG', 'fatal-criticals')   # one that is only printed is easily mis
 env.set('GSETTINGS_BACKEND', 'memory')   # never the user's settings
 # Nor an installed flickterm's schema, which may lack this one's keys.
 env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
+# Nor plugins installed from this tree before: the tests bring their own.
+env.set('FLICKTERM_PLUGINS_DIR', meson.current_build_dir() / 'no-plugins')
 vt_prefix = libghostty_vt.get_variable(pkgconfig: 'prefix')
 if host_machine.system() == 'windows'
   env.prepend('PATH', vt_prefix / 'bin')

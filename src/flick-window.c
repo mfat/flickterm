@@ -482,6 +482,13 @@ on_header_button_state (GSimpleAction *action, GVariant *state, gpointer data)
   g_settings_set_strv (settings, "hidden-header-buttons", (const char * const *) now);
 }
 
+/* The theme first, then the plugins by name: plugins load in any order. */
+static gboolean
+header_button_before (const char *id, const char *other)
+{
+  return !g_str_equal (other, "theme") && (g_str_equal (id, "theme") || strcmp (id, other) < 0);
+}
+
 static void
 add_header_button (FlickWindow *self, GtkWidget *button, const char *id, const char *title)
 {
@@ -494,9 +501,25 @@ add_header_button (FlickWindow *self, GtkWidget *button, const char *id, const c
       g_autofree char *detailed = g_strconcat ("win.", name, NULL);
       g_signal_connect (action, "change-state", G_CALLBACK (on_header_button_state), NULL);
       g_action_map_add_action (G_ACTION_MAP (self), G_ACTION (action));
-      g_menu_append (self->header_menu, title, detailed);
+      int n = g_menu_model_get_n_items (G_MENU_MODEL (self->header_menu)), at = 0;
+      for (; at < n; at++)
+        {
+          g_autofree char *other = NULL;
+          g_menu_model_get_item_attribute (G_MENU_MODEL (self->header_menu), at, G_MENU_ATTRIBUTE_ACTION, "s", &other);
+          if (header_button_before (id, other + strlen ("win.header-button.")))
+            break;
+        }
+      g_menu_insert (self->header_menu, at, title, detailed);
     }
-  gtk_box_append (GTK_BOX (self->header_buttons), button);
+  GtkWidget *before = NULL;
+  for (GtkWidget *other = gtk_widget_get_first_child (self->header_buttons); other != NULL;
+       other = gtk_widget_get_next_sibling (other))
+    {
+      if (header_button_before (id, header_button_id (other)))
+        break;
+      before = other;
+    }
+  gtk_box_insert_child_after (GTK_BOX (self->header_buttons), button, before);
   watch_menu (self, button);
   if (GTK_IS_MENU_BUTTON (button))
     g_signal_connect_object (button, "notify::active", G_CALLBACK (update_header_buttons), self, G_CONNECT_SWAPPED);

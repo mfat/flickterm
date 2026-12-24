@@ -22,6 +22,8 @@ To run it without installing:
 meson devenv -C build ./src/flickterm --gapplication-app-id=io.github.mfat.flickterm.Test
 ```
 
+It uses the plugins of the source tree, not installed ones.
+
 The separate application ID matters if Flickterm is already running: without
 it, the running one opens the window.
 

@@ -383,7 +383,10 @@ flick_plugins_start (FlickApplication *app,
   g_auto (GStrv) enabled = settings != NULL ? g_settings_get_strv (settings, "enabled-plugins") : NULL;
   g_autofree char *user_dir = NULL;
   g_autofree char *typelib_dir = flick_bundle_installed_path (PRIVATE_TYPELIB_DIR);
-  g_autofree char *plugins_dir = flick_bundle_installed_path (PLUGINS_DIR);
+  /* Set in the build tree (meson devenv, the tests): the plugins as they are
+   * there, and its typelib, not what was once installed from it. */
+  const char *tree = g_getenv ("FLICKTERM_PLUGINS_DIR");
+  g_autofree char *plugins_dir = tree != NULL ? g_strdup (tree) : flick_bundle_installed_path (PLUGINS_DIR);
 
   g_autoptr (GVariant) chosen = settings ? g_settings_get_user_value (settings, "enabled-plugins") : NULL;
   g_autofree char *bundled = g_build_filename (plugins_dir, "snippets", "snippets.plugin", NULL);
@@ -397,7 +400,8 @@ flick_plugins_start (FlickApplication *app,
 
   /* Python plugins import "Flickterm", whose typelib is flickterm's own:
    * in the build tree (meson devenv sets it) or installed privately. */
-  flick_bundle_setup_plugins (typelib_dir);
+  if (tree == NULL)
+    flick_bundle_setup_plugins (typelib_dir);
 
   engine = peas_engine_get_default ();
   peas_engine_enable_loader (engine, "python");

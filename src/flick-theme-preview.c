@@ -386,7 +386,7 @@ flick_theme_button_new (GSettings *settings)
 {
   GtkWidget *button = gtk_menu_button_new ();
   GtkWidget *popover = gtk_popover_new ();
-  gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "applications-graphics-symbolic");
+  gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "flickterm-brush-monitor-symbolic");
   gtk_widget_set_tooltip_text (button, _("Terminal Theme"));
   gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
   g_signal_connect_object (popover, "show", G_CALLBACK (show_themes), settings, 0);

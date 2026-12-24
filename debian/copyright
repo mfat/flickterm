@@ -20,7 +20,8 @@ Copyright: 2011 to present Mark Badolato and the iTerm2-Color-Schemes contributo
 License: Expat
  See data/themes/LICENSE.
 
-Files: data/icons/actions/*
+Files: data/icons/actions/flickterm-modifier-key-symbolic.svg
+       data/icons/actions/flickterm-radio-wave-symbolic.svg
 Copyright: Jakub Steiner
 License: CC0-1.0
 
