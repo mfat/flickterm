@@ -157,7 +157,9 @@ update this file when one is made.
   by default: the bar uses terminal rows, so every split would change its
   height as the focus moves between programs. The bundled Vim integration is opt-in on native Linux,
   and turning it on is all the setup: its companion is installed, updated and
-  removed with the plugin, never over a file that is not Flickterm's.
+  removed with the plugin, never over a file that is not Flickterm's. Its
+  options must have Vim's own names (Write, Quit, Yank, Put), not those of
+  other editors.
 - **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), on by
   default, beside Folders. It does all that
   Folders does and does not need it: a copy of its code, as plugins cannot

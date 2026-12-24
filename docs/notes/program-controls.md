@@ -46,6 +46,12 @@ In particular, never send an edit to a shell that has replaced an editor.
 
 ## Vim
 
+**Every option must have Vim's own name**: Write, Quit, Yank and Put, not
+Save, Close, Copy and Paste. Name a new one after its Vim command. Where Vim
+has no name for it, use the words of Vim's help or its graphical version's
+menus (Select All, Next Match). This goes for the menu, the bottom bar, the
+palette and the guide.
+
 The [plugin](../../plugins/vimcontrols/vimcontrols.py) creates a temporary
 Unix socket for the foreground PID in the user's runtime directory on
 native Linux. The [companion](../../plugins/vimcontrols/flickterm.vim)
