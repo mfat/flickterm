@@ -643,6 +643,18 @@ on_paste_response (GObject *source, GAsyncResult *result, gpointer data)
   g_free (paste);
 }
 
+static void
+on_question_ready (GtkEventControllerFocus *controller, gpointer data)
+{
+  g_debug ("paste: question ready");   /* for the tests: it takes keys now */
+}
+
+static void
+on_question_gone (GtkWidget *dialog, gpointer data)
+{
+  g_debug ("paste: question gone");   /* and faded out: clicks reach the terminal */
+}
+
 static gboolean
 on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self)
 {
@@ -694,6 +706,10 @@ on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self
   g_set_weak_pointer (&paste->pane, self);
   paste->text = g_strdup (text);
   g_set_weak_pointer (&self->paste_question, dialog);
+  GtkEventController *focus = gtk_event_controller_focus_new ();
+  g_signal_connect (focus, "enter", G_CALLBACK (on_question_ready), NULL);
+  gtk_widget_add_controller (GTK_WIDGET (dialog), focus);
+  g_signal_connect (dialog, "unmap", G_CALLBACK (on_question_gone), NULL);
   g_debug ("paste: asking");
   adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL, on_paste_response, paste);
   return TRUE;

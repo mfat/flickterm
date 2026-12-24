@@ -63,12 +63,20 @@ def main() -> int:
     def type_text(text: str) -> None:
         xdo("type", "--delay", "15", text)
 
-    def palette(text: str, *keys: str) -> None:
+    def open_palette() -> None:
+        ready = log().count("palette ready")
         xdo("key", "ctrl+shift+p")
-        time.sleep(0.7)
+        wait_for(lambda: log().count("palette ready") > ready)
+
+    def close_with(*keys: str) -> None:
+        closed = log().count("dialog closed")
+        xdo("key", *keys)
+        wait_for(lambda: log().count("dialog closed") > closed)
+
+    def palette(text: str, *keys: str) -> None:
+        open_palette()
         type_text(text)
-        time.sleep(0.4)
-        xdo("key", *keys, "Return")
+        close_with(*keys, "Return")
 
     def ran(action: str, times: int = 1) -> bool:
         return wait_for(lambda: log().count(f"palette: {action}\n") == times)
@@ -83,8 +91,7 @@ def main() -> int:
         window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
         xdo("windowfocus", "--sync", window)   # or the first keys are lost
         title = lambda: xdo("getwindowname", window)
-        wait_for(lambda: title() == "first")
-        time.sleep(1)
+        wait_for(lambda: title() == "first" and "window has the keyboard" in log(), 20)
 
         palette("scr top")
         check("words in any part of the title find a command", ran("win.scroll-top"))
@@ -106,22 +113,17 @@ def main() -> int:
         check("Page Down goes to the end", ran(downs, 2))
         palette("scroll", "Next", "Prior")
         check("Page Up back to the start", ran("win.scroll-top", 2))
-        xdo("key", "ctrl+shift+p")
-        time.sleep(0.7)
+        open_palette()
         type_text("scroll")
         xdo("key", "Tab")
         type_text(" down")
-        time.sleep(0.4)
-        xdo("key", "KP_Enter")
+        close_with("KP_Enter")
         check("typing goes on after moving; the keypad's Enter runs it", ran(downs, 3))
 
-        xdo("key", "ctrl+shift+p")
-        time.sleep(0.7)
+        open_palette()
         type_text("nothing like it")
         xdo("key", "Return")   # nothing to run
-        time.sleep(0.3)
-        xdo("key", "ctrl+shift+p")   # its own shortcut closes it
-        time.sleep(0.7)
+        close_with("ctrl+shift+p")   # its own shortcut closes it
         type_text("back")
         xdo("key", "Return")
         check("closed by its shortcut, the keyboard is the terminal's again", wait_for(lambda: title() == "got back"))
@@ -129,30 +131,25 @@ def main() -> int:
         if shutil.which("xclip"):
             subprocess.run(["xclip", "-i", "-selection", "clipboard"], input="oops", text=True, timeout=10,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            xdo("key", "ctrl+shift+p")
-            time.sleep(0.7)
+            open_palette()
             xdo("key", "ctrl+shift+v")
-            time.sleep(0.5)
-            xdo("key", "Escape")
-            time.sleep(0.7)
+            close_with("Escape")
             xdo("key", "Return")
             check("the window's shortcuts wait while it is open", wait_for(lambda: title() == "got")
                   or title() == "got ")
 
-        palette("equalize")
-        time.sleep(0.5)
+        open_palette()
+        type_text("equalize")
+        xdo("key", "Return")
+        close_with("Escape")
         check("without a split, nothing for splits", "palette: win.equalize" not in log())
-        xdo("key", "Escape")
-        time.sleep(0.5)
 
         palette("find")
         check("Find runs", ran("win.find"))
-        time.sleep(0.5)
         type_text("line 42")
         check("and has the keyboard", wait_for(lambda: 'find: "line 42" found' in log()))
         found = log().count('find: "line 42" found')
         xdo("key", "Escape")
-        time.sleep(0.5)
         palette("find next")
         check("Find Next goes on with the same text", ran("win.find-next")
               and wait_for(lambda: log().count('find: "line 42"') > found))
