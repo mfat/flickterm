@@ -156,9 +156,9 @@ def main() -> int:
             ["gsettings", "set", "io.github.mfat.flickterm", key, value], env=env, check=True))
 
     def drag() -> None:
-        xdotool("mousemove", "40", "70", "mousedown", "1")
+        xdotool("mousemove", "40", "110", "mousedown", "1")
         for x in (120, 200, 300):
-            xdotool("mousemove", str(x), "70")
+            xdotool("mousemove", str(x), "110")
         xdotool("mouseup", "1")
 
     with open(os.path.join(home, "pasted.py"), "w") as handle:

@@ -84,6 +84,11 @@ through it. Preferences has an alternative that uses XWayland.
 It slides in and out. To stop that, turn off animations in your desktop's
 settings.
 
+## Tab bar
+
+To hide the tab bar while there is only one tab, turn off Preferences >
+Appearance > Always Show Tab Bar.
+
 ## Header buttons
 
 The buttons for themes, snippets and broadcast are at the right of the header.

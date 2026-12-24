@@ -303,6 +303,9 @@ appearance_page (GSettings *settings)
     choice_row (settings, "cursor-shape", _("Cursor Shape"), shapes, shape_labels, FALSE),
     switch_row (settings, "cursor-blink", _("Blinking Cursor"), NULL),
     NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Tabs"),
+    switch_row (settings, "always-show-tab-bar", _("Always Show Tab Bar"), NULL),
+    NULL)));
   return page;
 }
 

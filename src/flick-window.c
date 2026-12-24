@@ -22,6 +22,7 @@ struct _FlickWindow
   GtkWidget *focus_not_in, *focus_target;   /* weak: flick_window_keep_focus() */
   guint focus_id;
   AdwToolbarView *toolbar;
+  AdwTabBar *tab_bar;
   GtkWidget *header_buttons, *plugin_bars;
   GMenu *header_menu;          /* which of the header buttons show */
 
@@ -417,6 +418,40 @@ on_menu_closed (GtkPopover *popover, FlickWindow *self)
     flick_window_keep_focus (self, gtk_widget_get_parent (GTK_WIDGET (popover)), adw_tab_page_get_child (page));
 }
 
+/* The header is all the way in (it slides). */
+static gboolean
+header_in_place (FlickWindow *self)
+{
+  graphene_point_t top;
+  return gtk_widget_get_mapped (GTK_WIDGET (self->header))
+         && gtk_widget_compute_point (GTK_WIDGET (self->header), GTK_WIDGET (self), &GRAPHENE_POINT_INIT (0, 0), &top)
+         && top.y >= 0;
+}
+
+static gboolean
+run_waiting_action (GtkWidget *window, GdkFrameClock *clock, gpointer name)
+{
+  FlickWindow *self = FLICK_WINDOW (window);
+
+  if (self->fullscreen && !header_in_place (self))
+    return G_SOURCE_CONTINUE;
+  g_action_group_activate_action (G_ACTION_GROUP (self), name, NULL);
+  return G_SOURCE_REMOVE;
+}
+
+/* In full screen, a menu opened from a header that is hidden would be off
+ * the screen, and close at once: TRUE if @action runs again once the header
+ * has come in. */
+gboolean
+flick_window_run_with_header (FlickWindow *self, const char *action)
+{
+  if (!self->fullscreen || header_in_place (self))
+    return FALSE;
+  reveal_bars (self);
+  gtk_widget_add_tick_callback (GTK_WIDGET (self), run_waiting_action, g_strdup (action), g_free);
+  return TRUE;
+}
+
 static void
 watch_menu (FlickWindow *self, GtkWidget *button)
 {
@@ -473,6 +508,21 @@ update_header_buttons (FlickWindow *self)
       any = any || shown;
     }
   gtk_widget_set_visible (self->header_buttons, any);
+}
+
+/* @button for a moment, if it is hidden: its menu is about to open. */
+void
+flick_window_show_control (FlickWindow *self, GtkWidget *button, gboolean show)
+{
+  if (gtk_widget_get_parent (button) != self->header_buttons)
+    return;
+  if (!show)
+    update_header_buttons (self);
+  else
+    {
+      gtk_widget_set_visible (button, TRUE);
+      gtk_widget_set_visible (self->header_buttons, TRUE);
+    }
 }
 
 /* Into the setting, which every window follows. */
@@ -1887,7 +1937,8 @@ flick_window_init (FlickWindow *self)
   g_signal_connect (tab_clicks, "event", G_CALLBACK (on_tab_bar_event), self);
   gtk_widget_add_controller (GTK_WIDGET (bar), tab_clicks);
   adw_tab_bar_set_view (bar, self->view);
-  adw_tab_bar_set_autohide (bar, TRUE);
+  adw_tab_bar_set_autohide (bar, FALSE);   /* unless set otherwise: flick_window_new() */
+  self->tab_bar = bar;
 
   GtkWidget *toolbar = adw_toolbar_view_new ();
   self->toolbar = ADW_TOOLBAR_VIEW (toolbar);
@@ -1948,6 +1999,8 @@ flick_window_new (FlickApplication   *app,
   GSettings *settings = flick_application_get_settings (app);
   if (settings != NULL)
     {
+      g_settings_bind (settings, "always-show-tab-bar", self->tab_bar, "autohide",
+                       G_SETTINGS_BIND_GET | G_SETTINGS_BIND_INVERT_BOOLEAN);
       add_header_button (self, flick_theme_button_new (settings), "theme", _("Terminal Theme"));
       g_signal_connect_object (settings, "changed::hidden-header-buttons",
                                G_CALLBACK (update_header_buttons), self, G_CONNECT_SWAPPED);

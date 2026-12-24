@@ -56,6 +56,7 @@ update this file when one is made.
 - libadwaita header bar (as now).
 - The theme button and plugins' buttons are at the right of the header, shown
   until hidden in the main menu (Header Buttons), as sshPilot's View menu does.
+- The tab bar shows with one tab too, unless turned off (always-show-tab-bar).
 - Icons that icon themes lack are compiled in, under names of our own.
 - **Tabs and splits** (horizontal and vertical splits inside a tab). Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the

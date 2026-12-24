@@ -85,7 +85,7 @@ def main() -> int:
             ["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout.split())
         x0, y0 = int(geometry["X"]), int(geometry["Y"])
         says.ready()
-        on_url, on_text = (x0 + 130, y0 + 62), (x0 + 40, y0 + 102)
+        on_url, on_text = (x0 + 130, y0 + 102), (x0 + 40, y0 + 142)
 
         xdo("mousemove", *map(str, on_url))
         xdo("click", "3")

@@ -10,12 +10,13 @@ import time
 
 import gi
 
+gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("GdkX11", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, Gdk, GdkX11, Gio, GLib, GObject, Graphene, Gtk  # noqa: E402,F401
+from gi.repository import Adw, Flickterm, Gdk, GdkX11, Gio, GLib, GObject, Graphene, Gtk  # noqa: E402,F401
 
 
 def say(text):
@@ -120,6 +121,15 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             yield f"{name} is back", button.get_mapped
         yield "the terminal has the focus still", self.in_terminal
 
+        # The tab bar, with one tab.
+        tabs = find(window, Adw.TabBar)
+        settings = Gio.Settings.new("io.github.mfat.flickterm")
+        yield "one tab has a tab bar", tabs.get_tabs_revealed
+        settings.set_boolean("always-show-tab-bar", False)
+        yield "it can be hidden", lambda: not tabs.get_tabs_revealed()
+        settings.reset("always-show-tab-bar")
+        yield "and shown again", tabs.get_tabs_revealed
+
         # The theme button.
         clipboard = Gdk.Display.get_default().get_clipboard()
         clipboard.set_content(Gdk.ContentProvider.new_for_value("zenburn"))
@@ -178,12 +188,12 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         # In full screen, with the bars hidden.
         if window.get_display().get_screen().get_window_manager_name() != "unknown":
             window.fullscreen()
-            yield from self.run_fullscreen(snippets)
+            yield from self.run_fullscreen(snippets, buttons)
         else:
             say("no window manager: full screen left out")
         yield from self.run_broadcast(first, broadcast)
 
-    def run_fullscreen(self, snippets):
+    def run_fullscreen(self, snippets, buttons):
         window = self.window
         yield "the bars hide", lambda: window.is_fullscreen() and not snippets.menu.get_mapped()
         window.activate_action("win.plugin.snippets.show", None)
@@ -191,6 +201,12 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "and take keys", lambda: self.focus_in(Gtk.SearchEntry, snippets.popover)
         keys("key", "Escape")
         yield "closed, the bars hide again", lambda: self.in_terminal() and not snippets.menu.get_mapped()
+        window.activate_action("win.header-button.snippets", None)
+        window.activate_action("win.plugin.snippets.show", None)
+        yield "with its button hidden, too", lambda: self.focus_in(Gtk.SearchEntry, snippets.popover)
+        keys("key", "Escape")
+        yield "(closed again)", lambda: self.in_terminal() and not buttons["theme"].get_mapped()
+        window.activate_action("win.header-button.snippets", None)
         window.unfullscreen()
         yield "(out of full screen)", lambda: not window.is_fullscreen() and snippets.menu.get_mapped()
 

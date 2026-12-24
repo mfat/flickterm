@@ -50,6 +50,8 @@ void         flick_window_show_pane    (FlickWindow *self,
 void         flick_window_add_controls   (FlickWindow *self, GtkWidget *button, GtkWidget *bar,
                                           const char *id, const char *title);
 void         flick_window_remove_control (FlickWindow *self, GtkWidget *widget);
+void         flick_window_show_control   (FlickWindow *self, GtkWidget *button, gboolean show);
+gboolean     flick_window_run_with_header (FlickWindow *self, const char *action);
 void         flick_window_add_panel      (FlickWindow            *self,
                                           GtkWidget              *widget,
                                           const char             *title,

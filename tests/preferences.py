@@ -74,6 +74,8 @@ def main() -> int:
 
         search("right-click")
         check("search goes to a setting", wait_for(lambda: last("setting") == "Paste with Right-Click"))
+        search("tab bar")
+        check("the tab bar's too", wait_for(lambda: last("setting") == "Always Show Tab Bar"))
         search("SHORTC")
         check("and to a page, in any case", wait_for(lambda: last("page") == "Shortcuts"))
         search("work command")

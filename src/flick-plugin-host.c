@@ -290,16 +290,39 @@ action_name (Owned *owned, const char *name)
   return g_strconcat ("plugin.", module, ".", name, NULL);
 }
 
+/* The addin's header button with a menu, which its command may open. */
+static GtkWidget *
+header_menu (Owned *owned)
+{
+  for (guint i = 0; owned != NULL && i < owned->widgets->len; i++)
+    if (GTK_IS_MENU_BUTTON (owned->widgets->pdata[i]))
+      return owned->widgets->pdata[i];
+  return NULL;
+}
+
 static void
 on_action (GSimpleAction *action, GVariant *parameter, gpointer data)
 {
   Command *command = data;
+  Owned *owned = owned_by (command->addin);
+
+  g_autoptr (GtkWidget) menu = header_menu (owned);
+  if (menu != NULL)
+    {
+      g_object_ref (menu);
+      if (flick_window_run_with_header (owned->window, g_action_get_name (G_ACTION (action))))
+        return;
+      flick_window_show_control (owned->window, menu, TRUE);
+    }
   g_autoptr (GObject) addin = g_object_ref (G_OBJECT (command->addin));
   FlicktermWindowAddin *before = flick_plugin_host_enter (command->addin);
 
   g_debug ("plugin action: %s", g_action_get_name (G_ACTION (action)));
   command->callback (command->addin, command->data);
   flick_plugin_host_enter (before);
+  owned = owned_by (FLICKTERM_WINDOW_ADDIN (addin));   /* it can have been turned off */
+  if (menu != NULL && owned != NULL)
+    flick_window_show_control (owned->window, menu, FALSE);
 }
 
 static void

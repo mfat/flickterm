@@ -196,6 +196,11 @@
       <summary>Dropdown terminal height</summary>
       <description>Percent of the screen's height.</description>
     </key>
+    <key name="always-show-tab-bar" type="b">
+      <default>true</default>
+      <summary>Show the tab bar with a single tab too</summary>
+      <description>When off, the tab bar shows only with two tabs or more.</description>
+    </key>
     <key name="hidden-header-buttons" type="as">
       <default>[]</default>
       <summary>Buttons left out of the header bar</summary>
