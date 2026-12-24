@@ -103,7 +103,7 @@ plugins. You can turn each one off in Preferences > Plugins.
 - **Broadcast Command** opens a bar below the tabs. Check the list of
   terminals before sending. All terminals in this window start selected,
   except those running a program other than ssh when you open the bar.
-  Terminals opened while the bar is visible start unchecked. Type a command
+  Terminals opened later are selected too. Type a command
   or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
   the bar. Input goes to whichever program is running in each terminal.
 

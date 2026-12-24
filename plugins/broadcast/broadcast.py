@@ -28,12 +28,17 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         self.entry.add_controller(keys)
+        # One line high until there are more. Without a scrollbar, whose own
+        # least height is that of two.
         self.bar.append(Gtk.ScrolledWindow(child=self.entry, hexpand=True, propagate_natural_height=True,
-                                           max_content_height=100, has_frame=True, min_content_height=34))
+                                           max_content_height=100, has_frame=True,
+                                           hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                           vscrollbar_policy=Gtk.PolicyType.EXTERNAL))
         self.picker = Gtk.Popover()
         self.picker.connect("show", self.pick)
-        self.bar.append(Gtk.MenuButton(icon_name="flickterm-modifier-key-symbolic", tooltip_text="Snippets",
-                                       popover=self.picker))
+        self.snippets = Gtk.MenuButton(icon_name="flickterm-modifier-key-symbolic", tooltip_text="Snippets",
+                                       popover=self.picker)
+        self.bar.append(self.snippets)
         self.send = Gtk.Button()
         self.send.add_css_class("suggested-action")
         self.send.connect("clicked", self.run)
@@ -42,6 +47,8 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         close.add_css_class("flat")
         close.connect("clicked", lambda _: self.toggle.set_active(False))
         self.bar.append(close)
+        for button in (self.select, self.snippets, self.send, close):
+            button.set_valign(Gtk.Align.CENTER)   # not as high as several lines
         self.toggle.connect("toggled", self.toggled)
         self.add_controls(self.toggle, self.bar)
         self.add_action("show", "Broadcast Command", None, self.show_bar)
@@ -95,7 +102,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
 
     def do_terminal_added(self, window, terminal):
         title = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
-        check = Gtk.CheckButton(child=title, active=not self.toggle.get_active())
+        check = Gtk.CheckButton(child=title, active=True)
         check.connect("toggled", self.chosen, terminal)
         self.targets.append(check)
 

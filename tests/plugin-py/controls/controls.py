@@ -227,8 +227,20 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         broadcast.toggle.set_active(False)
         broadcast.toggle.set_active(True)
         yield "the user's own choice stays", lambda: broadcast.selected() == [first]
+        third = Flickterm.window_open_terminal(window, Flickterm.Place.TAB, None, None, None, None)
+        yield "one opened meanwhile is selected", lambda: set(broadcast.selected()) == {first, third}
+        Flickterm.terminal_close(third)
+        yield "and gone from the list when it closes", lambda: broadcast.selected() == [first]
+        broadcast.entry.grab_focus()
         yield "the command has the focus", lambda: window.get_focus() == broadcast.entry
         buffer = broadcast.entry.get_buffer()
+        height = broadcast.send.get_height()
+        whole = broadcast.send.measure(Gtk.Orientation.VERTICAL, -1)[0]   # with its padding
+        yield "the bar is one line high", lambda: broadcast.bar.get_height() <= whole + 4
+        buffer.set_text("one\ntwo\nthree")
+        yield "it grows with the command", lambda: broadcast.bar.get_height() > whole + 10
+        yield "its buttons do not", lambda: broadcast.send.get_height() == height
+        buffer.set_text("")
         keys("type", "--delay", "30", "echo ")
         yield "it takes text", lambda: buffer.props.text == "echo "
         released = keys("key", "--delay", "60", "ctrl+shift+u", "4", "1", "Return")   # composes an A
