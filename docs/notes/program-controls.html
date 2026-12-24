@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flickterm · Program controls</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #dce4e3; color: #203533; font: 15px system-ui }
+main { width: min(960px,94vw); padding: 32px 0 }
+h1 { font-size: 26px; margin: 6px 0 20px; letter-spacing: -.6px }
+small { font-weight: 700; letter-spacing: .14em; color: #426761 }
+article { background: #202125; color: #f8f8fa; border-radius: 14px; box-shadow: 0 14px 36px #253e4333 }
+header, footer, #controls { display: flex; align-items: center; gap: 4px }
+header { background: #323337; border-radius: 14px 14px 0 0; padding: 7px 14px; height: 50px }
+header > span { font-size: 21px; padding: 0 6px }
+#controls { position: relative; margin-left: auto; padding-right: 10px; border-right: 1px solid #ffffff30 }
+[hidden], #controls[hidden] { display: none }
+button { font: inherit; color: inherit; background: transparent; border: 0; padding: 8px 12px; border-radius: 8px; cursor: pointer }
+button:disabled { opacity: .43; cursor: default }
+button:enabled:hover, #menuButton { background: #ffffff15 }
+#menuButton { font-weight: 600 }
+#menu { position: absolute; top: 43px; right: 6px; z-index: 1; width: 214px; background: #38393e; border: 1px solid #ffffff1a; padding: 6px; border-radius: 12px; box-shadow: 0 6px 24px #0006 }
+#menu button { text-align: left; width: 100% }
+#numbers[aria-pressed="true"]::after { content: "✓"; float: right }
+hr { border: 0; border-top: 1px solid #ffffff20 }
+section { display: grid; grid-template-columns: 3fr 2fr; gap: 3px; background: #4c5057; border-radius: 0 0 14px 14px; overflow: hidden }
+.pane { min-width: 0; padding: 14px; background: #191c23; height: 340px; display: flex; flex-direction: column; font: 15px/1.55 monospace; cursor: text; overflow: hidden; color: #e4e8f0 }
+.pane:not(.active) { filter: brightness(.73) }
+.pane:focus-visible { outline: 2px solid #81bafa; outline-offset: -2px }
+pre { margin: 0; font: inherit }
+b { color: #8cdac1 }
+i { color: #929ab0; font-style: normal }
+em { color: #ffbf86; font-style: normal }
+strong { color: #b5a4ff }
+mark { background: #c0cbea; color: #191c23 }
+#status { margin-top: auto; background: #363d51; padding: 0 6px }
+#message { min-height: 1.55em }
+footer { gap: 8px; flex-wrap: wrap; margin-top: 24px }
+footer button { border: 1px solid #28484442; background: #ffffff55; font-weight: 550 }
+footer button:enabled:hover { background: white }
+p { line-height: 1.5 }
+@media (max-width: 690px) {
+  .quick { display: none }
+  section { grid-template-columns: 1fr }
+  .pane { height: 240px; font-size: 13px }
+  #shell { height: 104px }
+  #menu { right: -34px }
+}
+</style>
+<main>
+<small>FLICKTERM &nbsp; / &nbsp; INTERACTIVE PROPOSAL</small>
+<h1>Controls follow the focused pane</h1>
+<article>
+<header>
+  <span aria-hidden="true">＋</span>
+  <div style="flex:1"></div>
+  <div id="controls">
+    <button id="menuButton" aria-expanded="false" aria-controls="menu">Vim ▾</button>
+    <button class="quick" data-action="save">Save</button>
+    <button class="quick" data-action="undo" aria-label="Undo" title="Undo">↶</button>
+    <div id="menu" hidden>
+      <button data-action="save">Save</button>
+      <button data-action="undo">Undo</button>
+      <hr>
+      <button id="numbers" aria-pressed="true" data-action="numbers">Show Line Numbers</button>
+    </div>
+  </div>
+  <span aria-hidden="true">☰　×</span>
+</header>
+<section>
+  <div class="pane" id="editor" tabindex="0" aria-label="Editor pane">
+    <pre id="code"></pre>
+    <div id="status"></div>
+    <div id="message" role="status"></div>
+  </div>
+  <div class="pane" id="shell" tabindex="0" aria-label="Shell pane">
+    <pre><b>~/garden</b> $ ls
+<i>notes.md   seeds.md</i>
+
+<b>~/garden</b> $ <mark> </mark></pre>
+  </div>
+</section>
+</article>
+<footer>
+  <button id="mode"></button><button id="exit"></button><button id="reset">Reset demo</button>
+</footer>
+<p>Try Save, open the Vim menu, then select the shell. Switch modes to see which commands stay available. This demo runs entirely in memory.</p>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const editor = get('editor'), shell = get('shell'), menu = get('menu');
+let running, insert, edited, saved, numbers, active, message;
+function closeMenu() {
+  menu.hidden = true;
+  get('menuButton').setAttribute('aria-expanded', 'false');
+}
+function render() {
+  const enabled = running && active === editor && !insert;
+  get('controls').hidden = !running || active !== editor;
+  for (const pane of [editor, shell]) pane.classList.toggle('active', pane === active);
+  get('mode').disabled = !running || active !== editor;
+  get('mode').textContent = insert ? 'Return to Normal mode' : 'Enter Insert mode';
+  get('exit').textContent = running ? 'Simulate Vim exit' : 'Reopen Vim';
+  get('numbers').setAttribute('aria-pressed', String(numbers));
+  for (const button of document.querySelectorAll('[data-action]')) {
+    const action = button.dataset.action;
+    button.disabled = !enabled || (action === 'save' && edited === saved) || (action === 'undo' && !edited);
+  }
+  const lines = ['<strong># Spring garden</strong>', '', '<b>## This weekend</b>', '',
+    '- [x] Prepare beds', '- [ ] Plant peas' + (edited ? ' <em>by the fence</em>' : '') + '<mark> </mark>', '- [ ] Label herbs'];
+  get('code').innerHTML = running ? lines.map((line, i) =>
+    (numbers ? '<i> '+(i+1)+'  </i>' : '') + line).join('\n') : '<b>~/garden</b> $ <mark> </mark>';
+  get('status').hidden = !running;
+  get('status').textContent = 'notes.md' + (edited !== saved ? ' [+]' : '');
+  get('message').textContent = running ? (insert ? '-- INSERT --' : message) : '';
+}
+function select(pane) {
+  closeMenu();
+  active = pane;
+  render();
+  pane.focus();
+}
+function reset() {
+  running = edited = numbers = true;
+  saved = insert = false;
+  message = '';
+  select(editor);
+}
+for (const pane of [editor, shell]) {
+  pane.onfocus = () => { if (active !== pane) select(pane); };
+  pane.onclick = () => select(pane);
+}
+get('menuButton').onclick = () => {
+  menu.hidden = !menu.hidden;
+  get('menuButton').setAttribute('aria-expanded', String(!menu.hidden));
+};
+document.addEventListener('click', e => { if (!get('controls').contains(e.target)) closeMenu(); });
+for (const button of document.querySelectorAll('[data-action]')) {
+  button.onclick = () => {
+    if (!running || insert || active !== editor || button.disabled) return;
+    message = '';
+    switch (button.dataset.action) {
+      case 'save': saved = edited; message = '"notes.md" written'; break;
+      case 'undo': edited = false; message = '1 change undone'; break;
+      case 'numbers': numbers = !numbers; break;
+    }
+    select(editor);
+  };
+}
+get('mode').onclick = () => { insert = !insert; message = ''; select(editor); };
+get('exit').onclick = () => {
+  if (!running) return reset();
+  running = insert = false;
+  select(editor);
+};
+get('reset').onclick = reset;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') select(active); });
+reset();
+</script>
+</html>
