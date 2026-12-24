@@ -783,6 +783,32 @@ on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   update_bars (self);
 }
 
+static gboolean
+look_under_pointer (GtkWidget *window, GdkFrameClock *clock, gpointer data)
+{
+  gboolean *asked = data;
+
+  if (*asked)
+    {
+      g_debug ("dialog gone");   /* for the tests: a click reaches what is under the pointer */
+      return G_SOURCE_REMOVE;
+    }
+  *asked = TRUE;
+  gtk_widget_queue_allocate (window);
+  gdk_frame_clock_request_phase (clock, GDK_FRAME_CLOCK_PHASE_FLUSH_EVENTS);
+  return G_SOURCE_CONTINUE;
+}
+
+/* A dialog is off the screen. GTK can still take the pointer to be over the
+ * layer it was in, and a click before the mouse moves is lost. It looks again
+ * after a layout, but in a phase of the frame clock that without a compositor
+ * nothing asks for: ask for both. */
+static void
+on_dialog_gone (FlickWindow *self)
+{
+  gtk_widget_add_tick_callback (GTK_WIDGET (self), look_under_pointer, g_new0 (gboolean, 1), g_free);
+}
+
 /* A dialog has closed. It gives the focus back to what had it, but that can
  * be gone (a terminal whose program ended meanwhile): then it would end up
  * in the header bar. */
@@ -791,8 +817,14 @@ on_visible_dialog (FlickWindow *self, GParamSpec *pspec, gpointer data)
 {
   GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (self));
   AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
+  AdwDialog *dialog = adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self));
 
-  if (adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self)) != NULL || page == NULL)
+  if (dialog != NULL)
+    {
+      g_signal_handlers_disconnect_by_func (dialog, on_dialog_gone, self);   /* it can be seen again */
+      g_signal_connect_object (dialog, "unmap", G_CALLBACK (on_dialog_gone), self, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+    }
+  if (dialog != NULL || page == NULL)
     return;
   g_debug ("dialog closed");   /* for the tests: the terminal takes keys again */
   if (focus == NULL || !gtk_widget_is_ancestor (focus, GTK_WIDGET (self->view)))

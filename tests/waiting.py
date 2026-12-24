@@ -48,4 +48,4 @@ class Log:
         """Every key and click until now has been dealt with, and the terminal
         has the keyboard: the palette opens and closes again."""
         return self.then("palette ready", lambda: xdo("key", "ctrl+shift+p")) \
-            and self.then("dialog closed", lambda: xdo("key", "Escape"))
+            and self.then("dialog gone", lambda: xdo("key", "Escape"))

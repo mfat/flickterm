@@ -100,7 +100,7 @@ def main() -> int:
     def input_done() -> None:
         """Flickterm has seen every key and click until now: the palette opens and closes."""
         then("palette ready", lambda: xdotool("key", "ctrl+shift+p"))
-        then("dialog closed", lambda: xdotool("key", "Escape"))
+        then("dialog gone", lambda: xdotool("key", "Escape"))
 
     def held_title() -> str:
         """The title once it has stayed the same while 20 frames were due."""
