@@ -152,8 +152,8 @@ def main() -> int:
         xdo("key", "ctrl+f")
         says.then("preferences search: padding\n", lambda: xdo("type", "--delay", "10", "padding"))
         xdo("key", "Return")         # reveals the setting in a moment
-        says.then("preferences search closed", lambda: xdo("key", "Escape"))
-        says.then("preferences closed", lambda: xdo("key", "Escape"))
+        # The search, then the window.
+        says.then("preferences closed", lambda: xdo("key", "Escape", "Escape"))
         xdo("search", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         check("Preferences closed while a setting is being shown")
     except RuntimeError as error:

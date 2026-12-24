@@ -147,14 +147,12 @@ class Driver:
 
     def close_preferences(self) -> None:
         closed = self.log().count("preferences closed")
-        # The search first, if it is open, then the window.
-        self.says.then("preferences search closed", lambda: self.xdo("key", "ctrl+f", "Escape"))
-        # Again if something else took it.
-        for _ in range(3):
+        # The search first, if it is open, then the window. A message at the
+        # bottom of it takes one more.
+        self.xdo("key", "ctrl+f", "Escape", "Escape")
+        if not self.wait_for(lambda: self.log().count("preferences closed") > closed, 2):
             self.xdo("key", "Escape")
-            if self.wait_for(lambda: self.log().count("preferences closed") > closed, 2):
-                break
-            print("     Escape did not close Preferences", flush=True)
+            self.wait_for(lambda: self.log().count("preferences closed") > closed)
         self.focus()
 
     def setting(self, text: str, title: str) -> bool:

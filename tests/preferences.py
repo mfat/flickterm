@@ -95,9 +95,9 @@ def main() -> int:
         limits = [line for line in hints.splitlines() if "maximum size" in line]
         check("the window can be resized", "minimum size" in hints and not limits)
         open_windows = lambda: xdo("search", "--onlyvisible", "--name", "^Preferences$").split()
-        says.then("preferences search closed", lambda: xdo("key", "ctrl+f", "Escape"))   # the search first
-        says.then("preferences closed", lambda: xdo("key", "Escape"))
-        check("Escape closes it", wait_for(lambda: not open_windows()))
+        # The search first, and the window at once, not only when the search has slid away.
+        check("Escape closes it", says.then("preferences closed", lambda: xdo("key", "ctrl+f", "Escape", "Escape"))
+              and wait_for(lambda: not open_windows()))
         check("and Flickterm goes on", proc.poll() is None)
         # CI's containers have no accessibility bus, which GTK mentions.
         warnings = [line for line in log().splitlines() if "accessibility bus" not in line

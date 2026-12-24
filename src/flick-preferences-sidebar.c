@@ -276,6 +276,21 @@ on_find (GtkWidget *widget, GVariant *args, gpointer data)
   return TRUE;
 }
 
+/* The search bar slides away with the focus still in it, and its entry takes
+ * Escape until it has: the pages get the focus at once. */
+static void
+on_search_mode (GtkSearchBar *bar, GParamSpec *pspec, FlickPreferences *self)
+{
+  GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (self));
+  GtkListBoxRow *row = gtk_list_box_get_selected_row (self->sidebar);
+
+  if (gtk_search_bar_get_search_mode (bar) || focus == NULL || !gtk_widget_is_ancestor (focus, GTK_WIDGET (bar)))
+    return;
+  gtk_stack_set_visible_child_name (self->sidebar_stack, "pages");   /* the results' focus would go with them */
+  if (row != NULL)
+    gtk_widget_grab_focus (GTK_WIDGET (row));
+}
+
 static GtkWidget *
 scrolled (GtkWidget *child)
 {
@@ -305,6 +320,7 @@ build_sidebar (FlickPreferences *self)
   gtk_search_bar_set_child (self->search_bar, entry);
   gtk_search_bar_connect_entry (self->search_bar, self->search_entry);
   gtk_search_bar_set_key_capture_widget (self->search_bar, GTK_WIDGET (self));
+  g_signal_connect (self->search_bar, "notify::search-mode-enabled", G_CALLBACK (on_search_mode), self);
   g_signal_connect (entry, "search-changed", G_CALLBACK (on_search_changed), self);
   g_signal_connect (entry, "activate", G_CALLBACK (on_search_activate), self);
   g_signal_connect (keys, "key-pressed", G_CALLBACK (on_search_key), self);
@@ -375,13 +391,6 @@ on_visible_dialog (AdwWindow *window, GParamSpec *pspec, gpointer data)
     g_debug ("preferences dialog closed");
 }
 
-/* Slid away: until then it takes Escape. */
-static void
-on_search_unmap (GtkWidget *entry, gpointer data)
-{
-  g_debug ("preferences search closed");
-}
-
 static void
 on_unmap (GtkWidget *window, gpointer data)
 {
@@ -423,7 +432,6 @@ flick_preferences_init (FlickPreferences *self)
   g_signal_connect (self, "notify::is-active", G_CALLBACK (on_active), NULL);
   g_signal_connect (self, "notify::focus-widget", G_CALLBACK (on_focus_widget), NULL);
   g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (on_visible_dialog), NULL);
-  g_signal_connect (self->search_entry, "unmap", G_CALLBACK (on_search_unmap), NULL);
   g_signal_connect (self, "unmap", G_CALLBACK (on_unmap), NULL);
 }
 
