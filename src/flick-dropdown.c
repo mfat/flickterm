@@ -289,12 +289,14 @@ create (FlickApplication *app)
     g_signal_connect (keys, "key-pressed", G_CALLBACK (on_key), NULL);
     gtk_widget_add_controller (GTK_WIDGET (window), keys);
   }
-  flick_window_new_tab (window, NULL, NULL);
+  /* Before there is a terminal: these take the window's content out and put
+   * it back, and the focus would go to the first header button. */
   if (overlay)
     flick_window_set_overlay (window, 0);   /* place() has the height */
 #ifdef __APPLE__
   flick_window_allow_slide (window);
 #endif
+  flick_window_new_tab (window, NULL, NULL);
   flick_slide_setup (window);
   g_set_weak_pointer (&dropdown, window);
   return window;
