@@ -1,0 +1,268 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""For tests/path_bar.py: the Path Bar plugin, used with real keys from inside
+flickterm."""
+
+import os
+import sys
+import time
+
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Flickterm", "1")
+from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+
+BUSY = "cat is running. Folders open in a new tab."
+
+
+def say(text):
+    print(f"probe {text}", flush=True)
+
+
+def keys(*args):
+    Gio.Subprocess.new(["xdotool", *args], Gio.SubprocessFlags.NONE)
+
+
+def walk(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child:
+        yield from walk(child)
+        child = child.get_next_sibling()
+
+
+def find(root, kind, **props):
+    return next((w for w in walk(root) if isinstance(w, kind)
+                 and all(w.get_property(k) == v for k, v in props.items())), None)
+
+
+class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
+    def do_load(self, window):
+        self.window = window
+        self.steps = self.run()
+        self.condition = next(self.steps)
+        self.deadline = time.monotonic() + 20
+        GLib.timeout_add(20, self.tick)
+
+    def tick(self):
+        name, met = self.condition
+        try:
+            ok = bool(met())
+            if not ok and time.monotonic() < self.deadline:
+                return GLib.SOURCE_CONTINUE
+            say(f"{'ok' if ok else 'FAIL'}: {name}")
+            self.condition = next(self.steps)
+        except StopIteration:
+            say("done")
+            return GLib.SOURCE_REMOVE
+        except Exception as error:   # a failed step can leave nothing to go on with
+            say(f"FAIL: after {name}: {error!r}")
+            say("done")
+            return GLib.SOURCE_REMOVE
+        self.deadline = time.monotonic() + 10
+        return GLib.SOURCE_CONTINUE
+
+    def terminals(self):
+        return Flickterm.window_list_terminals(self.window)
+
+    def active(self):
+        return Flickterm.window_get_active_terminal(self.window)
+
+    def in_terminal(self):
+        return self.window.get_focus() is not None and self.window.get_focus() == self.active()
+
+    def close_others(self, first):
+        for terminal in self.terminals():
+            if terminal != first:
+                Flickterm.terminal_close(terminal)
+
+    def run(self):
+        window = self.window
+        yield "the window is ready", lambda: window.is_active() and self.in_terminal() \
+            and "$" in Flickterm.terminal_get_text(self.active())
+        first = self.active()
+        module = sys.modules["pathbar"]
+        bar = window.flickterm_path_bar
+        with_folders = "folders" in sys.modules
+        yield "the bar is there", bar.get_mapped
+        yield from self.run_paths(module)
+
+        top = os.path.join(GLib.get_home_dir(), "top")
+        os.makedirs(os.path.join(top, "one", "deep", "deeper"))
+        os.makedirs(os.path.join(top, "one", ".hidden"))
+        os.makedirs(os.path.join(top, "two words"))
+        where = lambda: Flickterm.terminal_get_directory(self.active())   # noqa: E731
+        crumbs = lambda: [os.path.basename(c.path) for c in bar.crumbs.crumbs]   # noqa: E731
+        crumb = lambda path: next(c for c in bar.crumbs.crumbs if c.path == path)   # noqa: E731
+        go = lambda path: crumb(path).get_first_child().emit("clicked")   # noqa: E731
+        arrow = lambda path: find(crumb(path), Gtk.MenuButton)   # noqa: E731
+        rows = lambda popover: [w for w in walk(popover) if isinstance(w, Gtk.Button) and hasattr(w, "path")]   # noqa: E731
+        names = lambda popover: [os.path.basename(w.path) for w in rows(popover)]   # noqa: E731
+        here = lambda path: where() == path and bar.here == path   # noqa: E731
+        deep = os.path.join(top, "one", "deep")
+        home = os.path.basename(GLib.get_home_dir())
+
+        Flickterm.terminal_run_command(first, f"cd {deep}")
+        yield "it shows the way from home", lambda: crumbs() == [home, "top", "one", "deep"] and bar.crumbs.now == 3
+        yield "the last one has an arrow, with a folder in it", lambda: arrow(deep).get_visible()
+        go(top)
+        yield "a click goes there", lambda: here(top)
+        yield "in the same tab, with the keyboard", lambda: self.terminals() == [first] and self.in_terminal()
+        yield "the way back stays", lambda: crumbs() == [home, "top", "one", "deep"] and bar.crumbs.now == 1
+        go(deep)
+        yield "and leads back", lambda: here(deep) and bar.crumbs.now == 3
+
+        # An arrow's menu.
+        menu = arrow(top)
+        menu.popup()
+        yield "an arrow lists the folders", lambda: names(menu.get_popover()) == ["one", "two words"]
+        yield "the one on the way is marked", lambda: [r.get_parent().has_css_class("on-path")
+                                                       for r in rows(menu.get_popover())] == [True, False]
+        keys("key", "Escape")
+        yield "Escape closes it", lambda: not menu.get_popover().get_visible() and self.in_terminal()
+        menu.popup()
+        yield "(listed again)", lambda: len(rows(menu.get_popover())) == 2
+        rows(menu.get_popover())[1].emit("clicked")
+        yield "a click in it goes there", lambda: here(os.path.join(top, "two words")) and self.in_terminal()
+        yield "another way replaces the old", lambda: crumbs() == [home, "top", "two words"]
+        yield "an empty folder has no arrow", lambda: not arrow(os.path.join(top, "two words")).get_visible()
+        for i in range(10):
+            os.mkdir(os.path.join(top, f"more{i}"))
+        menu = arrow(top)
+        menu.popup()
+        yield "many have a filter", lambda: isinstance(window.get_focus(), Gtk.Text) \
+            and window.get_focus().is_ancestor(menu.get_popover())
+        keys("type", "--delay", "20", "MORE7")
+        yield "it finds one", lambda: names(menu.get_popover()) == ["more7"]
+        keys("key", "Return")
+        yield "Enter goes to it", lambda: here(os.path.join(top, "more7")) and self.in_terminal()
+
+        # A new tab.
+        yield "(drawn)", lambda: crumb(top).get_first_child().get_width() > 0
+        next(c for c in crumb(top).get_first_child().observe_controllers() if isinstance(c, Gtk.GestureClick)
+             and c.get_button() == Gdk.BUTTON_MIDDLE).emit("released", 1, 5, 5)
+        yield "a middle click opens a new tab", lambda: len(self.terminals()) == 2 and here(top)
+        yield "with a way of its own", lambda: crumbs() == [home, "top"]
+        self.close_others(first)
+        yield "each tab has its own", lambda: self.active() == first and crumbs() == [home, "top", "more7"]
+        Flickterm.terminal_run_command(first, "cat")
+        yield "it says what runs", lambda: bar.note.get_label() == BUSY
+        go(top)
+        yield "then a click opens a new tab, too", lambda: len(self.terminals()) == 2 and here(top)
+        yield "where nothing runs", lambda: bar.note.get_label() == ""
+        yield "the program got nothing", lambda: "cd " not in Flickterm.terminal_get_text(first).rsplit("cat", 1)[1]
+        self.close_others(first)
+        yield "(back in the first)", lambda: self.in_terminal() and bar.note.get_label() == BUSY
+        Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x03"))
+        yield "it says no more once that ends", lambda: bar.note.get_label() == ""
+
+        # Typing a path.
+        keys("key", "ctrl+shift+l")
+        editing = lambda: bar.editor.get_mapped() and window.get_focus().is_ancestor(bar.entry)   # noqa: E731
+        yield "a path can be typed", editing
+        yield "it starts with this one", lambda: bar.entry.get_text() == "~/top/more7/"
+        matches = lambda: [os.path.basename(r.path) for r in walk(bar.list) if isinstance(r, Gtk.ListBoxRow)]   # noqa: E731
+        keys("type", "--delay", "20", "~/top/on")
+        yield "it lists what fits", lambda: matches() == ["one"] and bar.matches.get_mapped()
+        keys("key", "Tab")
+        yield "Tab completes", lambda: bar.entry.get_text() == "~/top/one/" and matches() == ["deep"]
+        keys("type", ".")
+        yield "a dot shows the hidden ones", lambda: matches() == [".hidden"]
+        keys("key", "BackSpace", "Return")
+        yield "Enter goes to what is typed", lambda: here(os.path.join(top, "one")) and self.in_terminal()
+        yield "and the bar is back", lambda: bar.browser.get_mapped() and not bar.matches.get_visible()
+        keys("key", "ctrl+shift+l")
+        yield "(typing again)", editing
+        keys("type", "--delay", "20", "~/top/nowhere")
+        yield "(typed)", lambda: bar.entry.get_text() == "~/top/nowhere"
+        keys("key", "Return")
+        yield "one that is not there says so", bar.problem.get_mapped
+        keys("key", "ctrl+a")
+        keys("type", "--delay", "20", "more7")
+        yield "a name finds visited folders", lambda: matches() == ["more7"]
+        keys("key", "ctrl+Return")
+        yield "Ctrl+Enter opens a new tab", lambda: len(self.terminals()) == 2 and here(os.path.join(top, "more7"))
+        self.close_others(first)
+        yield "(closed, that one)", self.in_terminal
+        keys("key", "ctrl+shift+l")
+        yield "(typing once more)", editing
+        keys("key", "Escape")
+        yield "Escape leaves it", lambda: bar.browser.get_mapped() and self.in_terminal() and here(os.path.join(top, "one"))
+
+        # The menu of a right click.
+        bar.show_menu(crumb(top).get_first_child(), top)
+        labels = lambda: [w.get_property("text") for w in walk(bar.menu) if w.get_css_name() == "modelbutton"]   # noqa: E731
+        yield "a right click has a menu", lambda: bar.menu.get_mapped() and labels() == [
+            "Open in New Tab", "Copy Path", *(["Add to Favorites"] if with_folders else []), "Edit Path"]
+        find(bar.menu, Gtk.Widget, css_name="modelbutton", text="Edit Path").activate()
+        yield "Edit Path in it starts that", editing
+        keys("key", "Escape")
+        yield "(left)", self.in_terminal
+        bar.copy(top)
+        copied = []
+        window.get_clipboard().read_text_async(None, lambda c, result: copied.append(c.read_text_finish(result)))
+        yield "the path is copied", lambda: bar.note.get_label() == "Path copied" and copied == [top]
+
+        if with_folders:
+            store = sys.modules["folders"]
+            yield "there is a star", bar.star.get_mapped
+            bar.star.emit("clicked")
+            yield "it makes this one a favorite", lambda: store.read_folders()["favorites"] == [bar.here]
+            yield "and shows it", lambda: bar.star.get_icon_name() == "starred-symbolic"
+            store.set_favorite(bar.here, False)
+            yield "a change in Folders shows, too", lambda: bar.star.get_icon_name() == "non-starred-symbolic"
+        else:
+            yield "without Folders there is no star", lambda: not bar.star.get_visible()
+
+        # One that is gone.
+        gone = os.path.join(top, "one", "deep")
+        Flickterm.terminal_run_command(first, "cd deep")
+        yield "(in it)", lambda: here(gone)
+        go(top)
+        yield "(out of it)", lambda: here(top)
+        os.rmdir(os.path.join(gone, "deeper"))
+        os.rmdir(gone)
+        go(gone)
+        yield "a folder that is gone says so", lambda: bar.note.get_label() == "This folder is not there anymore."
+        yield "and leaves the way", lambda: crumbs() == [home, "top"]
+
+        # Little room.
+        far = os.path.join(top, *(f"a rather long name {i}" for i in range(9)))
+        os.makedirs(far)
+        Flickterm.terminal_run_command(first, f"cd '{far}'")
+        yield "what does not fit is folded", lambda: here(far) and bar.crumbs.folded and bar.crumbs.folded[0] == 1
+        yield "home and this folder show", lambda: bar.crumbs.crumbs[0].get_child_visible() \
+            and bar.crumbs.crumbs[-1].get_child_visible() and not bar.crumbs.crumbs[1].get_child_visible()
+        yield "within the bar", lambda: bar.get_width() <= window.get_width() \
+            and bar.crumbs.crumbs[-1].compute_bounds(bar)[1].get_width() > 60
+        fold = find(bar.crumbs.fold, Gtk.MenuButton)
+        fold.popup()
+        yield "a menu has the others", lambda: names(fold.get_popover())[:1] == ["top"]
+        rows(fold.get_popover())[0].emit("clicked")
+        yield "and goes to them", lambda: here(top) and self.in_terminal()
+        yield "with the way back as far as it fits", lambda: bar.crumbs.crumbs[1].get_child_visible() \
+            and not bar.crumbs.folded and not bar.crumbs.crumbs[-1].get_child_visible()
+        Flickterm.terminal_run_command(first, "cd /usr/share")
+        yield "outside home it starts at the root", lambda: [c.path for c in bar.crumbs.crumbs] \
+            == ["/", "/usr", "/usr/share"]
+
+        # A plugin's tab has no folder.
+        page = Gtk.Label(label="A page")
+        self.add_tab(page, "Page")
+        yield "a plugin's tab has no bar", lambda: not bar.get_visible()
+        Flickterm.window_remove_tab(window, page)
+        yield "a terminal has it again", lambda: bar.get_mapped()
+
+    def run_paths(self, m):
+        yield "the way starts at home", lambda: m.split("/home/me/a/b", "/home/me", False) \
+            == ["/home/me", "/home/me/a", "/home/me/a/b"]
+        yield "or at the root", lambda: m.split("/", None, False) == ["/"] and m.split("/usr", None, False) == ["/", "/usr"]
+        yield "Windows' at the drive", lambda: m.split("C:\\Users\\me", None, True) == ["C:\\", "C:\\Users", "C:\\Users\\me"]
+        yield "a name that starts alike is another folder", lambda: not m.is_within("/home/me2", "/home/me", False) \
+            and m.is_within("/x", "/", False) and m.is_within("c:/users/ME/x", "C:\\Users\\me", True)
+        yield "typed paths are found from here", lambda: m.resolve("../x", "/a/b", "/h", False) == "/a/x" \
+            and m.resolve("~/x", "/a", "/h", False) == "/h/x" and m.resolve("/y", "/a", "/h", False) == "/y" \
+            and m.resolve("~\\x", "C:\\a", "C:\\h", True) == "C:\\h\\x"
+        yield "and told from names", lambda: m.typed_folder("~/a/b", False) == ("~/a/", "b") \
+            and m.typed_folder("name", False) is None and m.typed_folder("~", False) == ("~", "")

@@ -109,6 +109,27 @@ plugins: then turn it on in Preferences > Plugins. On Windows, visited folders
 are listed for shells that tell where they are, such as Git Bash with a prompt
 set up for it.
 
+## Path bar
+
+Turn on Path Bar in Preferences > Plugins to see the current folder below the
+tabs, part by part.
+
+- Click a part to go there in the current tab. Middle-click it, or hold Ctrl,
+  to open it in a new tab. While a program runs in the current tab, it opens
+  in a new one.
+- After you go up, the folders you came from stay, dimmed: click one to go
+  back.
+- The arrow after a folder lists the folders inside it.
+- Click the empty part of the bar, or press Ctrl+Shift+L, to type a path. Tab
+  completes it, Enter goes there and Ctrl+Enter opens a new tab. A name
+  without a slash looks through the folders you visited.
+- Right-click a folder to copy its path.
+- With Folders on, the star adds the current folder to your favorites.
+- Hidden folders are listed once you type a dot.
+
+In the Flatpak the bar cannot list folders: it has no arrows, and a typed path
+is not completed.
+
 ## Snippets and Broadcast
 
 With plugin support, both are on by default unless you already chose your

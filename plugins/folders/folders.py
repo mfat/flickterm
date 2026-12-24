@@ -111,6 +111,15 @@ def change_folders(change):
             os.replace(out.name, STORE)
         finally:
             Path(out.name).unlink(missing_ok=True)
+    tell_path_bars()
+
+
+def tell_path_bars():
+    """The Path Bar plugin, where it is on, shows whether a folder is a favorite."""
+    for window in Flickterm.list_windows():
+        bar = getattr(window, "flickterm_path_bar", None)
+        if bar:
+            bar.update_star()
 
 
 def without(paths, path):
@@ -141,6 +150,33 @@ def set_favorite(path, favorite):
     change_folders(change)
 
 
+class SharedFolders:
+    """What the Path Bar plugin uses, as window.flickterm_folders."""
+
+    @staticmethod
+    def recent():
+        try:
+            return read_folders()["recent"]
+        except (OSError, ValueError):
+            return []
+
+    @staticmethod
+    def is_favorite(path):
+        try:
+            return any(key(other) == key(path) for other in read_folders()["favorites"])
+        except (OSError, ValueError):
+            return False
+
+    @staticmethod
+    def set_favorite(path, favorite):
+        """Whether it could be saved."""
+        try:
+            set_favorite(path, favorite)
+        except (OSError, ValueError):
+            return False
+        return True
+
+
 class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window = window
@@ -150,9 +186,13 @@ class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
         self.menu = Gtk.MenuButton(icon_name="flickterm-folder-symbolic", tooltip_text="Folders", popover=self.popover)
         self.add_start_button(self.menu)
         self.add_action("show", "Show Folders", None, lambda *_: self.menu.popup())
+        window.flickterm_folders = SharedFolders
+        tell_path_bars()
 
     def do_unload(self, window):
         self.window = None
+        del window.flickterm_folders
+        tell_path_bars()
 
     def do_active_directory_changed(self, window, directory):
         terminal = Flickterm.window_get_active_terminal(window)

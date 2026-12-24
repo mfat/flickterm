@@ -1,0 +1,9 @@
+[Plugin]
+Module=pathbar
+Loader=python
+Name=Path Bar
+Description=Shows the current folder below the tabs, to go to others from there.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=5

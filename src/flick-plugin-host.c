@@ -188,6 +188,13 @@ host_add_start_button (FlicktermWindowAddin *owner, GtkWidget *button)
 }
 
 static void
+host_add_bar (FlicktermWindowAddin *owner, GtkWidget *bar)
+{
+  own (owner, bar);
+  flick_window_add_bar (owned_by (owner)->window, bar);
+}
+
+static void
 host_add_panel (GtkWindow *window, FlicktermWindowAddin *owner, GtkWidget *widget, const char *title,
                 const char *icon, FlicktermPanelPosition position)
 {
@@ -587,6 +594,7 @@ static const FlicktermPluginHost host = {
   .add_program_command = flick_program_add_command,
   .add_controls = host_add_controls,
   .add_start_button = host_add_start_button,
+  .add_bar = host_add_bar,
   .add_panel = host_add_panel,
   .remove_panel = host_remove_panel,
   .show_panel = host_show_panel,

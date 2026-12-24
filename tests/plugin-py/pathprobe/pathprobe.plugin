@@ -1,0 +1,6 @@
+[Plugin]
+Module=pathprobe
+Loader=python
+Name=Path Probe
+Description=Tries the path bar.
+X-Flickterm-Api=5

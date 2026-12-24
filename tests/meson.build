@@ -208,6 +208,17 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 150,
     is_parallel: false,
   )
+  # The path bar, with the Folders plugin and without.
+  foreach part : ['alone', 'folders']
+    test('path-bar-' + part, python,
+      args: [files('path_bar.py'), flickterm_exe, meson.project_build_root() / 'data',
+             meson.project_source_root(), part],
+      env: plugins_env,
+      suite: 'gui',
+      timeout: 150,
+      is_parallel: false,
+    )
+  endforeach
   # Preferences > Plugins, and the catalog.
   foreach name, part : {'plugin-manager': 'problems', 'plugin-catalog': 'catalog'}
     test(name, python,

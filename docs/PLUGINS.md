@@ -181,7 +181,7 @@ C names are the Python ones with the prefix `flickterm_`, for example
 `flickterm_window_add_panel()`.
 
 What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
-`X-Flickterm-Api=3`, and for (4), `X-Flickterm-Api=4`.
+`X-Flickterm-Api=3`, and so on.
 
 ### Methods of `WindowAddin` (2)
 
@@ -194,6 +194,8 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
   action too. A hidden `Gtk.MenuButton` shows while its popover is open.
 - `self.add_start_button(button)` (3): the same for the start of the header,
   after New Tab, without a bar.
+- `self.add_bar(bar)` (5) puts a widget right below the tabs, in the colors of
+  the header and without a button there. The plugin controls its visibility.
 - `self.add_panel(widget, title, icon_name, position)` and
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.
@@ -596,7 +598,7 @@ closed.
 
 ## Versions
 
-The interface has a number, now 4, raised whenever something is added.
+The interface has a number, now 5, raised whenever something is added.
 Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
 goes on working, a C plugin without building it again. A change that breaks
 plugins would come as `Flickterm` 2, beside it.

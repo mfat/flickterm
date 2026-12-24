@@ -724,6 +724,14 @@ flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar,
     gtk_box_append (GTK_BOX (self->plugin_bars), bar);
 }
 
+/* First: one that is always there stays right below the tabs. */
+void
+flick_window_add_bar (FlickWindow *self, GtkWidget *bar)
+{
+  gtk_widget_add_css_class (bar, "window-bar");   /* the colors of the header and the tabs */
+  gtk_box_prepend (GTK_BOX (self->plugin_bars), bar);
+}
+
 void
 flick_window_remove_control (FlickWindow *self, GtkWidget *widget)
 {

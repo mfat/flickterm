@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-foreach plugin : ['files', 'folders', 'snippets', 'broadcast']
+foreach plugin : ['files', 'folders', 'pathbar', 'snippets', 'broadcast']
   install_data(plugin / (plugin + '.plugin'), plugin / (plugin + '.py'),
     install_dir: get_option('libdir') / 'flickterm' / 'plugins' / plugin)
 endforeach

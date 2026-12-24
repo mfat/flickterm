@@ -134,9 +134,10 @@ update_window_css (FlickAppearance *self)
       g_autofree char *fg = css_color (&theme->foreground);
       css = g_strdup_printf (
         "window.flick-window headerbar, window.flick-window tabbar .box,"
-        " window.flick-window .pane-header { background-color: %s; color: %s; box-shadow: none; }"
+        " window.flick-window .window-bar, window.flick-window .pane-header { background-color: %s; color: %s; box-shadow: none; }"
         " window.flick-window toolbarview, window.flick-window tabview { background-color: %s; }"
-        " window.flick-window headerbar:backdrop, window.flick-window tabbar .box:backdrop { color: alpha(%s, 0.6); }",
+        " window.flick-window headerbar:backdrop, window.flick-window tabbar .box:backdrop,"
+        " window.flick-window .window-bar:backdrop { color: alpha(%s, 0.6); }",
         bg, fg, term, fg);
     }
   gtk_css_provider_load_from_string (self->window_css, css != NULL ? css : "");

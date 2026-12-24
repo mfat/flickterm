@@ -157,6 +157,11 @@ update this file when one is made.
   by default: the bar uses terminal rows, so every split would change its
   height as the focus moves between programs. The bundled Vim integration is opt-in on native Linux,
   with a companion installed explicitly from its settings.
+- **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), off until
+  turned on: it takes a line from every terminal. It works without Folders;
+  with it, it has its favorites and visited folders
+  (`window.flickterm_folders`). It types nothing into a running program: a
+  folder opens in a new tab then, as in Folders.
 - **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
   Python only so that what is reviewed is what runs; an index with SHA-256
   sums, read over HTTPS only when the user presses Browse Plugins. Through

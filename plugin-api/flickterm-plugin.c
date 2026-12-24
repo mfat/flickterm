@@ -254,6 +254,22 @@ flickterm_window_addin_add_start_button (FlicktermWindowAddin *self, GtkWidget *
 }
 
 /**
+ * flickterm_window_addin_add_bar:
+ * @self: a window addin
+ * @bar: a widget for right below the tabs, above the bars that come with
+ *   a button
+ *
+ * It is removed when the addin unloads.
+ */
+void
+flickterm_window_addin_add_bar (FlicktermWindowAddin *self, GtkWidget *bar)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (GTK_IS_WIDGET (bar) && gtk_widget_get_parent (bar) == NULL);
+  host->add_bar (self, bar);
+}
+
+/**
  * flickterm_window_addin_add_panel:
  * @self: a loaded addin
  * @widget: what the panel shows

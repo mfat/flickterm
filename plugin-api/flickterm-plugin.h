@@ -16,7 +16,7 @@ G_BEGIN_DECLS
  * there stays as it is within "Flickterm" 1. A plugin names the version it
  * needs in its .plugin file (X-Flickterm-Api).
  */
-#define FLICKTERM_PLUGIN_API_VERSION 4
+#define FLICKTERM_PLUGIN_API_VERSION 5
 
 #if defined(__GI_SCANNER__)
 # define FLICKTERM_PLUGIN_API extern
@@ -249,6 +249,9 @@ void        flickterm_window_addin_add_controls  (FlicktermWindowAddin *self,
 FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_add_start_button (FlicktermWindowAddin *self,
                                                       GtkWidget            *button);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_bar       (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *bar);
 FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_add_panel     (FlicktermWindowAddin    *self,
                                                   GtkWidget               *widget,

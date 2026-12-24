@@ -11,6 +11,7 @@ G_BEGIN_DECLS
 typedef struct {
   void       (* add_controls)         (FlicktermWindowAddin *owner, GtkWidget *button, GtkWidget *bar);
   void       (* add_start_button)     (FlicktermWindowAddin *owner, GtkWidget *button);
+  void       (* add_bar)              (FlicktermWindowAddin *owner, GtkWidget *bar);
   void       (* add_panel)            (GtkWindow *window, FlicktermWindowAddin *owner, GtkWidget *widget,
                                        const char *title, const char *icon_name, FlicktermPanelPosition position);
   void       (* remove_panel)         (GtkWindow *window, GtkWidget *widget);
