@@ -7,8 +7,8 @@
 The first design put the quick buttons beside the program name. Testing
 the idea against more programs suggested keeping a **complete menu in the
 header** and giving **frequent commands a bottom bar**. The bar takes space
-from the terminal so it never covers the last line. Header-only mode keeps
-the terminal grid stable. The palette also works when both are hidden.
+from the terminal so it never covers the last line. Header-only mode, the
+default, keeps the terminal grid stable. The palette also works when both are hidden.
 
 ## What different programs need
 

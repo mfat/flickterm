@@ -308,12 +308,12 @@ flick_window_close_request (GtkWindow *window)
 /* Full screen. */
 
 static void
-show_bars (FlickWindow *self, gboolean reveal)
+show_bars (FlickWindow *self, gboolean top, gboolean bottom)
 {
-  g_debug ("full screen: bars %s (pointer y %.0f, forced %s)", reveal ? "shown" : "hidden",
+  g_debug ("full screen: bars %s (pointer y %.0f, forced %s)", top ? "shown" : bottom ? "shown below" : "hidden",
            self->pointer_y, self->forced_reveal_id != 0 ? "yes" : "no");
-  adw_toolbar_view_set_reveal_bottom_bars (self->toolbar, reveal);
-  adw_toolbar_view_set_reveal_top_bars (self->toolbar, reveal);
+  adw_toolbar_view_set_reveal_bottom_bars (self->toolbar, bottom);
+  adw_toolbar_view_set_reveal_top_bars (self->toolbar, top);
 }
 
 static gboolean
@@ -324,6 +324,20 @@ focus_in_bars (FlickWindow *self)
          && gtk_widget_is_ancestor (focus, GTK_WIDGET (self->toolbar));
 }
 
+/* The bottom edge brings the bar in, and all of the bar keeps it there. */
+static gboolean
+pointer_at_bottom (FlickWindow *self)
+{
+  int height = gtk_widget_get_height (GTK_WIDGET (self));
+  int reach = REVEAL_DISTANCE_PX;
+
+  if (self->program_bar == NULL)
+    return FALSE;
+  if (adw_toolbar_view_get_reveal_bottom_bars (self->toolbar))
+    reach = MAX (reach, gtk_widget_get_height (self->program_bar));
+  return self->pointer_y >= height - reach && self->pointer_y < G_MAXDOUBLE;   /* that is: unknown */
+}
+
 static void
 update_bars (FlickWindow *self)
 {
@@ -331,13 +345,15 @@ update_bars (FlickWindow *self)
 
   if (!self->fullscreen)
     return;
+  gboolean at_bottom = pointer_at_bottom (self);
   if (self->forced_reveal_id != 0)
     {
-      if (self->pointer_y > top)
+      if (self->pointer_y > top && !at_bottom)
         return;
       g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
     }
-  show_bars (self, self->pointer_y <= top || focus_in_bars (self));
+  gboolean focused = focus_in_bars (self);
+  show_bars (self, self->pointer_y <= top || focused, at_bottom || focused);
 }
 
 static void
@@ -354,7 +370,7 @@ reveal_bars (FlickWindow *self)
 {
   if (!self->fullscreen)
     return;
-  show_bars (self, TRUE);
+  show_bars (self, TRUE, TRUE);
   self->pointer_y = G_MAXDOUBLE;   /* until the pointer moves again */
   g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
   self->forced_reveal_id = g_timeout_add_once (FORCED_REVEAL_MS, forced_reveal_done, self);
@@ -509,7 +525,7 @@ void
 flick_window_set_program_controls (FlickWindow *self, const char *title, GMenuModel *menu, GtkWidget *buttons)
 {
   GSettings *settings = window_settings ();
-  g_autofree char *where = settings != NULL ? g_settings_get_string (settings, "program-controls") : g_strdup ("both");
+  g_autofree char *where = settings != NULL ? g_settings_get_string (settings, "program-controls") : g_strdup ("header");
 
   if (self->program_header != NULL)
     {
@@ -800,7 +816,7 @@ on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   else
     {
       g_clear_handle_id (&self->forced_reveal_id, g_source_remove);
-      show_bars (self, TRUE);
+      show_bars (self, TRUE, TRUE);
     }
 }
 

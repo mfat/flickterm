@@ -213,7 +213,7 @@
         <choice value="header"/>
         <choice value="hidden"/>
       </choices>
-      <default>'both'</default>
+      <default>'header'</default>
       <summary>Where to show program controls</summary>
     </key>
     <key name="enabled-plugins" type="as">

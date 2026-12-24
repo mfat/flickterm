@@ -153,8 +153,9 @@ update this file when one is made.
   (`X-Flickterm-Api`).
 - **Program controls** (plugin API 4) follow the foreground job in the
   active pane. The header menu and a scrollable bottom bar share actions
-  with the palette. Users can hide either or both. Showing the bar uses
-  terminal rows. The bundled Vim integration is opt-in on native Linux,
+  with the palette. Users can hide either or both. Only the header menu shows
+  by default: the bar uses terminal rows, so every split would change its
+  height as the focus moves between programs. The bundled Vim integration is opt-in on native Linux,
   with a companion installed explicitly from its settings.
 - **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
   Python only so that what is reviewed is what runs; an index with SHA-256

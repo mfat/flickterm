@@ -4,6 +4,7 @@ if exists('g:loaded_flickterm') || $TERM_PROGRAM !=# 'flickterm' ||
       \ empty($XDG_RUNTIME_DIR) || !has('channel') || !has('timers') || !exists('*state')
   finish
 endif
+" The plugin's settings know the companion by this name: keep it.
 let g:loaded_flickterm = 1
 let s:path = $XDG_RUNTIME_DIR .. '/flickterm-vim-' .. getpid()
 let s:channel = v:null

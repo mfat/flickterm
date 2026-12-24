@@ -230,6 +230,7 @@ def pager(self, addin, terminal, pid, session):
 ```
 
 - `watch_program(names, title, callback)` matches exact local process names.
+  On Linux only the first 15 bytes count, all that the system keeps.
   Each match calls `callback(addin, terminal, pid, session)` on the main thread.
   The PID is the foreground group leader. The session is an opaque number.
   A switch, suspension or exit ends the attachment. The callback then gets

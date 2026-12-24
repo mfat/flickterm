@@ -3,6 +3,8 @@
 #include "flick-plugin-host.h"
 #include "flick-process.h"
 
+#include <string.h>
+
 /* A window samples its active pane once for all interested plugins. Only
  * registrations live across focus changes. Each attachment gets new action
  * names, so a delayed activation (e.g. from the palette) cannot be retargeted. */
@@ -172,6 +174,22 @@ matches (Watch *watch, GtkWidget *terminal, int pid, const char *name, guint64 s
          && started == watch->started && g_strcmp0 (name, watch->name) == 0;
 }
 
+static gboolean
+watches_name (Watch *watch, const char *name)
+{
+  for (guint i = 0; watch->names[i] != NULL; i++)
+    {
+      if (g_str_equal (watch->names[i], name))
+        return TRUE;
+#ifdef __linux__
+      /* The kernel keeps only the first 15 bytes of a name. */
+      if (strlen (name) == 15 && g_str_has_prefix (watch->names[i], name))
+        return TRUE;
+#endif
+    }
+  return FALSE;
+}
+
 void
 flick_program_refresh (FlickWindow *window)
 {
@@ -203,7 +221,7 @@ flick_program_refresh (FlickWindow *window)
           detach (watch);
           notify_watch (watch);
         }
-      if (watch->addin == NULL || terminal == NULL || !g_strv_contains ((const char * const *) watch->names, name))
+      if (watch->addin == NULL || terminal == NULL || !watches_name (watch, name))
         continue;
       watch->terminal = g_object_ref (terminal);
       watch->name = g_strdup (name);

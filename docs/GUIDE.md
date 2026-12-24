@@ -139,14 +139,17 @@ To make one, see [Writing plugins](PLUGINS.md).
 ### Program controls
 
 While a supported program is active, choose **Program Controls** from the
-main menu. Show the header menu, the bottom bar, both or neither. The bottom
-bar scrolls when space is tight. Enabled commands also appear in the command
+main menu. Show the header menu (the default), the bottom bar, both or
+neither. The bottom bar takes a little height from the terminals while it
+shows, and scrolls when space is tight. In full screen, move the pointer to
+the bottom edge to bring it in. Enabled commands also appear in the command
 palette (Ctrl+Shift+P). The controls follow the focused split.
 
 On native Linux, enable **Vim Controls** in Preferences → Plugins. Open
 its settings and choose **Set Up Vim**, then start Vim again. This installs
-`~/.vim/plugin/flickterm.vim` without replacing an existing file. You can
-remove the companion from the same settings before disabling the plugin.
+`~/.vim/plugin/flickterm.vim` without replacing a file of your own. The
+same settings update the companion after a new version of Flickterm, and
+remove it: do that before disabling the plugin.
 
 Use Normal mode for Save, Undo, Redo, Line Numbers and Wrap Lines. Save
 requires a named, changed buffer that allows writing. Vim handles write

@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import time
 
 import gi
 gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("GdkX11", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, Gio, GLib, GObject, Gtk
+from gi.repository import Adw, Flickterm, GdkX11, Gio, GLib, GObject, Gtk  # noqa: F401
 
 
 def walk(widget):
@@ -24,12 +28,17 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         self.name, self.test = next(self.steps)
         self.deadline = time.monotonic() + 10
         self.watch_program(["sleep"], "Sleeper", self.sleep)
+        self.watch_program(["a-program-with-a-long-name"], "Long", self.long)
         GLib.timeout_add(50, self.tick)
 
     def sleep(self, addin, terminal, pid, session):
         self.token = session
         if terminal:
             self.action = self.add_program_command(session, "Mark", None, True, False, self.mark)
+
+    def long(self, addin, terminal, pid, session):
+        if terminal:
+            self.add_program_command(session, "Mark", None, False, False, self.mark)
 
     def mark(self, addin):
         self.count += 1
@@ -60,6 +69,41 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         return [w for w in walk(self.window) if isinstance(w, Gtk.Button)
                 and (w.get_action_name() or "").startswith("win.program.") and w.get_mapped()]
 
+    def full_screen(self):
+        """There is no window manager here: xprop says what one would."""
+        window = self.window
+        if not shutil.which("xprop"):
+            return
+        xid = str(window.get_surface().get_xid())
+        view = self.buttons()[0].get_ancestor(Adw.ToolbarView)
+
+        def state(value):
+            subprocess.run(["xprop", "-id", xid, "-f", "_NET_WM_STATE", "32a", "-set", "_NET_WM_STATE", value], check=True)
+
+        def pointer(y):
+            y += window.get_surface_transform().y   # the frame, which can stay in full screen
+            subprocess.run(["xdotool", "mousemove", "--window", xid, "200", str(int(y))], check=True)
+
+        state("_NET_WM_STATE_FULLSCREEN")
+        yield "full screen", window.is_fullscreen
+        height = window.get_height()
+        pointer(height // 2)
+        yield "full screen hides the bar", lambda: not view.get_reveal_bottom_bars()
+        pointer(window.get_surface().get_height() - window.get_surface_transform().y - 1)   # the very edge
+        yield "bottom edge shows only the bar", lambda: view.get_reveal_bottom_bars() and not view.get_reveal_top_bars()
+        bar = self.buttons()[0].get_ancestor(Gtk.ScrolledWindow).get_parent()
+        yield "the bar is in", lambda: bar.compute_bounds(window)[1].get_y() + bar.get_height() <= height
+        pointer(height - bar.get_height() // 2)
+        # The pointer has arrived once the button under it is the one it is over.
+        yield "the bar stays under the pointer", lambda: view.get_reveal_bottom_bars() and any(
+            w.get_state_flags() & Gtk.StateFlags.PRELIGHT for w in walk(bar))
+        pointer(height // 2)
+        yield "the bar goes again", lambda: not view.get_reveal_bottom_bars()
+        pointer(1)
+        yield "top edge shows the header", lambda: view.get_reveal_top_bars() and not view.get_reveal_bottom_bars()
+        state("_NET_WM_STATE_FOCUSED")
+        yield "back from full screen", lambda: not window.is_fullscreen() and view.get_reveal_bottom_bars()
+
     def run(self):
         window = self.window
         self.count = 0
@@ -67,6 +111,9 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         shell = Flickterm.window_get_active_terminal(window)
         job = Flickterm.window_open_terminal(window, Flickterm.Place.SPLIT_RIGHT,
                                              ["sleep", "60"], None, None, None)
+        yield "header only by default", lambda: self.menu("Sleeper") and not self.buttons()
+        app = window.get_application()
+        app.activate_action("program-controls", GLib.Variant("s", "both"))
         yield "direct launch", lambda: self.menu("Sleeper") and self.buttons()
         old = self.action
         token = self.token
@@ -78,7 +125,6 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         yield "expired token", lambda: self.add_program_command(token, "Old", None, True, False, self.mark) is None
         Flickterm.terminal_focus(job)
         yield "new session", lambda: self.menu("Sleeper") and self.action != old
-        app = window.get_application()
         app.activate_action("program-controls", GLib.Variant("s", "header"))
         yield "header only", lambda: self.menu("Sleeper") and not self.buttons()
         app.activate_action("program-controls", GLib.Variant("s", "hidden"))
@@ -91,9 +137,17 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         yield "palette with controls hidden", lambda: self.count == 2
         app.activate_action("program-controls", GLib.Variant("s", "bottom"))
         yield "bottom only", lambda: self.menu("Sleeper") and self.buttons()
+        yield from self.full_screen()
         app.activate_action("program-controls", GLib.Variant("s", "both"))
         Flickterm.terminal_close(job)
         yield "closed", lambda: not self.menu("Sleeper") and Flickterm.window_get_active_terminal(window) == shell
+        program = Path(os.environ["HOME"]) / "a-program-with-a-long-name"
+        shutil.copy("/bin/sh", program)   # not sleep: it can be one program with many names
+        job = Flickterm.window_open_terminal(window, Flickterm.Place.SPLIT_RIGHT,
+                                             [str(program), "-c", "read line"], None, None, None)
+        yield "long program name", lambda: self.menu("Long")
+        Flickterm.terminal_close(job)
+        yield "long name closed", lambda: not self.menu("Long")
         if not os.environ.get("TEST_VIM"):
             return
 
@@ -102,10 +156,21 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
 
         from vimcontrols import VimSetup
         preferences = VimSetup().do_create_preferences()
-        setup = preferences.get_last_child()
+        setup, remove = preferences.get_last_child()
         companion = Path(os.environ["HOME"]) / ".vim/plugin/flickterm.vim"
+        companion.parent.mkdir(parents=True)
+        companion.write_text("mine")
         setup.emit("clicked")
-        yield "setup", lambda: companion.is_file()
+        yield "someone else's file is kept", lambda: companion.read_text() == "mine"
+        companion.unlink()
+        setup.emit("clicked")
+        yield "setup", lambda: companion.is_file() and remove.get_visible() and not setup.get_visible()
+        current = companion.read_bytes()
+        companion.write_bytes(current + b'" older')
+        setup, remove = VimSetup().do_create_preferences().get_last_child()
+        yield "older companion", lambda: setup.get_visible() and remove.get_visible()
+        setup.emit("clicked")
+        yield "companion updated", lambda: companion.read_bytes() == current and not setup.get_visible()
         path = Path(os.environ["HOME"]) / "notes"
         path.write_text("one\n")
         Flickterm.terminal_run_command(shell, 'vim -N -i NONE "$HOME/notes"')
@@ -141,5 +206,5 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         settings = Gio.Settings.new("io.github.mfat.flickterm")
         settings.set_strv("enabled-plugins", ["programs"])
         yield "unload with open menu", lambda: not self.menu("Vim") and not self.buttons()
-        setup.emit("clicked")
-        yield "removed companion", lambda: not companion.exists()
+        remove.emit("clicked")
+        yield "removed companion", lambda: not companion.exists() and setup.get_visible()

@@ -14,42 +14,70 @@ gi.require_version("Flickterm", "1")
 from gi.repository import Flickterm, GLib, GObject, Gtk  # noqa: E402
 
 
+# In every version of the companion, to tell an older one from someone else's file.
+MARK = b"g:loaded_flickterm"
+
+
 class VimSetup(GObject.Object, Flickterm.AppAddin):
     def do_create_preferences(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12,
                       margin_bottom=12, margin_start=12, margin_end=12)
         status = Gtk.Label(wrap=True)
-        button = Gtk.Button(halign=Gtk.Align.CENTER)
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        install = Gtk.Button()
+        remove = Gtk.Button(label="Remove Vim Controls")
+        buttons.append(install)
+        buttons.append(remove)
         box.append(status)
-        box.append(button)
+        box.append(buttons)
         target = Path.home() / ".vim/plugin/flickterm.vim"
         source = Path(__file__).with_name("flickterm.vim")
 
-        def update():
-            installed = target.is_file() and target.read_bytes() == source.read_bytes()
-            button.set_label("Remove Vim Controls" if installed else "Set Up Vim")
-            status.set_label("Reopen Vim to use the editing buttons." if installed else
-                             "Add editing buttons by installing a small Vim plugin.")
-            return installed
+        def read():
+            """What is there: None, or its contents and whether it is ours."""
+            if not os.path.lexists(target):
+                return None
+            data = target.read_bytes()
+            return data, MARK in data
 
-        def change(_button):
+        def update():
+            found = read()
+            ours = found is not None and found[1]
+            current = ours and found[0] == source.read_bytes()
+            install.set_label("Update Vim Controls" if ours else "Set Up Vim")
+            install.set_visible(not current)
+            remove.set_visible(ours)
+            status.set_label("Reopen Vim to use the editing buttons." if current else
+                             "An update is ready for the editing buttons." if ours else
+                             "Add editing buttons by installing a small Vim plugin.")
+
+        def on_install(_button):
             try:
-                if update():
-                    target.unlink()
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with target.open("xb") as output:
-                        output.write(source.read_bytes())
+                found = read()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # Never over a file that is not ours.
+                with target.open("wb" if found and found[1] else "xb") as output:
+                    output.write(source.read_bytes())
                 update()
             except OSError:
                 status.set_label("Couldn’t change your Vim setup.")
 
-        button.connect("clicked", change)
+        def on_remove(_button):
+            try:
+                found = read()
+                if found and found[1]:
+                    target.unlink()
+                update()
+            except OSError:
+                status.set_label("Couldn’t change your Vim setup.")
+
+        install.connect("clicked", on_install)
+        remove.connect("clicked", on_remove)
         try:
             update()
         except OSError:
             status.set_label("Couldn’t read your Vim setup.")
-            button.set_visible(False)
+            buttons.set_visible(False)
         return box
 
 
@@ -67,7 +95,7 @@ class VimControls(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.timer = self.server = self.peer = None
         if os.getenv("XDG_RUNTIME_DIR") and hasattr(socket, "SO_PEERCRED"):
-            self.watch_program(["vim", "vim.basic", "vim.gtk3", "vim.nox"], "Vim", self.attach)
+            self.watch_program(["vim", "vi", "view", "vimdiff", "vim.basic", "vim.gtk3", "vim.nox"], "Vim", self.attach)
 
     def do_unload(self, window):
         self.stop()
