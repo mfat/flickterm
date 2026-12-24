@@ -1,0 +1,9 @@
+[Plugin]
+Module=folders
+Loader=python
+Name=Folders
+Description=Opens recent and favorite folders.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=3

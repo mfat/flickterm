@@ -2,6 +2,7 @@
 /* Profiles and how a shell is started. No display needed. */
 #include <glib/gstdio.h>
 
+#include "flick-path.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
 
@@ -48,6 +49,25 @@ test_profile_from_older_settings (void)
   const FlickProfile *old = loaded->pdata[0];
   g_assert_cmpstr (old->command, ==, "");
   g_assert_cmpint (old->login_shell, ==, FLICK_LOGIN_SHELL_DEFAULT);
+}
+
+static void
+test_windows_paths (void)
+{
+  static const char * const paths[][2] = {
+    { "C:\\Users\\me", "C:\\Users\\me" }, { "c:/Users/me", "C:\\Users\\me" }, { "C:", "C:\\" },
+    { "/c/Users/me", "C:\\Users\\me" }, { "\\c\\Users\\me", "C:\\Users\\me" }, { "/d", "D:\\" }, { "/d/", "D:\\" },
+    { "/cygdrive/c/x", "C:\\x" }, { "/mnt/c/x y", "C:\\x y" },
+    { "/home/me", NULL }, { "/mnt/data/x", NULL }, { "/cc/x", NULL }, { "/", NULL }, { "", NULL }, { "c:x", NULL },
+    { "\\\\server\\share", NULL },
+  };
+
+  for (gsize i = 0; i < G_N_ELEMENTS (paths); i++)
+    {
+      g_autofree char *windows = flick_path_to_windows (paths[i][0]);
+      g_assert_cmpstr (windows, ==, paths[i][1]);
+    }
+  g_assert_null (flick_path_to_windows (NULL));
 }
 
 static void
@@ -130,6 +150,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/profile/round-trip", test_profile_round_trip);
   g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);
   g_test_add_func ("/profile/argv", test_profile_argv);
+  g_test_add_func ("/path/windows", test_windows_paths);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

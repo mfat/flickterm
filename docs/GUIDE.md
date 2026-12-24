@@ -91,9 +91,21 @@ Appearance > Always Show Tab Bar.
 
 ## Header buttons
 
-The buttons for themes, snippets and broadcast are at the right of the header.
+The buttons for themes, snippets and broadcast are at the right of the header,
+the one for folders at the left.
 Choose which ones show in the main menu, under Header Buttons. Hidden ones
 still work from the command palette, and themes from Preferences.
+
+## Folders
+
+The folder button next to New Tab lists the folders you visited and your
+favorites. Click one to open it in a new tab. The star adds it to your
+favorites or takes it off; Add Favorite picks any other folder.
+
+With plugin support it is on by default, unless you already chose your
+plugins: then turn it on in Preferences > Plugins. On Windows, visited folders
+are listed for shells that tell where they are, such as Git Bash with a prompt
+set up for it.
 
 ## Snippets and Broadcast
 

@@ -223,6 +223,9 @@ void        flickterm_window_addin_add_controls  (FlicktermWindowAddin *self,
                                                    GtkWidget            *button,
                                                    GtkWidget            *bar);
 FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_start_button (FlicktermWindowAddin *self,
+                                                      GtkWidget            *button);
+FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_add_panel     (FlicktermWindowAddin    *self,
                                                   GtkWidget               *widget,
                                                   const char              *title,

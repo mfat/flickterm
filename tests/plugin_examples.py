@@ -23,7 +23,7 @@ def main() -> int:
     if not can_run():
         return 77
     source = os.path.abspath(sys.argv[3])
-    names = ["notes", "everywhere", "sessionlog", "files", "snippets", "broadcast"]
+    names = ["notes", "everywhere", "sessionlog", "files", "snippets", "broadcast", "folders"]
     driver = Driver("plugin-examples", sys.argv[1], sys.argv[2], names)
     for name in names[:3]:
         driver.add_plugin(os.path.join(source, "examples", "plugins", name))

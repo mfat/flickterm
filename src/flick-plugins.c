@@ -416,8 +416,8 @@ flick_plugins_start (FlickApplication *app,
   /* Never automatically enable a user plugin with a bundled name. */
   if (defaults)
     {
-      const char *modules[] = { "snippets", "broadcast", NULL };
-      const char *initial[3] = { NULL };
+      const char *modules[] = { "snippets", "broadcast", "folders", NULL };
+      const char *initial[G_N_ELEMENTS (modules)] = { NULL };
       guint count = 0;
       for (guint i = 0; modules[i] != NULL; i++)
         {

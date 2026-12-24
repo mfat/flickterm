@@ -194,6 +194,21 @@ flickterm_window_addin_add_controls (FlicktermWindowAddin *self, GtkWidget *butt
 }
 
 /**
+ * flickterm_window_addin_add_start_button:
+ * @self: a window addin
+ * @button: a button for the start of the header, after New Tab
+ *
+ * It is removed when the addin unloads.
+ */
+void
+flickterm_window_addin_add_start_button (FlicktermWindowAddin *self, GtkWidget *button)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (GTK_IS_WIDGET (button) && gtk_widget_get_parent (button) == NULL);
+  host->add_start_button (self, button);
+}
+
+/**
  * flickterm_window_addin_add_panel:
  * @self: a loaded addin
  * @widget: what the panel shows

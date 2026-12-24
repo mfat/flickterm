@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""For tests/plugin_controls.py: the theme button, Snippets and Broadcast,
+"""For tests/plugin_controls.py: the theme button, Snippets, Broadcast and Folders,
 used with real keys from inside flickterm."""
 
 import gc
@@ -157,6 +157,8 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal
 
+        yield from self.run_folders(first)
+
         # Snippets.
         snippets.menu.popup()
         yield "the snippets are shown", lambda: find(snippets.popover, Gtk.Button, label="New Snippet") is not None
@@ -195,6 +197,79 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         else:
             say("no window manager: full screen left out")
         yield from self.run_broadcast(first, broadcast)
+
+    def run_folders(self, first):
+        window, folders = self.window, sys.modules["folders"]
+        menu = find(window, Gtk.MenuButton, tooltip_text="Folders")
+        new_tab = find(window, Gtk.Button, tooltip_text="New Tab")
+        left = lambda w: w.compute_point(window, Graphene.Point())[1].x   # noqa: E731
+        yield "Folders is right after New Tab", lambda: 0 < left(menu) - left(new_tab) < 80
+        rows = lambda: [w.get_tooltip_text() for w in walk(menu.get_popover()) if isinstance(w, Gtk.Button)   # noqa: E731
+                        and (w.get_tooltip_text() or "").startswith("/")]
+        there = os.path.join(Flickterm.get_config_dir("controls"), "a folder")
+        os.mkdir(there)
+        Flickterm.terminal_run_command(first, "cd /usr/share")
+        yield "a visited folder is remembered", lambda: folders.read_folders()["recent"][:1] == ["/usr/share"]
+        Flickterm.terminal_run_command(first, f"cd '{there}'")
+        yield "the last one first", lambda: folders.read_folders()["recent"][:2] == [there, "/usr/share"]
+        Flickterm.terminal_run_command(first, "cd /usr/share")
+        yield "each once", lambda: folders.read_folders()["recent"][:2] == ["/usr/share", there]
+        menu.popup()
+        yield "they are listed", lambda: rows()[:2] == ["/usr/share", there]
+        find(menu.get_popover().get_child().get_first_child().get_child().get_child().get_last_child(), Gtk.Button,
+             tooltip_text="Add to Favorites").emit("clicked")
+        yield "a favorite is kept", lambda: len(folders.read_folders()["favorites"]) == 1
+        favorite = folders.read_folders()["favorites"][0]
+        yield "and listed first, once", lambda: rows()[0] == favorite and rows().count(favorite) == 1
+        find(menu.get_popover(), Gtk.Button, label="Clear").emit("clicked")
+        yield "the recent ones can be cleared", lambda: folders.read_folders() == {"favorites": [favorite], "recent": []}
+        folders.set_favorite(favorite, False)
+        folders.set_favorite(there, True)
+        folders.set_favorite(there + "/", True)
+        yield "one folder is one favorite", lambda: folders.read_folders()["favorites"] == [there]
+        menu.popdown()
+        yield "(closed)", lambda: not menu.get_popover().get_visible()
+        menu.popup()
+        yield "it is listed", lambda: rows() == [there]
+        before = set(Flickterm.window_list_terminals(window))
+        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
+        yield "a click opens it in a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
+        opened = next(t for t in Flickterm.window_list_terminals(window) if t not in before)
+        yield "there", lambda: Flickterm.terminal_get_directory(opened) == there
+        yield "with the keyboard", lambda: window.get_focus() == opened
+        Flickterm.terminal_close(opened)
+        yield "(back in the first)", self.in_terminal
+        os.rmdir(there)
+        menu.popup()
+        yield "(listed again)", lambda: rows()[:1] == [there]
+        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
+        yield "one that is gone says so", lambda: find(menu.get_popover(), Gtk.Label,
+                                                       label="This folder is not there anymore.") is not None
+        menu.popdown()
+        yield "(closed again)", self.in_terminal
+
+        # Paths of other systems.
+        real, ask, getxattr = folders.real_path, folders.get_host_paths, os.getxattr
+        folders.get_host_paths = lambda document: b"/home/me/My Work\0" if document == "ab12" else b""
+        os.getxattr = lambda path, name: b"/srv/older\0" if path == "/run/user/1000/doc/cd34/older" else b""
+        try:
+            yield "a folder picked in a sandbox is shown where it is", \
+                lambda: real("/run/user/1000/doc/ab12/My Work", True) == "/home/me/My Work"
+            yield "and one below it", lambda: real("/run/user/1000/doc/ab12/My Work/a/b", True) == "/home/me/My Work/a/b"
+            yield "also by an older portal", lambda: real("/run/user/1000/doc/cd34/older/x", True) == "/srv/older/x"
+            yield "one nobody knows stays as it is", \
+                lambda: real("/run/user/1000/doc/ef56/x", True) == "/run/user/1000/doc/ef56/x"
+        finally:
+            folders.get_host_paths, os.getxattr = ask, getxattr
+        yield "the system's folders, too", lambda: real("/run/host/usr/share", True) == "/usr/share"
+        yield "outside a sandbox they are what they are", lambda: real("/run/host/x", False) == "/run/host/x"
+        shown = folders.title_and_place
+        yield "the home folder is ~", lambda: shown("/home/me/a/b", "/home/me", False) == ("b", "~/a/b") \
+            and shown("/home/me2", "/home/me", False) == ("me2", "/home/me2") and shown("/", "/home/me", False) == ("/", "/")
+        yield "Windows' folders are shown as there", lambda: \
+            shown("C:\\Users\\me\\Work", "C:\\Users\\me", True) == ("Work", "C:\\Users\\me\\Work") \
+            and shown("C:\\", "C:\\Users\\me", True) == ("C:\\", "C:\\")
+        yield "whatever their case and slashes", lambda: folders.key("c:/users/ME/", True) == folders.key("C:\\Users\\me", True)
 
     def run_fullscreen(self, snippets, buttons):
         window = self.window

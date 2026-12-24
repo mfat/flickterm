@@ -173,7 +173,16 @@ host_add_controls (FlicktermWindowAddin *owner, GtkWidget *button, GtkWidget *ba
   own (owner, button);
   if (bar != NULL)
     own (owner, bar);
-  flick_window_add_controls (owned_by (owner)->window, button, bar, owned_by (owner)->module, owned_by (owner)->name);
+  flick_window_add_controls (owned_by (owner)->window, button, bar, owned_by (owner)->module, owned_by (owner)->name,
+                             FALSE);
+}
+
+static void
+host_add_start_button (FlicktermWindowAddin *owner, GtkWidget *button)
+{
+  own (owner, button);
+  flick_window_add_controls (owned_by (owner)->window, button, NULL, owned_by (owner)->module, owned_by (owner)->name,
+                             TRUE);
 }
 
 static void
@@ -566,6 +575,7 @@ host_terminal_notify (GtkWidget *terminal, const char *title, const char *body)
 
 static const FlicktermPluginHost host = {
   .add_controls = host_add_controls,
+  .add_start_button = host_add_start_button,
   .add_panel = host_add_panel,
   .remove_panel = host_remove_panel,
   .show_panel = host_show_panel,

@@ -189,6 +189,8 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use `X-Flickterm
   the bar's visibility and Flickterm removes both widgets on unload. The user
   can hide the button (main menu > Header Buttons), so give what it does an
   action too. A hidden `Gtk.MenuButton` shows while its popover is open.
+- `self.add_start_button(button)` (3): the same for the start of the header,
+  after New Tab, without a bar.
 - `self.add_panel(widget, title, icon_name, position)` and
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.

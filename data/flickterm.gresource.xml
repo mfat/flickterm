@@ -12,6 +12,7 @@
     <!-- Icons that icon themes lack (from GNOME's Icon Library and sshPilot),
          under names of our own: no theme has another picture for them. -->
     <file alias="icons/scalable/actions/flickterm-brush-monitor-symbolic.svg">icons/actions/flickterm-brush-monitor-symbolic.svg</file>
+    <file alias="icons/scalable/actions/flickterm-folder-symbolic.svg">icons/actions/flickterm-folder-symbolic.svg</file>
     <file alias="icons/scalable/actions/flickterm-modifier-key-symbolic.svg">icons/actions/flickterm-modifier-key-symbolic.svg</file>
     <file alias="icons/scalable/actions/flickterm-radio-wave-symbolic.svg">icons/actions/flickterm-radio-wave-symbolic.svg</file>
     <!-- Written out to the cache directory for shells to read. -->

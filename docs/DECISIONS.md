@@ -47,7 +47,7 @@ update this file when one is made.
   spare window ready (built, realized, shell started, renderer warmed), so a
   desktop launch shows in ~25 ms. Quit still quits. Without it the first
   launch after login pays the full startup cost (docs/notes/startup.md).
-- Load only enabled plugins at startup. Snippets and Broadcast enable Python
+- Load only enabled plugins at startup. Snippets, Broadcast and Folders enable Python
   by default on installations that include them. Load the theme list and
   preferences UI on first use.
 

@@ -16,6 +16,7 @@
 #include "flick-bundle.h"
 #include "flick-pane.h"
 #include "flick-pane-menu.h"
+#include "flick-path.h"
 #include "flick-process.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
@@ -128,8 +129,14 @@ local_path_from_uri (const char *uri)
 {
   static const char scheme[] = "file://";
 
-  if (uri == NULL || g_ascii_strncasecmp (uri, scheme, strlen (scheme)) != 0)
+  if (uri == NULL)
     return NULL;
+  if (g_ascii_strncasecmp (uri, scheme, strlen (scheme)) != 0)
+#ifdef G_OS_WIN32
+    return flick_path_to_windows (uri);   /* a prompt's bare "C:\x" (OSC 9;9), as for Windows Terminal */
+#else
+    return NULL;
+#endif
   const char *host = uri + strlen (scheme);
   const char *path = strchr (host, '/');
   if (path == NULL)
@@ -142,7 +149,16 @@ local_path_from_uri (const char *uri)
     return NULL;   /* a remote shell's directory (ssh) */
 
   g_autofree char *local = g_strconcat (scheme, path, NULL);
-  return g_filename_from_uri (local, NULL, NULL);
+  char *file = g_filename_from_uri (local, NULL, NULL);
+#ifdef G_OS_WIN32
+  char *windows = flick_path_to_windows (file);   /* Git Bash says /c/x */
+  if (windows != NULL)
+    {
+      g_free (file);
+      file = windows;
+    }
+#endif
+  return file;
 }
 
 /* The title until a program sets one, as many shells' prompts never do: the
