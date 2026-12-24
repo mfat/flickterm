@@ -158,8 +158,10 @@ class Driver:
     def setting(self, text: str, title: str) -> bool:
         """Search for a setting: it gets the focus."""
         found = self.log().count(f"preferences setting: {title}")
-        self.xdo("key", "ctrl+f")
-        self.xdo("key", "ctrl+a")
-        self.says.then(f"preferences search: {text}\n", lambda: self.xdo("type", "--delay", "15", text))
+        for _ in range(3):   # again if the focus moved: the page may be filling its lists
+            self.xdo("key", "ctrl+f")
+            self.xdo("key", "ctrl+a")
+            if self.says.then(f"preferences search: {text}\n", lambda: self.xdo("type", "--delay", "15", text), 3):
+                break
         self.xdo("key", "Return")
-        return self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found, 5)
+        return self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found)

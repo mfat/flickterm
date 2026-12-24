@@ -111,7 +111,7 @@ def main() -> int:
         check("the end during the visual bell")
 
         pid = new_terminal()
-        xdo("key", "ctrl+shift+f")
+        says.then("find ready", lambda: xdo("key", "ctrl+shift+f"))
         xdo("type", "--delay", "10", "x")
         ends(pid)
         check("the end with the find box open")

@@ -49,7 +49,7 @@ def main() -> int:
         with open(log_path, errors="replace") as handle:
             return handle.read()
 
-    def wait_for(predicate, seconds=5.0) -> bool:
+    def wait_for(predicate, seconds=10.0) -> bool:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             if predicate():
@@ -91,7 +91,8 @@ def main() -> int:
         window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
         xdo("windowfocus", "--sync", window)   # or the first keys are lost
         title = lambda: xdo("getwindowname", window)
-        wait_for(lambda: title() == "first" and "window has the keyboard" in log(), 20)
+        wait_for(lambda: title() == "first" and "window has the keyboard" in log()
+                 and "window size remembered" in log(), 20)
 
         palette("scr top")
         check("words in any part of the title find a command", ran("win.scroll-top"))
@@ -145,7 +146,7 @@ def main() -> int:
         check("without a split, nothing for splits", "palette: win.equalize" not in log())
 
         palette("find")
-        check("Find runs", ran("win.find"))
+        check("Find runs", ran("win.find") and wait_for(lambda: "find ready" in log()))
         type_text("line 42")
         check("and has the keyboard", wait_for(lambda: 'find: "line 42" found' in log()))
         found = log().count('find: "line 42" found')

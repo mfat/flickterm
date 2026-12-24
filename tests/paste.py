@@ -65,7 +65,7 @@ def main() -> int:
         with open(path, errors="replace") as handle:
             return handle.read()
 
-    def wait_for(predicate, seconds=5.0) -> bool:
+    def wait_for(predicate, seconds=10.0) -> bool:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             if predicate():
@@ -128,7 +128,8 @@ def main() -> int:
         xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         title = lambda: subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "flickterm", "getwindowname"],
                                        capture_output=True, text=True).stdout.strip()
-        wait_for(lambda: title() == "ready" and count("window has the keyboard"), 20)
+        wait_for(lambda: title() == "ready" and count("window has the keyboard")
+                 and count("window size remembered"), 20)
         copy("one line")
         xdo("key", "ctrl+shift+v")
         wait_for(lambda: read(got_path + ".raw") == "one line")

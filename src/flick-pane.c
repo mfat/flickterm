@@ -301,6 +301,12 @@ on_find_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
   return GDK_EVENT_PROPAGATE;
 }
 
+static void
+on_find_shown (GtkWidget *entry, gpointer data)
+{
+  g_debug ("find ready");   /* for the tests: it takes keys now */
+}
+
 void
 flick_pane_find_start (FlickPane *self)
 {
@@ -371,6 +377,7 @@ build_find (FlickPane *self)
   self->find_entry = GTK_SEARCH_ENTRY (gtk_search_entry_new ());
   gtk_search_entry_set_placeholder_text (self->find_entry, _("Find"));
   gtk_widget_set_size_request (GTK_WIDGET (self->find_entry), 220, -1);
+  g_signal_connect (self->find_entry, "map", G_CALLBACK (on_find_shown), NULL);
   g_signal_connect (self->find_entry, "search-changed", G_CALLBACK (on_find_changed), self);
   g_signal_connect (self->find_entry, "activate", G_CALLBACK (on_find_activate), self);
   g_signal_connect (self->find_entry, "previous-match", G_CALLBACK (on_find_previous), self);
