@@ -102,17 +102,19 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         names = lambda popover: [os.path.basename(w.path) for w in rows(popover)]   # noqa: E731
         here = lambda path: where() == path and bar.here == path   # noqa: E731
         deep = os.path.join(top, "one", "deep")
-        home = os.path.basename(GLib.get_home_dir())
+        home = [os.path.basename(path) for path in module.split(GLib.get_home_dir())]
+        above = os.path.dirname(GLib.get_home_dir())
 
         Flickterm.terminal_run_command(first, f"cd {deep}")
-        yield "it shows the way from home", lambda: crumbs() == [home, "top", "one", "deep"] and bar.crumbs.now == 3
+        yield "it shows the way from the root", lambda: crumbs() == [*home, "top", "one", "deep"] \
+            and bar.crumbs.now == len(home) + 2
         yield "the last one has an arrow, with a folder in it", lambda: arrow(deep).get_visible()
         go(top)
         yield "a click goes there", lambda: here(top)
         yield "in the same tab, with the keyboard", lambda: self.terminals() == [first] and self.in_terminal()
-        yield "the way back stays", lambda: crumbs() == [home, "top", "one", "deep"] and bar.crumbs.now == 1
+        yield "the way back stays", lambda: crumbs() == [*home, "top", "one", "deep"] and bar.crumbs.now == len(home)
         go(deep)
-        yield "and leads back", lambda: here(deep) and bar.crumbs.now == 3
+        yield "and leads back", lambda: here(deep) and bar.crumbs.now == len(home) + 2
 
         # An arrow's menu.
         menu = arrow(top)
@@ -126,7 +128,7 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(listed again)", lambda: len(rows(menu.get_popover())) == 2
         rows(menu.get_popover())[1].emit("clicked")
         yield "a click in it goes there", lambda: here(os.path.join(top, "two words")) and self.in_terminal()
-        yield "another way replaces the old", lambda: crumbs() == [home, "top", "two words"]
+        yield "another way replaces the old", lambda: crumbs() == [*home, "top", "two words"]
         yield "an empty folder has no arrow", lambda: not arrow(os.path.join(top, "two words")).get_visible()
         for i in range(10):
             os.mkdir(os.path.join(top, f"more{i}"))
@@ -144,9 +146,9 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         next(c for c in crumb(top).get_first_child().observe_controllers() if isinstance(c, Gtk.GestureClick)
              and c.get_button() == Gdk.BUTTON_MIDDLE).emit("released", 1, 5, 5)
         yield "a middle click opens a new tab", lambda: len(self.terminals()) == 2 and here(top)
-        yield "with a way of its own", lambda: crumbs() == [home, "top"]
+        yield "with a way of its own", lambda: crumbs() == [*home, "top"]
         self.close_others(first)
-        yield "each tab has its own", lambda: self.active() == first and crumbs() == [home, "top", "more7"]
+        yield "each tab has its own", lambda: self.active() == first and crumbs() == [*home, "top", "more7"]
         Flickterm.terminal_run_command(first, "cat")
         yield "it says what runs", lambda: bar.note.get_label() == BUSY
         go(top)
@@ -275,26 +277,28 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         os.rmdir(gone)
         go(gone)
         yield "a folder that is gone says so", lambda: bar.note.get_label() == "This folder is not there anymore."
-        yield "and leaves the way", lambda: crumbs() == [home, "top"]
+        yield "and leaves the way", lambda: crumbs() == [*home, "top"]
 
         # Little room.
         far = os.path.join(top, *(f"a rather long name {i}" for i in range(9)))
         os.makedirs(far)
         Flickterm.terminal_run_command(first, f"cd '{far}'")
         yield "what does not fit is folded", lambda: here(far) and bar.crumbs.folded and bar.crumbs.folded[0] == 1
-        yield "home and this folder show", lambda: bar.crumbs.crumbs[0].get_child_visible() \
+        yield "the root and this folder show", lambda: bar.crumbs.crumbs[0].get_child_visible() \
             and bar.crumbs.crumbs[-1].get_child_visible() and not bar.crumbs.crumbs[1].get_child_visible()
         yield "within the bar", lambda: bar.get_width() <= window.get_width() \
             and bar.crumbs.crumbs[-1].compute_bounds(bar)[1].get_width() > 60
         fold = find(bar.crumbs.fold, Gtk.MenuButton)
         fold.popup()
-        yield "a menu has the others", lambda: names(fold.get_popover())[:1] == ["top"]
-        rows(fold.get_popover())[0].emit("clicked")
+        yield "a menu has the others", lambda: names(fold.get_popover())[:len(home)] == [*home[1:], "top"]
+        rows(fold.get_popover())[len(home) - 1].emit("clicked")
         yield "and goes to them", lambda: here(top) and self.in_terminal()
         yield "with the way back as far as it fits", lambda: bar.crumbs.crumbs[1].get_child_visible() \
             and not bar.crumbs.folded and not bar.crumbs.crumbs[-1].get_child_visible()
+        go(above)
+        yield "above home too", lambda: here(above) and bar.crumbs.now == len(home) - 2
         Flickterm.terminal_run_command(first, "cd /usr/share")
-        yield "outside home it starts at the root", lambda: [c.path for c in bar.crumbs.crumbs] \
+        yield "outside home too", lambda: [c.path for c in bar.crumbs.crumbs] \
             == ["/", "/usr", "/usr/share"]
 
         # A plugin's tab has no folder.
@@ -322,10 +326,8 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(out of full screen)", lambda: not window.is_fullscreen() and bar.get_mapped()
 
     def run_paths(self, m):
-        yield "the way starts at home", lambda: m.split("/home/me/a/b", "/home/me", False) \
-            == ["/home/me", "/home/me/a", "/home/me/a/b"]
-        yield "or at the root", lambda: m.split("/", None, False) == ["/"] and m.split("/usr", None, False) == ["/", "/usr"]
-        yield "Windows' at the drive", lambda: m.split("C:\\Users\\me", None, True) == ["C:\\", "C:\\Users", "C:\\Users\\me"]
+        yield "the way starts at the root", lambda: m.split("/", False) == ["/"] and m.split("/usr", False) == ["/", "/usr"]
+        yield "Windows' at the drive", lambda: m.split("C:\\Users\\me", True) == ["C:\\", "C:\\Users", "C:\\Users\\me"]
         yield "a name that starts alike is another folder", lambda: not m.is_within("/home/me2", "/home/me", False) \
             and m.is_within("/x", "/", False) and m.is_within("c:/users/ME/x", "C:\\Users\\me", True)
         yield "typed paths are found from here", lambda: m.resolve("../x", "/a/b", "/h", False) == "/a/x" \

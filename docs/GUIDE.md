@@ -111,8 +111,8 @@ set up for it.
 
 ## Path bar
 
-The bar below the tabs shows the current folder, part by part. With plugin
-support it is on by default, unless you already chose your plugins: turn it on
+The bar below the tabs shows the current folder, part by part from
+the root. With plugin support it is on by default, unless you already chose your plugins: turn it on
 or off in Preferences > Plugins.
 
 - Click a part to go there in the current tab. Middle-click it, or hold Ctrl,

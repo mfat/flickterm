@@ -77,11 +77,11 @@ def is_within(path, folder, windows=WINDOWS):
     return path == folder or path.startswith(folder.rstrip(separator) + separator)
 
 
-def split(path, top=None, windows=WINDOWS):
-    """The folders from @top (or the root, where it is not in it) to @path."""
+def split(path, windows=WINDOWS):
+    """The folders from the root to @path."""
     module = paths(windows)
     parts = [module.normpath(path)]
-    while not (top and key(parts[0], windows) == key(top, windows)):
+    while True:
         parent = module.dirname(parts[0])
         if parent == parts[0]:
             break
@@ -566,8 +566,7 @@ class PathBar(Gtk.Box):
     # The path.
 
     def draw(self):
-        home = GLib.get_home_dir()
-        folders = split(self.trails[self.terminal], home if is_within(self.here, home) else None)
+        folders = split(self.trails[self.terminal])
         now = next(i for i, path in enumerate(folders) if key(path) == key(self.here))
         self.update_star()
         if (folders, now) == self.drawn:
