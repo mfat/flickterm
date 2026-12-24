@@ -111,8 +111,9 @@ set up for it.
 
 ## Path bar
 
-Turn on Path Bar in Preferences > Plugins to see the current folder below the
-tabs, part by part.
+The bar below the tabs shows the current folder, part by part. With plugin
+support it is on by default, unless you already chose your plugins: turn it on
+or off in Preferences > Plugins.
 
 - Click a part to go there in the current tab. Middle-click it, or hold Ctrl,
   to open it in a new tab. While a program runs in the current tab, it opens

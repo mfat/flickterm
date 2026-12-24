@@ -47,7 +47,7 @@ update this file when one is made.
   spare window ready (built, realized, shell started, renderer warmed), so a
   desktop launch shows in ~25 ms. Quit still quits. Without it the first
   launch after login pays the full startup cost (docs/notes/startup.md).
-- Load only enabled plugins at startup. Snippets, Broadcast and Folders enable Python
+- Load only enabled plugins at startup. Snippets, Broadcast, Folders and Path Bar enable Python
   by default on installations that include them. Load the theme list and
   preferences UI on first use.
 
@@ -158,8 +158,8 @@ update this file when one is made.
   height as the focus moves between programs. The bundled Vim integration is opt-in on native Linux,
   and turning it on is all the setup: its companion is installed, updated and
   removed with the plugin, never over a file that is not Flickterm's.
-- **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), off until
-  turned on: it takes a line from every terminal. It does all that
+- **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), on by
+  default, beside Folders. It does all that
   Folders does and does not need it: a copy of its code, as plugins cannot
   share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders.
