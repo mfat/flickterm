@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 TOOLS = ["bash", "curl", "dbus-run-session", "desktop-file-validate", "appstreamcli", "fish", "gdbus", "gsettings", "import",
-         "pgrep", "pkill", "xclip", "xdotool", "xprop", "zsh"]
+         "pgrep", "pkill", "vim", "xclip", "xdotool", "xprop", "zsh"]
 TESTS = {
     "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete",
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
@@ -26,6 +26,7 @@ TESTS = {
     "plugin-contract", "plugin-manager", "plugin-catalog",
     "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "scrolling", "selection",
     "preferences", "focus", "palette", "paste", "teardown",
+    "program-controls", "plugin-controls", "path-bar-alone", "path-bar-folders",
 }
 
 
