@@ -74,10 +74,10 @@ static void
 test_cd_input (void)
 {
   static const struct { const char *argv[4], *path, *input; } cases[] = {
-    { { "/bin/bash" }, "/a b", "\x05\x15" "cd '/a b'\r" },
-    { { "zsh", "-l" }, "/it's", "\x05\x15" "cd '/it'\\''s'\r" },
-    { { "/bin/bash", "--rcfile" }, "/$(x)", "\x05\x15" "cd '/$(x)'\r" },
-    { { "C:\\Program Files\\Git\\bin\\bash.exe", "--login", "-i" }, "C:\\x y", "\x05\x15" "cd 'C:\\x y'\r" },
+    { { "/bin/bash" }, "/a b", "\x05 \x15" "cd '/a b'\r" },
+    { { "zsh", "-l" }, "/it's", "\x05 \x15" "cd '/it'\\''s'\r" },
+    { { "/bin/bash", "--rcfile" }, "/$(x)", "\x05 \x15" "cd '/$(x)'\r" },
+    { { "C:\\Program Files\\Git\\bin\\bash.exe", "--login", "-i" }, "C:\\x y", "\x05 \x15" "cd 'C:\\x y'\r" },
     { { "C:\\Windows\\system32\\cmd.exe" }, "D:\\x & y", "\x1b" "cd /d \"D:\\x & y\"\r" },
     { { "PowerShell.exe" }, "C:\\it's", "\x1b" "Set-Location -LiteralPath 'C:\\it''s'\r" },
     { { "pwsh" }, "/it\u2019s", "\x1b" "Set-Location -LiteralPath '/it\u2019\u2019s'\r" },

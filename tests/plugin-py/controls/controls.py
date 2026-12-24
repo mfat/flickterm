@@ -199,7 +199,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield from self.run_broadcast(first, broadcast)
 
     def run_folders(self, first):
-        window, folders = self.window, sys.modules["folders"]
+        window, folders, text = self.window, sys.modules["folders"], Flickterm.terminal_get_text
         menu = find(window, Gtk.MenuButton, tooltip_text="Folders")
         new_tab = find(window, Gtk.Button, tooltip_text="New Tab")
         left = lambda w: w.compute_point(window, Graphene.Point())[1].x   # noqa: E731
@@ -258,6 +258,20 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         folders.set_favorite(home, False)
         menu.popdown()
         yield "(closed, after home)", self.in_terminal
+
+        # Bash rings the bell for an empty line it is told to clear.
+        bash = Flickterm.window_open_terminal(window, Flickterm.Place.TAB, ["bash", "--norc", "--noprofile"], None,
+                                              ["PS1=ready> "], None)
+        yield "(bash is ready)", lambda: "ready>" in text(bash)
+        written = []
+        watch = self.watch_output(bash, lambda _a, _t, data: written.append(data.get_data()))
+        yield "bash goes there", lambda: Flickterm.terminal_change_directory(bash, there)
+        yield "(it has)", lambda: Flickterm.terminal_get_directory(bash) == there \
+            and b"".join(written).count(b"ready>") >= 1
+        yield "without the bell", lambda: b"\x07" not in b"".join(written)
+        self.unwatch_output(watch)
+        Flickterm.terminal_close(bash)
+        yield "(bash is closed)", self.in_terminal
 
         # Beside it, or where a program runs: a new tab.
         menu.popup()

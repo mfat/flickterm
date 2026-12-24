@@ -101,7 +101,9 @@ flick_path_cd_input (const char * const *argv, const char *path)
         if (argv[i][0] != '-' || (argv[i][1] != '-' && strchr (argv[i], 'c') != NULL))
           return NULL;
       quoted = g_shell_quote (path);
-      return g_strconcat ("\x05\x15" "cd ", quoted, "\r", NULL);   /* Ctrl+E, Ctrl+U: to its end, and gone */
+      /* Ctrl+E, Ctrl+U: to its end, and gone. The space, as bash rings the
+       * bell when there is nothing to clear. */
+      return g_strconcat ("\x05 \x15" "cd ", quoted, "\r", NULL);
     }
   if (argv[1] != NULL)
     return NULL;
