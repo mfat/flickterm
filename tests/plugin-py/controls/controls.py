@@ -4,15 +4,18 @@ used with real keys from inside flickterm."""
 
 import gc
 import json
+import os
 import sys
 import time
 
 import gi
 
 gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("GdkX11", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Flickterm, Gdk, GdkX11, Gio, GLib, GObject, Graphene, Gtk  # noqa: E402,F401
 
 
 def say(text):
@@ -20,7 +23,9 @@ def say(text):
 
 
 def keys(*args):
-    Gio.Subprocess.new(["xdotool", *args], Gio.SubprocessFlags.NONE)
+    """Press keys; returns whether they are all released again."""
+    process = Gio.Subprocess.new(["xdotool", *args], Gio.SubprocessFlags.NONE)
+    return lambda: process.get_identifier() is None
 
 
 def walk(widget):
@@ -65,13 +70,15 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         self.deadline = time.monotonic() + 5
         return GLib.SOURCE_CONTINUE
 
-    def pause(self, seconds=0.5):
-        end = time.monotonic() + seconds
-        return lambda: time.monotonic() >= end
-
     def in_terminal(self):
         focus = self.window.get_focus()
         return focus is not None and focus == Flickterm.window_get_active_terminal(self.window)
+
+    def focus_in(self, kind, root):
+        """The focus is in a @kind of widget in @root, on the screen."""
+        focus = self.window.get_focus()
+        widget = focus and focus.get_ancestor(kind)
+        return widget is not None and widget.get_mapped() and widget.is_ancestor(root)
 
     def run(self):
         window = self.window
@@ -83,6 +90,34 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         kind = sys.modules["broadcast"].BroadcastAddin
         broadcast = next(o for o in gc.get_objects() if isinstance(o, kind))
 
+        # The buttons: at the right, with icons of their own, and hidden by the user.
+        buttons = {"theme": find(window, Gtk.MenuButton, tooltip_text="Terminal Theme"),
+                   "snippets": snippets.menu, "broadcast": broadcast.toggle}
+        yield "the buttons are at the right", lambda: all(
+            b.get_mapped() and b.compute_point(window, Graphene.Point())[1].x > window.get_width() / 2
+            for b in buttons.values())
+        icons = Gtk.IconTheme.get_for_display(window.get_display())
+        yield "their icons come with Flickterm", lambda: all(
+            icons.lookup_icon(b.get_icon_name(), None, 16, 1, Gtk.TextDirection.LTR, 0).get_file().get_uri()
+            .startswith("resource:///io/github/mfat/flickterm/") for b in (snippets.menu, broadcast.toggle))
+        for name, button in buttons.items():
+            action = f"win.header-button.{name}"
+            window.activate_action(action, None)
+            yield f"{name} can be hidden", lambda: not button.get_mapped()
+            yield "and the menu says so", lambda: not window.lookup_action(action[4:]).get_state().get_boolean()
+        window.activate_action("win.plugin.snippets.show", None)
+        yield "a hidden button's command works", lambda: snippets.popover.get_mapped()
+        yield "its menu takes keys", lambda: self.focus_in(Gtk.SearchEntry, snippets.popover)
+        snippets.popover.popdown()
+        yield "closed, the button hides again", lambda: not snippets.menu.get_mapped() and self.in_terminal()
+        broadcast.toggle.set_active(True)
+        yield "Broadcast opens without its button", lambda: broadcast.bar.get_mapped()
+        broadcast.toggle.set_active(False)
+        for name, button in buttons.items():
+            window.activate_action(f"win.header-button.{name}", None)
+            yield f"{name} is back", button.get_mapped
+        yield "the terminal has the focus still", self.in_terminal
+
         # The theme button.
         clipboard = Gdk.Display.get_default().get_clipboard()
         clipboard.set_content(Gdk.ContentProvider.new_for_value("zenburn"))
@@ -90,7 +125,6 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         theme.popup()
         yield "the theme search has the focus", lambda: isinstance(window.get_focus(), Gtk.Text)
         search = window.get_focus()
-        yield "(settled)", self.pause()
         keys("key", "ctrl+v")
         yield "text can be pasted there", lambda: search.get_text() == "zenburn"
         yield "not to the terminal", lambda: "zenburn" not in text(first)
@@ -100,7 +134,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         theme.popup()
         yield "the themes are listed", lambda: find(theme, Gtk.GridView) is not None
         grid = find(theme, Gtk.GridView)
-        yield "(settled again)", self.pause()
+        yield "all of them", lambda: grid.get_model().get_n_items() > 100
         grid.emit("activate", 0)
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal
@@ -110,7 +144,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the snippets are shown", lambda: find(snippets.popover, Gtk.Button, label="New Snippet") is not None
         find(snippets.popover, Gtk.Button, label="New Snippet").emit("clicked")
         find(snippets.popover, Gtk.Entry, placeholder_text="Name").set_text("Draft")
-        yield "(editor)", self.pause()
+        yield "the editor takes keys", lambda: self.focus_in(Gtk.Entry, snippets.popover)
         keys("key", "Escape")
         yield "Escape closes the editor", lambda: not snippets.popover.get_visible()
         yield "and the terminal has the focus again", self.in_terminal
@@ -137,13 +171,11 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(closed)", self.in_terminal
 
         # In full screen, with the bars hidden.
-        window.fullscreen()
-        yield "(full screen, with a window manager)", self.pause(1)
-        if window.is_fullscreen():
+        if window.get_display().get_screen().get_window_manager_name() != "unknown":
+            window.fullscreen()
             yield from self.run_fullscreen(snippets)
         else:
             say("no window manager: full screen left out")
-            window.unfullscreen()
         yield from self.run_broadcast(first, broadcast)
 
     def run_fullscreen(self, snippets):
@@ -151,8 +183,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the bars hide", lambda: window.is_fullscreen() and not snippets.menu.get_mapped()
         window.activate_action("win.plugin.snippets.show", None)
         yield "the snippets show in full screen", lambda: snippets.popover.get_mapped() and snippets.menu.get_mapped()
-        yield "(shown)", self.pause(2)
-        yield "and stay", snippets.popover.get_mapped
+        yield "and take keys", lambda: self.focus_in(Gtk.SearchEntry, snippets.popover)
         keys("key", "Escape")
         yield "closed, the bars hide again", lambda: self.in_terminal() and not snippets.menu.get_mapped()
         window.unfullscreen()
@@ -166,6 +197,18 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         Flickterm.terminal_run_command(second, "printf '\\033]7;file://localhost/usr/share\\007'")
         yield "the list follows the folder", lambda: label.get_label().endswith(": /usr/share")
         yield "all start selected", lambda: set(broadcast.selected()) == {first, second}
+        # A stand-in for ssh, which goes by its file's name.
+        ssh = os.path.join(Flickterm.get_config_dir("controls"), "ssh")
+        with open(ssh, "w") as script:
+            script.write("#!/bin/sh\nread line\n")
+        os.chmod(ssh, 0o700)
+        Flickterm.terminal_run_command(second, f"'{ssh}'")
+        yield "ssh runs", lambda: Flickterm.terminal_get_program(second) == "ssh"
+        broadcast.toggle.set_active(True)
+        yield "it starts selected", lambda: set(broadcast.selected()) == {first, second}
+        broadcast.toggle.set_active(False)
+        Flickterm.terminal_run_command(second, "")
+        yield "ssh ends", lambda: not Flickterm.terminal_is_busy(second)
         Flickterm.terminal_run_command(second, "sleep 60")
         yield "a program runs", lambda: Flickterm.terminal_is_busy(second)
         broadcast.toggle.set_active(True)
@@ -183,9 +226,9 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         buffer = broadcast.entry.get_buffer()
         keys("type", "--delay", "30", "echo ")
         yield "it takes text", lambda: buffer.props.text == "echo "
-        keys("key", "--delay", "60", "ctrl+shift+u", "4", "1", "Return")   # composes an A
+        released = keys("key", "--delay", "60", "ctrl+shift+u", "4", "1", "Return")   # composes an A
         yield "Enter ends a composition", lambda: buffer.props.text == "echo A"
-        yield "(Enter is released)", self.pause()
+        yield "(Enter is released)", released
         keys("key", "Return")
         yield "and then sends", lambda: buffer.props.text == "" and "echo A" in text(first)
         yield "only where selected", lambda: "echo A" not in text(second)

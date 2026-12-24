@@ -83,6 +83,12 @@ through it. Preferences has an alternative that uses XWayland.
 It slides in and out. To stop that, turn off animations in your desktop's
 settings.
 
+## Header buttons
+
+The buttons for themes, snippets and broadcast are at the right of the header.
+Choose which ones show in the main menu, under Header Buttons. Hidden ones
+still work from the command palette, and themes from Preferences.
+
 ## Snippets and Broadcast
 
 With plugin support, both are on by default unless you already chose your
@@ -95,7 +101,7 @@ plugins. You can turn each one off in Preferences > Plugins.
   saved as plain text, so keep passwords out of them.
 - **Broadcast Command** opens a bar below the tabs. Check the list of
   terminals before sending. All terminals in this window start selected,
-  except those running a program (ssh too) when you open the bar.
+  except those running a program other than ssh when you open the bar.
   Terminals opened while the bar is visible start unchecked. Type a command
   or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
   the bar. Input goes to whichever program is running in each terminal.

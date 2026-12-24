@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
-#include <glib.h>
+#include <gdk/gdk.h>
 
 G_BEGIN_DECLS
 
@@ -13,5 +13,8 @@ G_BEGIN_DECLS
 char *flick_resources_extract (const char         *prefix,
                                const char * const *names,
                                const char         *kind);
+
+/* Flickterm's own icons (data/icons/actions), for @display. */
+void  flick_resources_add_icons (GdkDisplay *display);
 
 G_END_DECLS

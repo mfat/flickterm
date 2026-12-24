@@ -38,6 +38,7 @@ typedef struct {
   char      *(* terminal_get_profile) (GtkWidget *terminal);
   char      *(* terminal_get_text)    (GtkWidget *terminal, gboolean selection);
   gboolean   (* terminal_is_busy)     (GtkWidget *terminal);
+  char     * (* terminal_get_program) (GtkWidget *terminal);
   gboolean   (* terminal_get_exit_status) (GtkWidget *terminal, int *status);
   gboolean   (* terminal_focus)       (GtkWidget *terminal);
   gboolean   (* terminal_close)       (GtkWidget *terminal);

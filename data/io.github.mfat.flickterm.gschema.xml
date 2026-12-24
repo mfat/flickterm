@@ -196,6 +196,11 @@
       <summary>Dropdown terminal height</summary>
       <description>Percent of the screen's height.</description>
     </key>
+    <key name="hidden-header-buttons" type="as">
+      <default>[]</default>
+      <summary>Buttons left out of the header bar</summary>
+      <description>"theme", or the module name of a plugin with a button there. Chosen in the main menu, under Header Buttons.</description>
+    </key>
     <key name="enabled-plugins" type="as">
       <default>[]</default>
       <summary>Plugins that are on</summary>

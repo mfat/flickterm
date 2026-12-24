@@ -55,7 +55,8 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window = window
         self.popover = Gtk.Popover()
-        self.menu = Gtk.MenuButton(icon_name="view-list-symbolic", tooltip_text="Snippets", popover=self.popover)
+        self.menu = Gtk.MenuButton(icon_name="flickterm-modifier-key-symbolic", tooltip_text="Snippets",
+                                   popover=self.popover)
         self.editing = False
         self.popover.connect("show", self.on_show)
         self.add_controls(self.menu, None)

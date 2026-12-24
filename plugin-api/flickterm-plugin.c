@@ -646,6 +646,23 @@ flickterm_terminal_is_busy (GtkWidget *terminal)
 }
 
 /**
+ * flickterm_terminal_get_program:
+ * @terminal: a terminal of a flickterm window
+ *
+ * The program that makes the terminal busy, such as "vim" or "ssh".
+ *
+ * Returns: (transfer full) (nullable): its name, or %NULL if the terminal is
+ *   not busy or the name is not known
+ */
+char *
+flickterm_terminal_get_program (GtkWidget *terminal)
+{
+  g_return_val_if_fail (host != NULL, NULL);
+  g_return_val_if_fail (GTK_IS_WIDGET (terminal), NULL);
+  return host->terminal_get_program (terminal);
+}
+
+/**
  * flickterm_terminal_get_exit_status:
  * @terminal: a terminal of a flickterm window
  * @status: (out) (optional): how its program ended

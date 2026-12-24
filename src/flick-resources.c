@@ -2,7 +2,14 @@
 #include "flick-resources.h"
 #include "flickterm-resources.h"
 
-#include <gio/gio.h>
+#include <gtk/gtk.h>
+
+void
+flick_resources_add_icons (GdkDisplay *display)
+{
+  flickterm_register_resource ();
+  gtk_icon_theme_add_resource_path (gtk_icon_theme_get_for_display (display), "/io/github/mfat/flickterm/icons");
+}
 
 char *
 flick_resources_extract (const char         *prefix,

@@ -132,6 +132,7 @@ class FeaturesAddin(GObject.Object, Flickterm.WindowAddin):
         yield "and is", lambda: b"one-42" in seen
         yield "also read from the screen", lambda: "one-42" in Flickterm.terminal_get_text(split)
         yield "a running program is noticed", lambda: Flickterm.terminal_is_busy(split)
+        yield "by name", lambda: Flickterm.terminal_get_program(split) == "sleep"
         Flickterm.terminal_send_input(split, GLib.Bytes.new(b"\x03"))
         yield "Ctrl+C stops it", lambda: not Flickterm.terminal_is_busy(split)
         self.unwatch_output(watch)

@@ -14,7 +14,6 @@ import glob
 import os
 import subprocess
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from plugin_driver import Driver, can_run   # noqa: E402
@@ -40,10 +39,8 @@ def main() -> int:
                                             text=True).stdout.split())
         d.xdo("key", "ctrl+shift+t")
         d.check("a second terminal opens", d.wait_for(lambda: shells() == 2))
-        time.sleep(0.5)
         d.palette("command everywhere")
         d.wait_for("plugin action: plugin.everywhere.focus")
-        time.sleep(0.5)
         d.xdo("type", "--delay", "15", "touch mark-$$; echo logged-$((40 + 2))")
         d.xdo("key", "Return")
         d.check("a command runs in every terminal", d.wait_for(lambda: marks() == 2))
@@ -51,25 +48,22 @@ def main() -> int:
                 d.wait_for(lambda: sum(b"logged-42" in text for text in logs()) == 2))
         d.palette("broadcast command")
         d.check("broadcast opens", d.wait_for("plugin action: plugin.broadcast.show"))
-        time.sleep(0.5)
         d.xdo("type", "--delay", "15", "touch sent-$$")
         d.xdo("key", "Return")
         d.check("broadcast reaches both terminals", d.wait_for(
             lambda: len(glob.glob(os.path.join(d.home, "sent-*"))) == 2))
         d.xdo("key", "Escape")
-        time.sleep(0.3)
         d.xdo("key", "ctrl+alt+n")
         d.check("the notes open", d.wait_for("plugin tab added: Notes"))
-        time.sleep(0.6)
         d.xdo("type", "--delay", "15", "touch mark-notes")
         d.xdo("key", "ctrl+Return")
-        time.sleep(0.5)
+        # The keys can be late on a busy machine: the terminal has shown it.
+        d.check("a line is sent from the notes", d.wait_for(lambda: any(b"mark-notes" in text for text in logs())))
         d.gsettings("set", "enabled-plugins", "[]")
         d.check("they unload", d.wait_for(lambda: d.log().count("unloaded from a window") == len(names)))
         d.check("and take their tab along", d.wait_for("plugin tab removed"))
         notes = os.path.join(d.home, "config", "flickterm", "plugins", "notes", "notes.txt")
         d.check("the notes are kept", d.wait_for(lambda: os.path.exists(notes)) and open(notes).read() == "touch mark-notes")
-        time.sleep(0.5)
         d.xdo("key", "Return")
         d.check("and one was sent to the terminal", d.wait_for(lambda: os.path.exists(os.path.join(d.home, "mark-notes"))))
         d.check("no errors", "Traceback" not in d.log())

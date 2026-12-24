@@ -54,6 +54,9 @@ update this file when one is made.
 ## Window
 
 - libadwaita header bar (as now).
+- The theme button and plugins' buttons are at the right of the header, shown
+  until hidden in the main menu (Header Buttons), as sshPilot's View menu does.
+- Icons that icon themes lack are compiled in, under names of our own.
 - **Tabs and splits** (horizontal and vertical splits inside a tab). Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
   table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.

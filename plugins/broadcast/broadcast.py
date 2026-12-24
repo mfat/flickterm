@@ -14,7 +14,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         self.window = window
         self.rows = {}
         self.busy = set()   # left out because a program ran there, not by the user
-        self.toggle = Gtk.ToggleButton(icon_name="network-transmit-symbolic", tooltip_text="Broadcast Command")
+        self.toggle = Gtk.ToggleButton(icon_name="flickterm-radio-wave-symbolic", tooltip_text="Broadcast Command")
         self.bar = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6, margin_start=8, margin_end=8, visible=False)
         self.targets = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         scroll = Gtk.ScrolledWindow(child=self.targets, width_request=280, max_content_height=300,
@@ -32,7 +32,8 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
                                            max_content_height=100, has_frame=True, min_content_height=34))
         self.picker = Gtk.Popover()
         self.picker.connect("show", self.pick)
-        self.bar.append(Gtk.MenuButton(icon_name="view-list-symbolic", tooltip_text="Snippets", popover=self.picker))
+        self.bar.append(Gtk.MenuButton(icon_name="flickterm-modifier-key-symbolic", tooltip_text="Snippets",
+                                       popover=self.picker))
         self.send = Gtk.Button()
         self.send.add_css_class("suggested-action")
         self.send.connect("clicked", self.run)
@@ -65,10 +66,16 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
             if terminal:
                 Flickterm.terminal_focus(terminal)
 
+    @staticmethod
+    def is_busy(terminal):
+        """The command would go to the program there, not to a shell. With ssh
+        that is a shell elsewhere: what broadcasting is for."""
+        return Flickterm.terminal_is_busy(terminal) \
+            and (Flickterm.terminal_get_program(terminal) or "").lower() != "ssh"
+
     def leave_out_busy(self):
-        """The command would go to the program there, not to a shell."""
         for terminal, (check, _) in self.rows.items():
-            if Flickterm.terminal_is_busy(terminal):
+            if self.is_busy(terminal):
                 if check.get_active():
                     check.set_active(False)
                     self.busy.add(terminal)

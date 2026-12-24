@@ -22,7 +22,8 @@ struct _FlickWindow
   GtkWidget *focus_not_in, *focus_target;   /* weak: flick_window_keep_focus() */
   guint focus_id;
   AdwToolbarView *toolbar;
-  GtkWidget *plugin_buttons, *plugin_bars;
+  GtkWidget *header_buttons, *plugin_bars;
+  GMenu *header_menu;          /* which of the header buttons show */
 
   /* Panels (plugins): left, right, bottom. Each a stack with a switcher,
    * shown with a toggle in the header bar once it has a panel. */
@@ -416,12 +417,120 @@ watch_menu (FlickWindow *self, GtkWidget *button)
     g_signal_connect_object (popover, "closed", G_CALLBACK (on_menu_closed), self, 0);
 }
 
-void
-flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar)
+/* The buttons that can be hidden (main menu > Header Buttons), each known by
+ * its id: "theme" or a plugin's module name. */
+
+static GSettings *
+window_settings (void)
 {
-  gtk_box_append (GTK_BOX (self->plugin_buttons), button);
-  gtk_widget_set_visible (self->plugin_buttons, TRUE);
+  GApplication *app = g_application_get_default ();
+  return FLICK_IS_APPLICATION (app) ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
+}
+
+static const char *
+header_button_id (GtkWidget *button)
+{
+  return g_object_get_data (G_OBJECT (button), "flick-header-button");
+}
+
+static char *
+header_button_action (const char *id)
+{
+  return g_strconcat ("header-button.", id, NULL);
+}
+
+static void
+update_header_buttons (FlickWindow *self)
+{
+  GSettings *settings = window_settings ();
+  g_auto (GStrv) hidden = settings != NULL ? g_settings_get_strv (settings, "hidden-header-buttons") : NULL;
+  gboolean any = FALSE;
+
+  for (GtkWidget *button = gtk_widget_get_first_child (self->header_buttons); button != NULL;
+       button = gtk_widget_get_next_sibling (button))
+    {
+      gboolean chosen = hidden == NULL || !g_strv_contains ((const char * const *) hidden, header_button_id (button));
+      /* A hidden one shows while its menu is open: a command can open it. */
+      gboolean shown = chosen || (GTK_IS_MENU_BUTTON (button)
+                                  && gtk_menu_button_get_active (GTK_MENU_BUTTON (button)));
+      g_autofree char *name = header_button_action (header_button_id (button));
+      GAction *action = g_action_map_lookup_action (G_ACTION_MAP (self), name);
+
+      gtk_widget_set_visible (button, shown);
+      if (action != NULL)
+        g_simple_action_set_state (G_SIMPLE_ACTION (action), g_variant_new_boolean (chosen));
+      any = any || shown;
+    }
+  gtk_widget_set_visible (self->header_buttons, any);
+}
+
+/* Into the setting, which every window follows. */
+static void
+on_header_button_state (GSimpleAction *action, GVariant *state, gpointer data)
+{
+  GSettings *settings = window_settings ();
+  const char *id = g_action_get_name (G_ACTION (action)) + strlen ("header-button.");
+  g_auto (GStrv) hidden = g_settings_get_strv (settings, "hidden-header-buttons");
+  g_autoptr (GStrvBuilder) builder = g_strv_builder_new ();
+
+  for (guint i = 0; hidden[i] != NULL; i++)
+    if (!g_str_equal (hidden[i], id))
+      g_strv_builder_add (builder, hidden[i]);
+  if (!g_variant_get_boolean (state))
+    g_strv_builder_add (builder, id);
+  g_auto (GStrv) now = g_strv_builder_end (builder);
+  g_settings_set_strv (settings, "hidden-header-buttons", (const char * const *) now);
+}
+
+static void
+add_header_button (FlickWindow *self, GtkWidget *button, const char *id, const char *title)
+{
+  g_autofree char *name = header_button_action (id);
+
+  g_object_set_data_full (G_OBJECT (button), "flick-header-button", g_strdup (id), g_free);
+  if (window_settings () != NULL && !g_action_map_lookup_action (G_ACTION_MAP (self), name))
+    {
+      g_autoptr (GSimpleAction) action = g_simple_action_new_stateful (name, NULL, g_variant_new_boolean (TRUE));
+      g_autofree char *detailed = g_strconcat ("win.", name, NULL);
+      g_signal_connect (action, "change-state", G_CALLBACK (on_header_button_state), NULL);
+      g_action_map_add_action (G_ACTION_MAP (self), G_ACTION (action));
+      g_menu_append (self->header_menu, title, detailed);
+    }
+  gtk_box_append (GTK_BOX (self->header_buttons), button);
   watch_menu (self, button);
+  if (GTK_IS_MENU_BUTTON (button))
+    g_signal_connect_object (button, "notify::active", G_CALLBACK (update_header_buttons), self, G_CONNECT_SWAPPED);
+  update_header_buttons (self);
+}
+
+static void
+remove_header_button (FlickWindow *self, GtkWidget *button)
+{
+  g_autofree char *id = g_strdup (header_button_id (button));
+  g_autofree char *name = header_button_action (id);
+  g_autofree char *detailed = g_strconcat ("win.", name, NULL);
+
+  g_signal_handlers_disconnect_by_func (button, update_header_buttons, self);
+  gtk_box_remove (GTK_BOX (self->header_buttons), button);
+  update_header_buttons (self);
+  for (GtkWidget *other = gtk_widget_get_first_child (self->header_buttons); other != NULL;
+       other = gtk_widget_get_next_sibling (other))
+    if (g_str_equal (header_button_id (other), id))
+      return;   /* the plugin has another */
+  for (int i = g_menu_model_get_n_items (G_MENU_MODEL (self->header_menu)) - 1; i >= 0; i--)
+    {
+      g_autofree char *action = NULL;
+      g_menu_model_get_item_attribute (G_MENU_MODEL (self->header_menu), i, G_MENU_ATTRIBUTE_ACTION, "s", &action);
+      if (g_strcmp0 (action, detailed) == 0)
+        g_menu_remove (self->header_menu, i);
+    }
+  g_action_map_remove_action (G_ACTION_MAP (self), name);
+}
+
+void
+flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar, const char *id, const char *title)
+{
+  add_header_button (self, button, id, title);
   if (bar != NULL)
     gtk_box_append (GTK_BOX (self->plugin_bars), bar);
 }
@@ -430,24 +539,30 @@ void
 flick_window_remove_control (FlickWindow *self, GtkWidget *widget)
 {
   GtkWidget *parent = gtk_widget_get_parent (widget);
-  if (parent == self->plugin_buttons || parent == self->plugin_bars)
-    {
-      gtk_box_remove (GTK_BOX (parent), widget);
-      if (parent == self->plugin_buttons && gtk_widget_get_first_child (parent) == NULL)
-        gtk_widget_set_visible (parent, FALSE);
-    }
+  if (parent == self->header_buttons)
+    remove_header_button (self, widget);
+  else if (parent == self->plugin_bars)
+    gtk_box_remove (GTK_BOX (parent), widget);
 }
 
 static gboolean
 is_plugin_widget (FlickWindow *self, GtkWidget *widget)
 {
-  if (gtk_widget_is_ancestor (widget, self->plugin_bars) || gtk_widget_is_ancestor (widget, self->plugin_buttons))
+  if (gtk_widget_is_ancestor (widget, self->plugin_bars) || gtk_widget_is_ancestor (widget, self->header_buttons))
     return TRUE;
   for (int i = 0; i < 3; i++)
     if (gtk_widget_is_ancestor (widget, GTK_WIDGET (self->panels[i].stack)))
       return TRUE;
   return gtk_widget_is_ancestor (widget, GTK_WIDGET (self->view))
          && gtk_widget_get_ancestor (widget, FLICK_TYPE_TAB) == NULL;
+}
+
+/* For the tests: it takes keys now. */
+static void
+on_active (GtkWindow *window, GParamSpec *pspec, gpointer data)
+{
+  if (gtk_window_is_active (window))
+    g_debug ("window has the keyboard");
 }
 
 static void
@@ -479,6 +594,7 @@ on_visible_dialog (FlickWindow *self, GParamSpec *pspec, gpointer data)
 
   if (adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self)) != NULL || page == NULL)
     return;
+  g_debug ("dialog closed");   /* for the tests: the terminal takes keys again */
   if (focus == NULL || !gtk_widget_is_ancestor (focus, GTK_WIDGET (self->view)))
     flick_window_keep_focus (self, GTK_WIDGET (self->header), adw_tab_page_get_child (page));
 }
@@ -1560,6 +1676,8 @@ build_menu_button (FlickWindow *self)
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
+  if (window_settings () != NULL)
+    g_menu_append_submenu (about, _("Header Buttons"), G_MENU_MODEL (self->header_menu));
   g_menu_append (about, _("Command Palette"), "win.command-palette");
   g_menu_append (about, _("_Preferences"), "app.preferences");
   g_menu_append (about, _("About Flickterm"), "app.about");
@@ -1601,6 +1719,7 @@ flick_window_finalize (GObject *object)
   FlickWindow *self = FLICK_WINDOW (object);
   g_clear_object (&self->plugin_menus[0]);
   g_clear_object (&self->plugin_menus[1]);
+  g_clear_object (&self->header_menu);
   g_strfreev (self->env);
   g_free (self->cwd);
   G_OBJECT_CLASS (flick_window_parent_class)->finalize (object);
@@ -1671,6 +1790,7 @@ flick_window_init (FlickWindow *self)
   self->created = g_get_monotonic_time ();
   self->plugin_menus[0] = g_menu_new ();
   self->plugin_menus[1] = g_menu_new ();
+  self->header_menu = g_menu_new ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "Flickterm");
   g_signal_connect (self, "notify::default-width", G_CALLBACK (on_resized), self);
@@ -1741,9 +1861,9 @@ flick_window_init (FlickWindow *self)
   adw_toolbar_view_set_top_bar_style (self->toolbar, ADW_TOOLBAR_RAISED);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (bar));
-  self->plugin_buttons = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_widget_set_visible (self->plugin_buttons, FALSE);
-  adw_header_bar_pack_start (self->header, self->plugin_buttons);
+  self->header_buttons = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  gtk_widget_set_visible (self->header_buttons, FALSE);
+  adw_header_bar_pack_end (self->header, self->header_buttons);
   self->plugin_bars = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   adw_toolbar_view_add_top_bar (self->toolbar, self->plugin_bars);
   /* Terminals in the middle; panels left, right and under them. */
@@ -1775,6 +1895,7 @@ flick_window_init (FlickWindow *self)
   gtk_widget_add_controller (GTK_WIDGET (self), motion);
   g_signal_connect (self, "notify::fullscreened", G_CALLBACK (on_fullscreened), self);
   g_signal_connect (self, "notify::focus-widget", G_CALLBACK (on_focus_widget), self);
+  g_signal_connect (self, "notify::is-active", G_CALLBACK (on_active), NULL);
   g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (on_visible_dialog), NULL);
   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "unfullscreen")),
                                FALSE);
@@ -1791,9 +1912,9 @@ flick_window_new (FlickApplication   *app,
   GSettings *settings = flick_application_get_settings (app);
   if (settings != NULL)
     {
-      GtkWidget *theme = flick_theme_button_new (settings);
-      adw_header_bar_pack_end (self->header, theme);
-      watch_menu (self, theme);
+      add_header_button (self, flick_theme_button_new (settings), "theme", _("Terminal Theme"));
+      g_signal_connect_object (settings, "changed::hidden-header-buttons",
+                               G_CALLBACK (update_header_buttons), self, G_CONNECT_SWAPPED);
     }
 
   self->env = g_strdupv ((char **) envp);

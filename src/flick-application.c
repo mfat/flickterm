@@ -14,6 +14,7 @@
 #include "flick-plugins.h"
 #include "flick-preferences.h"
 #include "flick-profile.h"
+#include "flick-resources.h"
 #include "flick-window.h"
 
 struct _FlickApplication
@@ -788,7 +789,15 @@ flick_application_style_display (GdkDisplay *display)
   if (app_css != NULL)
     gtk_style_context_add_provider_for_display (display, GTK_STYLE_PROVIDER (app_css),
                                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  flick_resources_add_icons (display);
   flick_appearance_add_display (flick_appearance_get_default (), display);
+}
+
+/* For the tests, which change settings from outside. */
+static void
+on_setting_changed (GSettings *settings, const char *key, gpointer data)
+{
+  g_debug ("setting changed: %s", key);
 }
 
 static void
@@ -806,6 +815,7 @@ flick_application_startup (GApplication *app)
   gtk_css_provider_load_from_string (app_css, css);
   gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (app_css),
                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  flick_resources_add_icons (gdk_display_get_default ());
 
   /* Only the instance that opens windows starts up: a launch handed to a
    * running instance never gets here. The smoke test counts these lines. */
@@ -832,6 +842,7 @@ flick_application_startup (GApplication *app)
   GSettings *settings = flick_application_get_settings (self);
   if (settings != NULL)
     {
+      g_signal_connect (settings, "changed", G_CALLBACK (on_setting_changed), NULL);
       /* The dropdown terminal's hotkey, when turned on (and as it changes). */
       g_signal_connect_swapped (settings, "changed::dropdown-hotkey", G_CALLBACK (update_hotkey), self);
       g_signal_connect_swapped (settings, "changed::dropdown-shortcut", G_CALLBACK (update_hotkey), self);

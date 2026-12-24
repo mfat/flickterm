@@ -186,7 +186,9 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use `X-Flickterm
 
 - `self.add_controls(button, bar)` (3) puts a button in the header and an
   optional widget below the tabs. Pass `None` for no bar. The plugin controls
-  visibility and Flickterm removes both widgets on unload.
+  the bar's visibility and Flickterm removes both widgets on unload. The user
+  can hide the button (main menu > Header Buttons), so give what it does an
+  action too. A hidden `Gtk.MenuButton` shows while its popover is open.
 - `self.add_panel(widget, title, icon_name, position)` and
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.
@@ -310,6 +312,7 @@ left 16 MiB of input unread: try again later.
 | `terminal_get_window(terminal)` | Its window, or `None` if it is closed |
 | `terminal_get_profile(terminal)` | The ID of its profile, or `None` |
 | `terminal_is_busy(terminal)` | Whether a program other than the idle shell runs in it |
+| `terminal_get_program(terminal)` (3) | That program's name, such as `vim`, or `None` |
 | `terminal_get_exit_status(terminal)` | Whether its program has ended by itself, and the status. Also for a closed terminal, as in `terminal_removed` |
 | `terminal_focus(terminal)` | Brings it into view and gives it the keyboard |
 | `terminal_close(terminal)` | Closes it without asking |

@@ -9,6 +9,10 @@
          cache directory and added to the font map. -->
     <file alias="fonts/JetBrainsMono.ttf">fonts/JetBrainsMono.ttf</file>
     <file alias="fonts/JetBrainsMono-Italic.ttf">fonts/JetBrainsMono-Italic.ttf</file>
+    <!-- Icons that icon themes lack (GNOME Icon Library, CC0), under names of
+         our own: no theme has another picture for them. -->
+    <file alias="icons/scalable/actions/flickterm-modifier-key-symbolic.svg">icons/actions/flickterm-modifier-key-symbolic.svg</file>
+    <file alias="icons/scalable/actions/flickterm-radio-wave-symbolic.svg">icons/actions/flickterm-radio-wave-symbolic.svg</file>
     <!-- Written out to the cache directory for shells to read. -->
     <file alias="shell-integration/bash/flickterm.bash">shell-integration/bash/flickterm.bash</file>
     <file alias="shell-integration/zsh/.zshenv">shell-integration/zsh/.zshenv</file>

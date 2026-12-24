@@ -13,7 +13,8 @@ void flick_plugin_host_install (void);
  * everything it added is gone. */
 void flick_plugin_host_begin   (FlicktermWindowAddin *addin,
                                 FlickWindow          *window,
-                                const char           *module);
+                                const char           *module,
+                                const char           *name);
 void flick_plugin_host_end     (FlicktermWindowAddin *addin);
 
 /* While a method of @addin runs: panels and tabs added without saying whose

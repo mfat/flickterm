@@ -29,6 +29,7 @@ typedef struct {
 typedef struct {
   FlickWindow *window;           /* it outlives this */
   char *module;
+  char *name;              /* as Preferences shows it */
   GPtrArray *widgets;            /* panels and tabs, with a reference */
   GPtrArray *actions;            /* their names, without "win." */
   GPtrArray *watches;
@@ -59,12 +60,14 @@ watch_free (gpointer data)
 }
 
 void
-flick_plugin_host_begin (FlicktermWindowAddin *addin, FlickWindow *window, const char *module)
+flick_plugin_host_begin (FlicktermWindowAddin *addin, FlickWindow *window, const char *module,
+                         const char *name)
 {
   Owned *owned = g_new0 (Owned, 1);
 
   owned->window = window;
   owned->module = g_strdup (module);
+  owned->name = g_strdup (name);
   owned->widgets = g_ptr_array_new_with_free_func (g_object_unref);
   owned->actions = g_ptr_array_new_with_free_func (g_free);
   owned->watches = g_ptr_array_new_with_free_func (watch_free);
@@ -113,6 +116,7 @@ flick_plugin_host_end (FlicktermWindowAddin *addin)
     }
   g_ptr_array_unref (owned->widgets);
   g_free (owned->module);
+  g_free (owned->name);
   g_free (owned);
 }
 
@@ -169,7 +173,7 @@ host_add_controls (FlicktermWindowAddin *owner, GtkWidget *button, GtkWidget *ba
   own (owner, button);
   if (bar != NULL)
     own (owner, bar);
-  flick_window_add_controls (owned_by (owner)->window, button, bar);
+  flick_window_add_controls (owned_by (owner)->window, button, bar, owned_by (owner)->module, owned_by (owner)->name);
 }
 
 static void
@@ -454,6 +458,17 @@ host_terminal_is_busy (GtkWidget *terminal)
   return pane != NULL && flick_pane_is_busy (pane, NULL);
 }
 
+static char *
+host_terminal_get_program (GtkWidget *terminal)
+{
+  FlickPane *pane = pane_of (terminal);
+  char *program = NULL;
+
+  if (pane != NULL)
+    flick_pane_is_busy (pane, &program);
+  return program;
+}
+
 static gboolean
 host_terminal_get_exit_status (GtkWidget *terminal, int *status)
 {
@@ -547,6 +562,7 @@ static const FlicktermPluginHost host = {
   .terminal_get_profile = host_terminal_get_profile,
   .terminal_get_text = host_terminal_get_text,
   .terminal_is_busy = host_terminal_is_busy,
+  .terminal_get_program = host_terminal_get_program,
   .terminal_get_exit_status = host_terminal_get_exit_status,
   .terminal_focus = host_terminal_focus,
   .terminal_close = host_terminal_close,

@@ -37,7 +37,7 @@ addin_load (PeasExtensionSet *set, PeasPluginInfo *info, GObject *extension, gpo
   FlicktermWindowAddin *addin = FLICKTERM_WINDOW_ADDIN (extension), *before;
 
   g_debug ("plugin %s: loaded in a window", peas_plugin_info_get_module_name (info));
-  flick_plugin_host_begin (addin, window, peas_plugin_info_get_module_name (info));
+  flick_plugin_host_begin (addin, window, peas_plugin_info_get_module_name (info), peas_plugin_info_get_name (info));
   before = flick_plugin_host_enter (addin);
   flickterm_window_addin_load (addin, GTK_WINDOW (window));
   flick_plugin_host_enter (before);

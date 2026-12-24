@@ -9,7 +9,7 @@ Version:        0.1.6
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
-License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT AND OFL-1.1
+License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT AND OFL-1.1 AND CC0-1.0
 URL:            https://github.com/mfat/flickterm
 Source0:        %{name}-%{version}.tar.gz
 

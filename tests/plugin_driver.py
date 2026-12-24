@@ -123,9 +123,7 @@ class Driver:
         ready = self.log().count("palette ready")
         self.xdo("key", "ctrl+shift+p")
         self.wait_for(lambda: self.log().count("palette ready") > ready, 20)
-        time.sleep(0.2)
         self.xdo("type", "--delay", "15", text)
-        time.sleep(0.3)
         self.xdo("key", "Return")
 
     def probe(self) -> None:

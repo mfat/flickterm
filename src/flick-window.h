@@ -47,7 +47,8 @@ void         flick_window_show_pane    (FlickWindow *self,
                                         FlickPane   *pane);
 
 /* For plugins (flickterm-plugin.h): panels and widget tabs. */
-void         flick_window_add_controls   (FlickWindow *self, GtkWidget *button, GtkWidget *bar);
+void         flick_window_add_controls   (FlickWindow *self, GtkWidget *button, GtkWidget *bar,
+                                          const char *id, const char *title);
 void         flick_window_remove_control (FlickWindow *self, GtkWidget *widget);
 void         flick_window_add_panel      (FlickWindow            *self,
                                           GtkWidget              *widget,

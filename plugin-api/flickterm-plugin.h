@@ -307,6 +307,8 @@ char       *flickterm_terminal_get_selection (GtkWidget  *terminal);
 FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_is_busy       (GtkWidget  *terminal);
 FLICKTERM_PLUGIN_API
+char       *flickterm_terminal_get_program   (GtkWidget  *terminal);
+FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_get_exit_status (GtkWidget *terminal,
                                                 int       *status);
 FLICKTERM_PLUGIN_API
