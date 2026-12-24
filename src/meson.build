@@ -15,6 +15,22 @@ config_h.set('HAVE_PLUGINS', peas.found())
 config_h.set_quoted('PLUGINS_DIR', prefix / get_option('libdir') / 'flickterm' / 'plugins')
 config_h.set_quoted('PRIVATE_TYPELIB_DIR', prefix / private_libdir / 'girepository-1.0')
 x11 = dependency('gtk4-x11', required: false).found() ? dependency('x11', required: false) : dependency('', required: false)
+# The dropdown's slide: window shapes on X11, KWin's own on KDE (optional).
+xext = x11.found() ? dependency('xext', required: false) : dependency('', required: false)
+config_h.set('HAVE_XSHAPE', xext.found())
+wayland_client = dependency('wayland-client', required: false)
+wayland_scanner = find_program('wayland-scanner', required: false, native: true)
+kde_slide = []
+if layer_shell.found() and wayland_client.found() and wayland_scanner.found()
+  config_h.set('HAVE_KDE_SLIDE', true)
+  slide_xml = meson.project_source_root() / 'data' / 'protocols' / 'kde-slide.xml'
+  kde_slide = [
+    custom_target('kde-slide-header', input: slide_xml, output: 'kde-slide-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+    custom_target('kde-slide-code', input: slide_xml, output: 'kde-slide-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+  ]
+endif
 configure_file(output: 'config.h', configuration: config_h)
 
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
@@ -57,6 +73,7 @@ flickterm_exe = executable('flickterm',
   macos_sources,
   resources,
   win_icon,
+  kde_slide,
   'main.c',
   'flick-appearance.c',
   'flick-application.c',
@@ -83,11 +100,12 @@ flickterm_exe = executable('flickterm',
   'flick-profile.c',
   'flick-shell-integration.c',
   'flick-shortcuts.c',
+  'flick-slide.c',
   'flick-tab.c',
   'flick-theme.c',
   'flick-theme-preview.c',
   'flick-window.c',
-  dependencies: [layer_shell, gtk, adw, macos_deps, gtkghostty_dep, platform_deps, pango, x11, plugin_api_dep, peas],
+  dependencies: [layer_shell, gtk, adw, macos_deps, gtkghostty_dep, platform_deps, pango, x11, xext, wayland_client, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
   win_subsystem: 'windows',
   c_args: ['-DG_LOG_DOMAIN="flickterm"'],

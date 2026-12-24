@@ -26,6 +26,11 @@ License: Expat
  libghostty-vt, built by gtkghostty's CI from Ghostty's release; its
  licence and third-party notices are installed with it.
 
+Files: data/protocols/kde-slide.xml
+Copyright: 2015 Martin Gräßlin
+           2015 Marco Martin
+License: LGPL-2.1+
+
 License: GPL-3+
  On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
 

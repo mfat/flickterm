@@ -4,6 +4,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-dropdown.h"
+#include "flick-slide.h"
 #include "flick-window.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -118,10 +119,21 @@ place (FlickWindow *window)
     {
       HWND hwnd = gdk_win32_surface_get_handle (surface);
       MONITORINFO info = { .cbSize = sizeof info };
+      /* GTK keeps an invisible border around the window, once it is shown. */
+      double left = 0, top = 0;
+      gtk_native_get_surface_transform (GTK_NATIVE (window), &left, &top);
+      int scale = gdk_surface_get_scale_factor (surface);
+      int dx = (int) left * scale, dy = (int) top * scale;
       if (GetMonitorInfoW (MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST), &info))
-        SetWindowPos (hwnd, HWND_TOPMOST, info.rcWork.left, info.rcWork.top,
-                      info.rcWork.right - info.rcWork.left,
-                      (info.rcWork.bottom - info.rcWork.top) * height_percent () / 100, SWP_NOACTIVATE);
+        {
+          /* Of the work area, without the taskbar, and told to GTK too, or
+           * it would resize the window each time it is shown. */
+          int full_width = info.rcWork.right - info.rcWork.left;
+          int part_height = (info.rcWork.bottom - info.rcWork.top) * height_percent () / 100;
+          gtk_window_set_default_size (GTK_WINDOW (window), full_width / scale, part_height / scale);
+          SetWindowPos (hwnd, HWND_TOPMOST, info.rcWork.left - dx, info.rcWork.top - dy,
+                        full_width + 2 * dx, part_height + 2 * dy, SWP_NOACTIVATE);
+        }
       return;
     }
 #endif
@@ -177,15 +189,23 @@ unplaceable_wayland (void)
 #endif
 }
 
-#ifdef GDK_WINDOWING_X11
+#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WIN32)
 /* A window manager (GNOME's on XWayland, any on X11) places a new window
- * itself: move it again once it is on screen. */
+ * itself, and so does GTK on Windows: move it again once it is on screen,
+ * before it slides in (flick-slide.c). */
 static gboolean
-replace_on_x11 (gpointer data)
+place_again (gpointer data)
 {
   FlickWindow *window = data;
   GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (window));
-  if (surface != NULL && GDK_IS_X11_SURFACE (surface) && gtk_widget_get_visible (GTK_WIDGET (window)))
+  gboolean ours = FALSE;
+# ifdef GDK_WINDOWING_X11
+  ours = ours || (surface != NULL && GDK_IS_X11_SURFACE (surface));
+# endif
+# ifdef GDK_WINDOWING_WIN32
+  ours = ours || (surface != NULL && GDK_IS_WIN32_SURFACE (surface));
+# endif
+  if (ours && gtk_widget_get_visible (GTK_WIDGET (window)))
     place (window);
   return G_SOURCE_REMOVE;
 }
@@ -193,7 +213,7 @@ replace_on_x11 (gpointer data)
 static void
 on_mapped (GtkWidget *widget, gpointer data)
 {
-  g_timeout_add_full (G_PRIORITY_DEFAULT, 50, replace_on_x11, g_object_ref (widget), g_object_unref);
+  g_timeout_add_full (G_PRIORITY_DEFAULT, 50, place_again, g_object_ref (widget), g_object_unref);
 }
 #endif
 
@@ -260,7 +280,7 @@ create (FlickApplication *app)
       gtk_layer_set_keyboard_mode (GTK_WINDOW (window), GTK_LAYER_SHELL_KEYBOARD_MODE_ON_DEMAND);
     }
 #endif
-#ifdef GDK_WINDOWING_X11
+#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WIN32)
   g_signal_connect (window, "map", G_CALLBACK (on_mapped), NULL);
 #endif
   {
@@ -270,6 +290,12 @@ create (FlickApplication *app)
     gtk_widget_add_controller (GTK_WIDGET (window), keys);
   }
   flick_window_new_tab (window, NULL, NULL);
+  if (overlay)
+    flick_window_set_overlay (window, 0);   /* place() has the height */
+#ifdef __APPLE__
+  flick_window_allow_slide (window);
+#endif
+  flick_slide_setup (window);
   g_set_weak_pointer (&dropdown, window);
   return window;
 }
@@ -290,22 +316,27 @@ flick_dropdown_toggle_with_token (FlickApplication *app,
     {
       FlickWindow *window = create (app);
       place (window);
+      flick_slide_prepare (window);
       if (token != NULL)
         gtk_window_set_startup_id (GTK_WINDOW (window), token);
       gtk_window_present (GTK_WINDOW (window));
       g_debug ("dropdown: shown (new)");
       return;
     }
-  /* In front and focused: put away (it keeps its terminals). Otherwise:
-   * bring it back. */
-  if (gtk_widget_get_visible (GTK_WIDGET (dropdown)) && gtk_window_is_active (GTK_WINDOW (dropdown)))
+  /* On its way up: down again. In front and focused, or on its way down:
+   * put away (it keeps its terminals). Otherwise: bring it back. */
+  if (flick_slide_turn_back (dropdown))
+    g_debug ("dropdown: shown (turned back)");
+  else if (gtk_widget_get_visible (GTK_WIDGET (dropdown))
+           && (gtk_window_is_active (GTK_WINDOW (dropdown)) || flick_slide_is_opening (dropdown)))
     {
-      gtk_widget_set_visible (GTK_WIDGET (dropdown), FALSE);
+      flick_slide_hide (dropdown);
       g_debug ("dropdown: hidden");
     }
   else
     {
       place (dropdown);
+      flick_slide_prepare (dropdown);
       if (token != NULL)
         gtk_window_set_startup_id (GTK_WINDOW (dropdown), token);
       gtk_window_present (GTK_WINDOW (dropdown));

@@ -51,6 +51,8 @@ struct _FlickWindow
   gboolean fullscreen;
   guint save_size_id;          /* the size, remembered once a resize settles */
   GtkWidget *overlay_content;  /* the dropdown's overlay mode: what takes clicks */
+  GtkWidget *slider;           /* around the content, where it can slide */
+  double slide_part;           /* how much of it shows, 0 to 1 */
   double pointer_y;
   guint forced_reveal_id;      /* bars shown for a moment */
 };
@@ -1799,6 +1801,70 @@ flick_window_get_active_pane (FlickWindow *self)
   return active_pane (self);
 }
 
+/* The slider: its child has its whole size, moved up by what is hidden. */
+static void
+slider_measure (GtkWidget *slider, GtkOrientation orientation, int for_size,
+                int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+{
+  gtk_widget_measure (gtk_widget_get_first_child (slider), orientation, for_size,
+                      minimum, natural, minimum_baseline, natural_baseline);
+  /* As high as asked for, not as high as the terminal would like: an
+   * overlay would give it that. */
+  if (orientation == GTK_ORIENTATION_VERTICAL)
+    *natural = *minimum;
+}
+
+static void
+slider_allocate (GtkWidget *slider, int width, int height, int baseline)
+{
+  FlickWindow *self = FLICK_WINDOW (gtk_widget_get_root (slider));
+  int hidden = (int) (height * (1 - self->slide_part) + 0.5);
+  GskTransform *transform = hidden > 0 ? gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (0, -hidden)) : NULL;
+
+  gtk_widget_allocate (gtk_widget_get_first_child (slider), width, height, baseline, transform);
+}
+
+void
+flick_window_allow_slide (FlickWindow *self)
+{
+  GtkWidget *content;
+
+  g_return_if_fail (FLICK_IS_WINDOW (self));
+  if (self->slider != NULL)
+    return;
+  content = g_object_ref (adw_application_window_get_content (ADW_APPLICATION_WINDOW (self)));
+  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), NULL);
+  self->slider = adw_bin_new ();
+  self->slide_part = 1;
+  gtk_widget_set_layout_manager (self->slider, gtk_custom_layout_new (NULL, slider_measure, slider_allocate));
+  gtk_widget_set_overflow (self->slider, GTK_OVERFLOW_HIDDEN);
+  adw_bin_set_child (ADW_BIN (self->slider), content);
+  g_object_unref (content);
+  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), self->slider);
+}
+
+gboolean
+flick_window_can_slide (FlickWindow *self)
+{
+  return self->slider != NULL;
+}
+
+void
+flick_window_set_slide (FlickWindow *self,
+                        double       part)
+{
+  g_return_if_fail (FLICK_IS_WINDOW (self));
+
+  if (self->slider == NULL || self->slide_part == part)
+    return;
+  self->slide_part = part;
+  if (part < 1)
+    gtk_widget_add_css_class (GTK_WIDGET (self), "sliding");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (self), "sliding");
+  gtk_widget_queue_allocate (self->slider);
+}
+
 /* The dropdown's overlay mode (Wayland without layer-shell): the window is
  * maximized and see-through, the terminals take the top @height pixels,
  * and only they take input: clicks below reach the windows underneath. */
@@ -1853,11 +1919,12 @@ flick_window_set_overlay (FlickWindow *self,
 
   if (self->overlay_content == NULL)
     {
-      GtkWidget *content = adw_application_window_get_content (ADW_APPLICATION_WINDOW (self));
+      GtkWidget *content;
       GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
       GtkWidget *spacer = gtk_drawing_area_new ();
 
-      g_object_ref (content);
+      flick_window_allow_slide (self);
+      content = g_object_ref (self->slider);
       adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), NULL);
       gtk_box_append (GTK_BOX (box), content);
       g_object_unref (content);

@@ -80,6 +80,9 @@ Wayland does not let apps position their windows, so Flickterm uses a
 transparent maximized window there instead; clicks below the terminal go
 through it. Preferences has an alternative that uses XWayland.
 
+It slides in and out. To stop that, turn off animations in your desktop's
+settings.
+
 ## Snippets and Broadcast
 
 With plugin support, both are on by default unless you already chose your

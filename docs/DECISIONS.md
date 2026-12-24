@@ -121,6 +121,13 @@ update this file when one is made.
   see-through maximized overlay (not full screen: GNOME draws nothing
   under a full-screen window, so it would be black) or, as a setting, an
   XWayland window below the top bar.
+- The dropdown slides down and up in 200 ms (src/flick-slide.c), without a
+  setting: it follows the desktop's "no animations". The terminals keep their
+  size, and the hotkey turns it around midway. KWin does it itself on Wayland;
+  elsewhere with layer-shell, the panel's margin; in the GNOME overlay and on
+  macOS (GTK keeps windows from leaving the top of the screen there) the
+  content moves inside a see-through window; on X11 and Windows the window's
+  shape uncovers it.
 - Desktop notification when a long command finishes in an unseen tab (shell
   integration). Shell integration for bash, zsh and fish (scripts in
   data/shell-integration, injected as Ghostty does: bash --posix with ENV,

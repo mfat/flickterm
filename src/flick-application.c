@@ -763,6 +763,10 @@ static const char css[] =
   ".found-setting { background-color: alpha(var(--accent-bg-color), 0.25); transition: background-color 300ms; }"
   /* The dropdown's overlay (flick_window_set_overlay): see-through below the terminals. */
   "window.dropdown-overlay, window.dropdown-overlay.background { background: none; box-shadow: none; }"
+  /* See-through while it slides (flick_window_set_slide), but for a tint
+   * nobody can see: GTK draws no frame for a window with nothing in it, and
+   * the old one would stay on screen. */
+  "window.dropdown.sliding, window.dropdown.sliding.background { background: rgba(0,0,0,0.004); box-shadow: none; }"
   /* The dropdown placed by its X11 window (X11, XWayland): no shadow around
    * it, so the window is what shows and sits exactly at the top. */
   "window.dropdown.csd { box-shadow: none; margin: 0; border-radius: 0; }"

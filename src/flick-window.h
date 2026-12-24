@@ -89,6 +89,13 @@ AdwTabView  *flick_window_get_tab_view    (FlickWindow           *self);
  * top @height pixels, clicks below pass through (flick-dropdown.c). */
 void         flick_window_set_overlay     (FlickWindow           *self,
                                            int                    height);
+/* A see-through window's content can slide in from the top edge, at its
+ * full size (flick-slide.c): @part of it shows, 0 to 1. An overlay can;
+ * another window once allowed to. */
+void         flick_window_allow_slide     (FlickWindow           *self);
+gboolean     flick_window_can_slide       (FlickWindow           *self);
+void         flick_window_set_slide       (FlickWindow           *self,
+                                           double                 part);
 
 /* For a pane's own header buttons. */
 void         flick_window_close_pane (FlickWindow *self,
