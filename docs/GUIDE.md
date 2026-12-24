@@ -178,14 +178,14 @@ reopen Vim if it is running. While the plugin is on, Flickterm keeps
 turn the plugin off. If you have a file of your own with that name, Flickterm
 leaves it alone and the controls do not show.
 
-The menu saves, closes, undoes, finds text, moves between matches, windows and files,
-splits the window, and turns line numbers and wrapping on or off. The bottom
-bar has only Save, Undo, Redo and Line Numbers. Use them in Normal mode. Save
+The menu has Vim's own names for what it does: Write, Write and Quit, Quit,
+Undo, Redo, Select All, Yank, Put, Search, Next Match, Previous Match, No
+Highlight Search, Split, Next Window, Next Buffer, Number and Wrap. The bottom
+bar has only Write, Undo, Redo and Number. Use them in Normal mode. Write
 requires a named, changed buffer that allows writing. Vim handles write
-errors. Close is Vim's own `:quit`: it closes the current window, and refuses
-if that would lose changes. Next File goes through the open buffers.
+errors. Quit is `:quit`: it closes the current window, and never forces it.
 
-Copy needs a selection, from Select All or Visual mode. Copy and Paste use the
+Yank needs a selection, from Select All or Visual mode. Yank and Put use the
 system clipboard, and show only if Vim can reach it: on Debian and Ubuntu that
 takes the `vim-gtk3` package, not plain `vim`.
 

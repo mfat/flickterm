@@ -61,26 +61,27 @@ class VimSetup(GObject.Object, Flickterm.AppAddin):
         return GLib.SOURCE_REMOVE
 
 
+# Named as Vim names them, not as other editors do.
 # Menu order, and that of the actions in flickterm.vim. The bottom bar gets
 # the quick ones in the same order.
 COMMANDS = (
-    ("save", "Save", "document-save-symbolic", True),
-    ("save-close", "Save and Close", None, False),
-    ("close", "Close", None, False),
+    ("save", "Write", "document-save-symbolic", True),
+    ("save-close", "Write and Quit", None, False),
+    ("close", "Quit", None, False),
     ("undo", "Undo", "edit-undo-symbolic", True),
     ("redo", "Redo", "edit-redo-symbolic", True),
     ("select-all", "Select All", None, False),
-    ("copy", "Copy", None, False),
-    ("paste", "Paste", None, False),
-    ("find", "Find", None, False),
+    ("copy", "Yank", None, False),
+    ("paste", "Put", None, False),
+    ("find", "Search", None, False),
     ("next-match", "Next Match", None, False),
     ("previous-match", "Previous Match", None, False),
-    ("clear-highlighting", "Clear Highlighting", None, False),
+    ("clear-highlighting", "No Highlight Search", None, False),
     ("split", "Split", None, False),
     ("next-window", "Next Window", None, False),
-    ("next-file", "Next File", None, False),
-    ("numbers", "Line Numbers", None, True),
-    ("wrap", "Wrap Lines", None, False),
+    ("next-file", "Next Buffer", None, False),
+    ("numbers", "Number", None, True),
+    ("wrap", "Wrap", None, False),
 )
 
 

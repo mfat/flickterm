@@ -139,46 +139,46 @@ call timer_start(50, 'Seen', {'repeat': -1})
             return seen.exists() and seen.read_text().strip() == text
 
         Flickterm.terminal_run_command(shell, 'cd; vim -N -i NONE one two')
-        yield "menu commands", lambda: can("Close") and can("Next File") and sees("one 1 1 1 n 1")
+        yield "menu commands", lambda: can("Quit") and can("Next Buffer") and sees("one 1 1 1 n 1")
         yield "nothing to do", lambda: not any(can(label) for label in (
-            "Save and Close", "Next Match", "Previous Match", "Clear Highlighting", "Next Window", "Copy"))
-        run("Find")
-        yield "search prompt", lambda: not can("Find") and seen.read_text().split()[4] == "c"
+            "Write and Quit", "Next Match", "Previous Match", "No Highlight Search", "Next Window", "Yank"))
+        run("Search")
+        yield "search prompt", lambda: not can("Search") and seen.read_text().split()[4] == "c"
         send(b"cat\r")
-        yield "searched", lambda: can("Next Match") and can("Clear Highlighting") and sees("one 3 1 1 n 1")
-        run("Clear Highlighting")
-        yield "highlighting cleared", lambda: not can("Clear Highlighting") and can("Previous Match") and (
+        yield "searched", lambda: can("Next Match") and can("No Highlight Search") and sees("one 3 1 1 n 1")
+        run("No Highlight Search")
+        yield "highlighting cleared", lambda: not can("No Highlight Search") and can("Previous Match") and (
             sees("one 3 1 1 n 0"))
         run("Previous Match")
         yield "previous match", lambda: can("Next Match") and sees("one 1 1 1 n 1")
         run("Next Match")
-        yield "next match", lambda: can("Next File") and sees("one 3 1 1 n 1")
-        run("Next File")
-        yield "next file", lambda: can("Next File") and sees("two 1 1 1 n 1")
-        run("Next File")
+        yield "next match", lambda: can("Next Buffer") and sees("one 3 1 1 n 1")
+        run("Next Buffer")
+        yield "next file", lambda: can("Next Buffer") and sees("two 1 1 1 n 1")
+        run("Next Buffer")
         yield "first file again", lambda: can("Split") and seen.read_text().startswith("one ")
         run("Split")
         yield "split", lambda: can("Next Window") and seen.read_text().split()[2:4] == ["2", "1"]
         run("Next Window")
-        yield "next window", lambda: can("Close") and seen.read_text().split()[2:4] == ["2", "2"]
-        run("Close")
-        yield "window closed", lambda: can("Close") and not can("Next Window")
+        yield "next window", lambda: can("Quit") and seen.read_text().split()[2:4] == ["2", "2"]
+        run("Quit")
+        yield "window closed", lambda: can("Quit") and not can("Next Window")
         run("Select All")
-        yield "all selected", lambda: seen.read_text().split()[4] == "V" and not can("Close")
-        if self.vim_action("Copy"):
-            yield "can copy", lambda: can("Copy")
-            run("Copy")
-            yield "copied", lambda: can("Paste") and not can("Copy")
-            run("Paste")
-            yield "pasted", lambda: can("Save and Close")
+        yield "all selected", lambda: seen.read_text().split()[4] == "V" and not can("Quit")
+        if self.vim_action("Yank"):
+            yield "can copy", lambda: can("Yank")
+            run("Yank")
+            yield "copied", lambda: can("Put") and not can("Yank")
+            run("Put")
+            yield "pasted", lambda: can("Write and Quit")
         else:
             print("no clipboard in this Vim", flush=True)
             send(b"\x1bggyGP")
-            yield "changed", lambda: can("Save and Close")
-        run("Close")
-        yield "close keeps unsaved changes", lambda: can("Close") and (
+            yield "changed", lambda: can("Write and Quit")
+        run("Quit")
+        yield "close keeps unsaved changes", lambda: can("Quit") and (
             "E37" in Flickterm.terminal_get_text(shell) and one.read_text() == "cat\ndog\ncat\n")
-        run("Save and Close")
+        run("Write and Quit")
         yield "saved and closed", lambda: not self.menu("Vim") and one.read_text() == "cat\ndog\ncat\n" * 2
 
     def run(self):
