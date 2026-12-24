@@ -30,7 +30,8 @@ def main() -> int:
     flickterm, schemas = sys.argv[1], sys.argv[2]
     home = throwaway_folder(prefix="flickterm-bg-")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas,
-               XDG_CONFIG_HOME=os.path.join(home, "config"), FLICKTERM_STARTUP_TIME="1")
+               XDG_CONFIG_HOME=os.path.join(home, "config"), FLICKTERM_STARTUP_TIME="1",
+               G_MESSAGES_DEBUG="flickterm")
     autostart = os.path.join(home, "config", "autostart", APP + ".desktop")
     failures = []
 

@@ -1953,7 +1953,11 @@ save_size (gpointer data)
   GtkGhosttyTerminal *terminal = active_terminal (self);
 
   self->save_size_id = 0;
+  /* Nor from the hidden window background mode keeps ready: nobody resized
+   * it, and with a settings file the write could undo a change made to that
+   * from outside at the same moment. */
   if (settings == NULL || terminal == NULL || self->overlay_content != NULL
+      || !gtk_widget_get_mapped (GTK_WIDGET (self))
       || gtk_widget_has_css_class (GTK_WIDGET (self), "dropdown")
       || gtk_window_is_maximized (GTK_WINDOW (self)) || gtk_window_is_fullscreen (GTK_WINDOW (self)))
     return G_SOURCE_REMOVE;
