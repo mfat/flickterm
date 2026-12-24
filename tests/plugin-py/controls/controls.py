@@ -266,6 +266,14 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "its button opens a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
         Flickterm.terminal_close(next(t for t in Flickterm.window_list_terminals(window) if t not in before))
         yield "(closed, the new tab)", self.in_terminal
+        menu.popup()
+        yield "(listed for a middle click)", lambda: rows()[:1] == [there]
+        row = find(menu.get_popover(), Gtk.Button, tooltip_text=there)
+        next(c for c in row.observe_controllers() if isinstance(c, Gtk.GestureClick)
+             and c.get_button() == Gdk.BUTTON_MIDDLE).emit("released", 1, 5, 5)
+        yield "so does a middle click", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
+        Flickterm.terminal_close(next(t for t in Flickterm.window_list_terminals(window) if t not in before))
+        yield "(closed, that one too)", self.in_terminal
         Flickterm.terminal_run_command(first, "cat")
         yield "(a program runs)", lambda: Flickterm.terminal_is_busy(first)
         menu.popup()

@@ -99,8 +99,8 @@ still work from the command palette, and themes from Preferences.
 ## Folders
 
 The folder button next to New Tab lists the folders you visited and your
-favorites. Click one to go there in the current tab, or the button beside it to
-open it in a new tab. While a program runs in the current tab, it opens in a
+favorites. Click one to go there in the current tab. Middle-click it, or click
+the button beside it, to open it in a new tab. While a program runs in the current tab, it opens in a
 new one. The star adds a folder to your favorites or takes it off. Add Current
 Folder adds the one you are in, Choose Folder any other.
 

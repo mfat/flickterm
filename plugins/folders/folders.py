@@ -12,9 +12,10 @@ from pathlib import Path
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, Gio, GLib, GObject, Gtk, Pango
+from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 
 STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/folders/folders.json"
@@ -228,6 +229,9 @@ class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
         go = Gtk.Button(child=text, hexpand=True, tooltip_text=shown(path))
         go.add_css_class("flat")
         go.connect("clicked", lambda _: self.open(path))
+        middle = Gtk.GestureClick(button=Gdk.BUTTON_MIDDLE)   # as links in a browser
+        middle.connect("released", lambda _g, _n, x, y: go.contains(x, y) and self.open(path, True))
+        go.add_controller(middle)
         self.first = self.first or go
         tab = Gtk.Button(icon_name="tab-new-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Open in New Tab")
         tab.add_css_class("flat")
