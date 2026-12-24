@@ -128,6 +128,8 @@ update this file when one is made.
   macOS (GTK keeps windows from leaving the top of the screen there) the
   content moves inside a see-through window; on X11 and Windows the window's
   shape uncovers it.
+- The dropdown keeps its header bar, without what has no use there: no
+  minimize and maximize buttons and no full screen (F11 goes to the program).
 - Desktop notification when a long command finishes in an unseen tab (shell
   integration). Shell integration for bash, zsh and fish (scripts in
   data/shell-integration, injected as Ghostty does: bash --posix with ENV,

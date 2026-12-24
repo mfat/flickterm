@@ -49,6 +49,7 @@ struct _FlickWindow
    * switching tabs, or while something in them has focus. */
   gint64 created;              /* for FLICKTERM_STARTUP_TIME */
   gboolean fullscreen;
+  gboolean dropdown;           /* flick_window_set_dropdown() */
   guint save_size_id;          /* the size, remembered once a resize settles */
   GtkWidget *overlay_content;  /* the dropdown's overlay mode: what takes clicks */
   GtkWidget *slider;           /* around the content, where it can slide */
@@ -498,7 +499,7 @@ on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   adw_header_bar_set_show_end_title_buttons (self->header, !fullscreen);
   gtk_widget_set_visible (self->restore_button, fullscreen);
   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "fullscreen")),
-                               !fullscreen);
+                               !fullscreen && !self->dropdown);
   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "unfullscreen")),
                                fullscreen);
   if (fullscreen)
@@ -1812,6 +1813,49 @@ FlickPane *
 flick_window_get_active_pane (FlickWindow *self)
 {
   return active_pane (self);
+}
+
+/* The desktop's title buttons, on its sides, without minimize and maximize. */
+static void
+update_dropdown_buttons (FlickWindow *self)
+{
+  g_autofree char *layout = NULL;
+  g_auto (GStrv) sides = NULL;
+  g_autoptr (GString) ours = g_string_new (NULL);
+
+  g_object_get (gtk_widget_get_settings (GTK_WIDGET (self)), "gtk-decoration-layout", &layout, NULL);
+  sides = g_strsplit (layout != NULL ? layout : ":close", ":", 2);
+  for (guint i = 0; sides[i] != NULL; i++)
+    {
+      g_auto (GStrv) buttons = g_strsplit (sides[i], ",", -1);
+      const char *separator = "";
+      if (i > 0)
+        g_string_append_c (ours, ':');
+      for (guint j = 0; buttons[j] != NULL; j++)
+        if (!g_str_equal (buttons[j], "minimize") && !g_str_equal (buttons[j], "maximize"))
+          {
+            g_string_append_printf (ours, "%s%s", separator, buttons[j]);
+            separator = ",";
+          }
+    }
+  adw_header_bar_set_decoration_layout (self->header, ours->str);
+}
+
+void
+flick_window_set_dropdown (FlickWindow *self)
+{
+  static const char * const actions[] = { "fullscreen", "toggle-fullscreen" };
+
+  g_return_if_fail (FLICK_IS_WINDOW (self));
+
+  self->dropdown = TRUE;
+  gtk_widget_add_css_class (GTK_WIDGET (self), "dropdown");
+  /* The menu leaves out what is disabled. */
+  for (guint i = 0; i < G_N_ELEMENTS (actions); i++)
+    g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), actions[i])), FALSE);
+  g_signal_connect_object (gtk_widget_get_settings (GTK_WIDGET (self)), "notify::gtk-decoration-layout",
+                           G_CALLBACK (update_dropdown_buttons), self, G_CONNECT_SWAPPED);
+  update_dropdown_buttons (self);
 }
 
 /* The slider: its child has its whole size, moved up by what is hidden. */

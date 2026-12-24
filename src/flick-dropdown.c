@@ -265,7 +265,7 @@ create (FlickApplication *app)
     }
 
   gtk_window_set_title (GTK_WINDOW (window), _("Flickterm (dropdown)"));
-  gtk_widget_add_css_class (GTK_WIDGET (window), "dropdown");
+  flick_window_set_dropdown (window);
 #ifdef HAVE_GTK4_LAYER_SHELL
   /* Wayland compositors with layer-shell (KDE, wlroots; not GNOME): a
    * panel along the top edge, above windows. */

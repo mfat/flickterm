@@ -85,6 +85,9 @@ GList       *flick_window_get_panes      (FlickWindow            *self);   /* (t
 FlickPane   *flick_window_get_active_pane (FlickWindow           *self);
 AdwTabView  *flick_window_get_tab_view    (FlickWindow           *self);
 
+/* The dropdown terminal: its place and size are set, so no minimize and
+ * maximize buttons and no full screen. */
+void         flick_window_set_dropdown    (FlickWindow           *self);
 /* The dropdown's overlay mode: maximized, see-through, terminals in the
  * top @height pixels, clicks below pass through (flick-dropdown.c). */
 void         flick_window_set_overlay     (FlickWindow           *self,
