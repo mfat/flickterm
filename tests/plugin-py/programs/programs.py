@@ -104,6 +104,81 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         state("_NET_WM_STATE_FOCUSED")
         yield "back from full screen", lambda: not window.is_fullscreen() and view.get_reveal_bottom_bars()
 
+    def vim_action(self, label):
+        """What the menu has under that name."""
+        button = self.menu("Vim")
+        section = button and button.get_menu_model().get_item_link(0, Gio.MENU_LINK_SECTION)
+        for i in range(section.get_n_items() if section else 0):
+            if section.get_item_attribute_value(i, "label").get_string() == label:
+                name = section.get_item_attribute_value(i, "action").get_string()
+                return self.window.lookup_action(name.removeprefix("win."))
+        return None
+
+    def vim_menu(self, shell, send):
+        """The commands only the menu has. Vim writes what it is doing to a file."""
+        home = Path(os.environ["HOME"])
+        one, two, seen = home / "one", home / "two", home / "seen"
+        one.write_text("cat\ndog\ncat\n")
+        two.write_text("bird\n")
+        with (home / ".vimrc").open("a") as vimrc:
+            vimrc.write('''
+func Seen(timer)
+  call writefile([join([expand('%:t'), line('.'), winnr('$'), winnr(), mode(), v:hlsearch])], $HOME .. '/seen')
+endfunc
+call timer_start(50, 'Seen', {'repeat': -1})
+''')
+
+        def can(label):
+            action = self.vim_action(label)
+            return action is not None and action.get_enabled()
+
+        def run(label):
+            self.vim_action(label).activate(None)
+
+        def sees(text):
+            return seen.exists() and seen.read_text().strip() == text
+
+        Flickterm.terminal_run_command(shell, 'cd; vim -N -i NONE one two')
+        yield "menu commands", lambda: can("Close") and can("Next File") and sees("one 1 1 1 n 1")
+        yield "nothing to do", lambda: not any(can(label) for label in (
+            "Save and Close", "Next Match", "Previous Match", "Clear Highlighting", "Next Window", "Copy"))
+        send(b"/cat\r")
+        yield "searched", lambda: can("Next Match") and can("Clear Highlighting") and sees("one 3 1 1 n 1")
+        run("Clear Highlighting")
+        yield "highlighting cleared", lambda: not can("Clear Highlighting") and can("Previous Match") and (
+            sees("one 3 1 1 n 0"))
+        run("Previous Match")
+        yield "previous match", lambda: can("Next Match") and sees("one 1 1 1 n 1")
+        run("Next Match")
+        yield "next match", lambda: can("Next File") and sees("one 3 1 1 n 1")
+        run("Next File")
+        yield "next file", lambda: can("Next File") and sees("two 1 1 1 n 1")
+        run("Next File")
+        yield "first file again", lambda: can("Split") and seen.read_text().startswith("one ")
+        run("Split")
+        yield "split", lambda: can("Next Window") and seen.read_text().split()[2:4] == ["2", "1"]
+        run("Next Window")
+        yield "next window", lambda: can("Close") and seen.read_text().split()[2:4] == ["2", "2"]
+        run("Close")
+        yield "window closed", lambda: can("Close") and not can("Next Window")
+        run("Select All")
+        yield "all selected", lambda: seen.read_text().split()[4] == "V" and not can("Close")
+        if self.vim_action("Copy"):
+            yield "can copy", lambda: can("Copy")
+            run("Copy")
+            yield "copied", lambda: can("Paste") and not can("Copy")
+            run("Paste")
+            yield "pasted", lambda: can("Save and Close")
+        else:
+            print("no clipboard in this Vim", flush=True)
+            send(b"\x1bggyGP")
+            yield "changed", lambda: can("Save and Close")
+        run("Close")
+        yield "close keeps unsaved changes", lambda: can("Close") and (
+            "E37" in Flickterm.terminal_get_text(shell) and one.read_text() == "cat\ndog\ncat\n")
+        run("Save and Close")
+        yield "saved and closed", lambda: not self.menu("Vim") and one.read_text() == "cat\ndog\ncat\n" * 2
+
     def run(self):
         window = self.window
         self.count = 0
@@ -171,6 +246,20 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         yield "older companion", lambda: setup.get_visible() and remove.get_visible()
         setup.emit("clicked")
         yield "companion updated", lambda: companion.read_bytes() == current and not setup.get_visible()
+        # A clipboard of our own, where Vim can have one without a display's.
+        (Path(os.environ["HOME"]) / ".vimrc").write_text('''
+if has('clipboard_provider')
+  let g:clip = ['', 'v']
+  func Copy(reg, type, lines)
+    let g:clip = [a:lines, a:type]
+  endfunc
+  let v:clipproviders['test'] = {'available': {-> v:true},
+        \\ 'copy': {'+': function('Copy'), '*': function('Copy')},
+        \\ 'paste': {'+': {reg -> [g:clip[1], g:clip[0]]}, '*': {reg -> [g:clip[1], g:clip[0]]}}}
+  set clipmethod=test
+endif
+set hlsearch
+''')
         path = Path(os.environ["HOME"]) / "notes"
         path.write_text("one\n")
         Flickterm.terminal_run_command(shell, 'vim -N -i NONE "$HOME/notes"')
@@ -199,6 +288,7 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
             "E212" in Flickterm.terminal_get_text(shell) and path.read_text() == "one two\n")
         send(b":q!\r")
         yield "shell after Vim", lambda: not self.menu("Vim") and not self.buttons()
+        yield from self.vim_menu(shell, send)
         Flickterm.terminal_run_command(shell, 'vim -N -i NONE "$HOME/notes"')
         yield "new Vim session", lambda: self.menu("Vim") and len(self.buttons()) == 4
         self.menu("Vim").popup()

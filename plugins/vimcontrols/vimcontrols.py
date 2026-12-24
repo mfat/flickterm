@@ -81,11 +81,23 @@ class VimSetup(GObject.Object, Flickterm.AppAddin):
         return box
 
 
-# Menu order. The bottom bar gets the quick actions in the same order.
+# Menu order, and that of the actions in flickterm.vim. The bottom bar gets
+# the quick ones in the same order.
 COMMANDS = (
     ("save", "Save", "document-save-symbolic", True),
+    ("save-close", "Save and Close", None, False),
+    ("close", "Close", None, False),
     ("undo", "Undo", "edit-undo-symbolic", True),
     ("redo", "Redo", "edit-redo-symbolic", True),
+    ("select-all", "Select All", None, False),
+    ("copy", "Copy", None, False),
+    ("paste", "Paste", None, False),
+    ("next-match", "Next Match", None, False),
+    ("previous-match", "Previous Match", None, False),
+    ("clear-highlighting", "Clear Highlighting", None, False),
+    ("split", "Split", None, False),
+    ("next-window", "Next Window", None, False),
+    ("next-file", "Next File", None, False),
     ("numbers", "Line Numbers", None, True),
     ("wrap", "Wrap Lines", None, False),
 )
@@ -171,22 +183,25 @@ class VimControls(GObject.Object, Flickterm.WindowAddin):
         return True
 
     def update(self, state):
-        if not isinstance(state, list) or len(state) != 10 or not all(type(i) is int for i in state):
+        if not isinstance(state, list) or len(state) != 6 + len(COMMANDS) or not all(type(i) is int for i in state):
             raise ValueError("Unexpected Vim state")
-        reply, buf, win, tick, ready, save, undo, redo, numbers, wrap = state
+        reply, _buf, _win, _tick, numbers, wrap, *available = state
         if reply != self.request:
             return
         self.pending = None
         self.state = state[1:]
         if not self.actions:
-            for key, label, icon, quick in COMMANDS:
+            for (key, label, icon, quick), can in zip(COMMANDS, available):
+                if can < 0:   # this Vim has no clipboard
+                    continue
                 action = self.add_program_command(self.session, label, icon, quick, key in ("numbers", "wrap"),
                                                   lambda _, name=key: self.invoke(name))
                 if action is None:
                     return
                 self.actions[key] = action
-        for key, available in zip(self.actions, (save, undo, redo, True, True)):
-            self.actions[key].set_enabled(bool(ready and available))
+        for (key, *_), can in zip(COMMANDS, available):
+            if key in self.actions:
+                self.actions[key].set_enabled(can > 0)
         for key, checked in (("numbers", numbers), ("wrap", wrap)):
             self.actions[key].set_state(GLib.Variant("b", bool(checked)))
 

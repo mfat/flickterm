@@ -9,9 +9,39 @@ let g:loaded_flickterm = 1
 let s:path = $XDG_RUNTIME_DIR .. '/flickterm-vim-' .. getpid()
 let s:channel = v:null
 
+" In the order of COMMANDS in vimcontrols.py. None of them forces anything.
+let s:actions = [
+      \ ['save', 'write'],
+      \ ['save-close', 'wq'],
+      \ ['close', 'quit'],
+      \ ['undo', 'undo'],
+      \ ['redo', 'redo'],
+      \ ['select-all', 'normal! ggVG'],
+      \ ['copy', 'normal! "+y'],
+      \ ['paste', 'normal! "+gP'],
+      \ ['next-match', 'normal! nzv'],
+      \ ['previous-match', 'normal! Nzv'],
+      \ ['clear-highlighting', ''],
+      \ ['split', 'split'],
+      \ ['next-window', 'wincmd w'],
+      \ ['next-file', 'bnext'],
+      \ ['numbers', 'setlocal number!'],
+      \ ['wrap', 'setlocal wrap!'],
+      \ ]
+
+" Whether the + register is the system's clipboard. Without this it can be
+" missing, and Vim would use another register in its place.
+function! s:clipboard() abort
+  return has('clipboard_working') || index(['', 'none'], get(v:, 'clipmethod', '')) < 0
+endfunction
+
+" [buffer, window, change, numbers, wrap], then for each action 1 if it can
+" run now, 0 if not, and -1 if this Vim never can.
 function! s:state() abort
-  let ready = mode(1) ==# 'n' && empty(state('moaxwS')) && empty(&buftype)
-  let writable = &modified && !&readonly && !empty(bufname()) && &write
+  let idle = empty(state('moaxwS')) && empty(&buftype)
+  let normal = idle && mode(1) ==# 'n'
+  let visual = idle && index(['v', 'V', "\<C-v>"], mode(1)) >= 0
+  let writable = normal && &modified && !&readonly && !empty(bufname()) && &write
   " Building the whole undo tree on every timer tick gets expensive.
   if get(s:, 'revision', []) !=# [bufnr(), b:changedtick]
     let s:revision = [bufnr(), b:changedtick]
@@ -19,8 +49,21 @@ function! s:state() abort
     let s:undo = tree.seq_cur > 0
     let s:redo = tree.seq_cur < tree.seq_last
   endif
-  return [bufnr(), win_getid(), b:changedtick, ready, writable,
-        \ &modifiable && s:undo, &modifiable && s:redo, &number, &wrap]
+  let search = normal && !empty(@/)
+  let clipboard = s:clipboard()
+  let files = len(filter(range(1, bufnr('$')), 'buflisted(v:val)'))
+  return [bufnr(), win_getid(), b:changedtick, &number, &wrap,
+        \ writable, writable, normal,
+        \ normal && &modifiable && s:undo, normal && &modifiable && s:redo,
+        \ normal, clipboard ? visual : -1, clipboard ? (normal || visual) && &modifiable : -1,
+        \ search, search, search && v:hlsearch,
+        \ normal, normal && winnr('$') > 1, normal && files > 1,
+        \ normal, normal]
+endfunction
+
+" Vim puts the highlighting back when a function returns: change it after that.
+function! s:highlight(on) abort
+  call timer_start(0, function('execute', ['let v:hlsearch = ' .. a:on]))
 endfunction
 
 function! s:publish() abort
@@ -36,17 +79,13 @@ function! s:command(channel, line) abort
   let [request, action, expected] = json_decode(a:line)
   let current = s:state()
   try
-    if current ==# expected && current[3]
-      if action ==# 'save' && current[4]
-        write
-      elseif action ==# 'undo' && current[5]
-        undo
-      elseif action ==# 'redo' && current[6]
-        redo
-      elseif action ==# 'numbers'
-        setlocal number!
-      elseif action ==# 'wrap'
-        setlocal wrap!
+    let index = index(map(copy(s:actions), 'v:val[0]'), action)
+    if current ==# expected && index >= 0 && current[5 + index] == 1
+      execute s:actions[index][1]
+      if action =~# '-match$'
+        call s:highlight(1)
+      elseif action ==# 'clear-highlighting'
+        call s:highlight(0)
       endif
     endif
   catch

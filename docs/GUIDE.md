@@ -172,8 +172,17 @@ its settings and choose **Set Up Vim**, then start Vim again. This installs
 same settings update the companion after a new version of Flickterm, and
 remove it: do that before disabling the plugin.
 
-Use Normal mode for Save, Undo, Redo, Line Numbers and Wrap Lines. Save
+The menu saves, closes, undoes, moves between matches, windows and files,
+splits the window, and turns line numbers and wrapping on or off. The bottom
+bar has only Save, Undo, Redo and Line Numbers. Use them in Normal mode. Save
 requires a named, changed buffer that allows writing. Vim handles write
-errors. This needs local Vim with channels, timers and plugins enabled,
+errors. Close is Vim's own `:quit`: it closes the current window, and refuses
+if that would lose changes. Next File goes through the open buffers.
+
+Copy needs a selection, from Select All or Visual mode. Copy and Paste use the
+system clipboard, and show only if Vim can reach it: on Debian and Ubuntu that
+takes the `vim-gtk3` package, not plain `vim`.
+
+This needs local Vim with channels, timers and plugins enabled,
 and a private `XDG_RUNTIME_DIR`. It does not cover Neovim, remote sessions,
 multiplexers or the Flatpak build.
