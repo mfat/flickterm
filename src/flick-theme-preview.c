@@ -307,3 +307,86 @@ flick_theme_swatch_factory_new (void)
   g_signal_connect (factory, "bind", G_CALLBACK (on_bind), NULL);
   return factory;
 }
+
+static const char *
+current_key (GSettings *settings)
+{
+  return adw_style_manager_get_dark (adw_style_manager_get_default ())
+         && !g_settings_get_boolean (settings, "theme-same") ? "theme-dark" : "theme-light";
+}
+
+static void
+choose_theme (GtkGridView *grid, guint position, GSettings *settings)
+{
+  g_autoptr (GtkStringObject) item = g_list_model_get_item (G_LIST_MODEL (gtk_grid_view_get_model (grid)), position);
+  if (item != NULL)
+    {
+      g_settings_set_string (settings, current_key (settings), gtk_string_object_get_string (item));
+      gtk_popover_popdown (GTK_POPOVER (gtk_widget_get_ancestor (GTK_WIDGET (grid), GTK_TYPE_POPOVER)));
+    }
+}
+
+static void
+setup_card (GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
+{
+  on_setup (factory, item, data);
+  GtkWidget *box = gtk_list_item_get_child (item);
+  GtkWidget *label = gtk_widget_get_last_child (box);
+  gtk_orientable_set_orientation (GTK_ORIENTABLE (box), GTK_ORIENTATION_VERTICAL);
+  gtk_box_set_spacing (GTK_BOX (box), 4);
+  gtk_widget_set_halign (gtk_widget_get_first_child (box), GTK_ALIGN_CENTER);
+  gtk_label_set_xalign (GTK_LABEL (label), 0.5);
+  gtk_label_set_max_width_chars (GTK_LABEL (label), 15);
+  gtk_widget_add_css_class (label, "caption");
+}
+
+/* Rebuild on open so newly installed themes and style changes are reflected. */
+static void
+show_themes (GtkPopover *popover, GSettings *settings)
+{
+  g_auto (GStrv) names = flick_theme_list ();
+  g_autofree char *current = g_settings_get_string (settings, current_key (settings));
+  GtkStringList *strings = gtk_string_list_new ((const char * const *) names);
+  GtkStringFilter *filter = gtk_string_filter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string"));
+  GtkFilterListModel *model = gtk_filter_list_model_new (G_LIST_MODEL (strings), GTK_FILTER (filter));
+  GtkSingleSelection *selection = gtk_single_selection_new (G_LIST_MODEL (model));
+  GtkListItemFactory *factory = gtk_signal_list_item_factory_new ();
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
+  GtkWidget *search = gtk_search_entry_new ();
+  GtkWidget *scroll = gtk_scrolled_window_new ();
+  GtkWidget *grid = gtk_grid_view_new (GTK_SELECTION_MODEL (selection), factory);
+
+  g_signal_connect (factory, "setup", G_CALLBACK (setup_card), NULL);
+  g_signal_connect (factory, "bind", G_CALLBACK (on_bind), NULL);
+  g_signal_connect_object (grid, "activate", G_CALLBACK (choose_theme), settings, 0);
+  gtk_grid_view_set_min_columns (GTK_GRID_VIEW (grid), 3);
+  gtk_grid_view_set_max_columns (GTK_GRID_VIEW (grid), 3);
+  gtk_grid_view_set_single_click_activate (GTK_GRID_VIEW (grid), TRUE);
+  gtk_search_entry_set_placeholder_text (GTK_SEARCH_ENTRY (search), _("Search themes"));
+  g_object_bind_property (search, "text", filter, "search", G_BINDING_DEFAULT);
+  gtk_widget_set_size_request (scroll, 360, 300);
+  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), grid);
+  gtk_box_append (GTK_BOX (box), search);
+  gtk_box_append (GTK_BOX (box), scroll);
+  gtk_popover_set_child (popover, box);
+  for (guint i = 0; names[i] != NULL; i++)
+    if (g_str_equal (names[i], current))
+      {
+        gtk_single_selection_set_selected (selection, i);
+        gtk_grid_view_scroll_to (GTK_GRID_VIEW (grid), i, GTK_LIST_SCROLL_NONE, NULL);
+        break;
+      }
+  gtk_widget_grab_focus (search);
+}
+
+GtkWidget *
+flick_theme_button_new (GSettings *settings)
+{
+  GtkWidget *button = gtk_menu_button_new ();
+  GtkWidget *popover = gtk_popover_new ();
+  gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "applications-graphics-symbolic");
+  gtk_widget_set_tooltip_text (button, _("Terminal Theme"));
+  gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
+  g_signal_connect_object (popover, "show", G_CALLBACK (show_themes), settings, 0);
+  return button;
+}

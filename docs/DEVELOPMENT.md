@@ -80,7 +80,7 @@ until then its link does not work.
 |---|---|
 | `src/` | The app: `FlickApplication`, `FlickWindow` (tabs), `FlickTab` (splits), `FlickPane` (one terminal) |
 | `plugin-api/` | `libflickterm-plugin-1`, the plugin API (`Flickterm` 1 in GObject introspection) |
-| `plugins/` | The Files plugin, which comes with Flickterm |
+| `plugins/` | Bundled Files, Snippets and Broadcast plugins |
 | `examples/plugins/` | Example plugins |
 | `catalog/` | Plugins users can install from Preferences ([how](PLUGIN-CATALOG.md)) |
 | `data/` | Desktop file, settings schema, icons, fonts, themes, shell integration scripts |

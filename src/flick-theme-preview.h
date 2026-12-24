@@ -8,6 +8,7 @@
 
 G_BEGIN_DECLS
 
+GtkWidget          *flick_theme_button_new         (GSettings *settings);
 GtkWidget          *flick_theme_preview_new        (GSettings *settings);
 GtkListItemFactory *flick_theme_swatch_factory_new (void);
 

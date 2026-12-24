@@ -47,8 +47,9 @@ update this file when one is made.
   spare window ready (built, realized, shell started, renderer warmed), so a
   desktop launch shows in ~25 ms. Quit still quits. Without it the first
   launch after login pays the full startup cost (docs/notes/startup.md).
-- Nothing optional may load at startup: plugins, Python, themes list,
-  preferences UI all load on first use.
+- Load only enabled plugins at startup. Snippets and Broadcast enable Python
+  by default on installations that include them. Load the theme list and
+  preferences UI on first use.
 
 ## Window
 
@@ -127,7 +128,7 @@ update this file when one is made.
   run); on by default, a setting turns it off. Not yet for PowerShell or
   cmd on Windows.
 - **Plugins** through libpeas, in **C and Python**. Plugins can add GTK widgets
-  (a file manager, a text editor, ...) as **side panels, bottom panels or
+  (a file manager, a text editor, ...) as **header buttons, command bars, side panels, bottom panels or
   tabs**. Done as a small library, `libflickterm-plugin-1` (introspected as
   `Flickterm` 1), whose `WindowAddin` is loaded per window; the engine starts
   only when a plugin is switched on. Python and PyGObject are the system's on

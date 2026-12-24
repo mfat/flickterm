@@ -107,6 +107,7 @@ flick_plugin_host_end (FlicktermWindowAddin *addin)
     {
       GtkWidget *widget = owned->widgets->pdata[i];
       g_object_set_qdata (G_OBJECT (widget), owner_quark, NULL);
+      flick_window_remove_control (owned->window, widget);
       flick_window_remove_panel (owned->window, widget);
       flick_window_remove_widget_tab (widget);
     }
@@ -160,6 +161,15 @@ static FlickWindow *
 window_of (FlickPane *pane)
 {
   return FLICK_WINDOW (gtk_widget_get_root (GTK_WIDGET (pane)));
+}
+
+static void
+host_add_controls (FlicktermWindowAddin *owner, GtkWidget *button, GtkWidget *bar)
+{
+  own (owner, button);
+  if (bar != NULL)
+    own (owner, bar);
+  flick_window_add_controls (owned_by (owner)->window, button, bar);
 }
 
 static void
@@ -517,6 +527,7 @@ host_terminal_notify (GtkWidget *terminal, const char *title, const char *body)
 }
 
 static const FlicktermPluginHost host = {
+  .add_controls = host_add_controls,
   .add_panel = host_add_panel,
   .remove_panel = host_remove_panel,
   .show_panel = host_show_panel,

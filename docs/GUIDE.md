@@ -55,6 +55,9 @@ they do not, unless the profile has Use Login Shell turned on.
 
 ## Themes
 
+Use the palette button in the header to search for a theme and choose it for
+the current style. Profiles with their own theme keep it.
+
 Preferences > Appearance sets one theme for the light style and one for the
 dark style. To add your own, put Ghostty theme files in
 `~/.config/flickterm/themes`. Themes in `~/.config/ghostty/themes` are found
@@ -77,12 +80,27 @@ Wayland does not let apps position their windows, so Flickterm uses a
 transparent maximized window there instead; clicks below the terminal go
 through it. Preferences has an alternative that uses XWayland.
 
+## Snippets and Broadcast
+
+With plugin support, both are on by default unless you already chose your
+plugins. You can turn each one off in Preferences > Plugins.
+
+- **Snippets** opens saved commands. Choose New Snippet to save a command
+  or script, optionally in a folder. Click its name to paste it or the play
+  button to run it. The pencil lets you edit or delete it. Snippets are
+  saved as plain text, so keep passwords out of them.
+- **Broadcast Command** opens a bar below the tabs. Check the list of
+  terminals before sending. All terminals in this window start selected.
+  Terminals opened while the bar is visible start unchecked. Type a command
+  or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
+  the bar. Input goes to whichever program is running in each terminal.
+
 ## Plugins
 
 Plugins go in `~/.local/share/flickterm/plugins`, or
 `%LOCALAPPDATA%\flickterm\plugins` on Windows, each in its own folder. Restart
-Flickterm, then turn them on in Preferences > Plugins. Python plugins work on
-Linux only and need Python and PyGObject. The Flatpak has no plugins. Plugins
+Flickterm, then turn them on in Preferences > Plugins. Python plugins need
+Python and PyGObject. Plugins
 can do anything you can, so install only ones you trust.
 
 To make one, see [Writing plugins](PLUGINS.md).

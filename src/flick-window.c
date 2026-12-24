@@ -6,6 +6,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-host.h"
+#include "flick-theme-preview.h"
 #include "flick-plugins.h"
 #include "flick-shortcuts.h"
 #include "flick-tab.h"
@@ -21,6 +22,7 @@ struct _FlickWindow
   GtkWidget *focus_not_in, *focus_target;   /* weak: flick_window_keep_focus() */
   guint focus_id;
   AdwToolbarView *toolbar;
+  GtkWidget *plugin_buttons, *plugin_bars;
 
   /* Panels (plugins): left, right, bottom. Each a stack with a switcher,
    * shown with a toggle in the header bar once it has a panel. */
@@ -394,10 +396,32 @@ flick_window_keep_focus (FlickWindow *self,
   gtk_widget_grab_focus (target);
 }
 
-/* In a plugin's panel or tab. */
+void
+flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar)
+{
+  gtk_box_append (GTK_BOX (self->plugin_buttons), button);
+  gtk_widget_set_visible (self->plugin_buttons, TRUE);
+  if (bar != NULL)
+    gtk_box_append (GTK_BOX (self->plugin_bars), bar);
+}
+
+void
+flick_window_remove_control (FlickWindow *self, GtkWidget *widget)
+{
+  GtkWidget *parent = gtk_widget_get_parent (widget);
+  if (parent == self->plugin_buttons || parent == self->plugin_bars)
+    {
+      gtk_box_remove (GTK_BOX (parent), widget);
+      if (parent == self->plugin_buttons && gtk_widget_get_first_child (parent) == NULL)
+        gtk_widget_set_visible (parent, FALSE);
+    }
+}
+
 static gboolean
 is_plugin_widget (FlickWindow *self, GtkWidget *widget)
 {
+  if (gtk_widget_is_ancestor (widget, self->plugin_bars) || gtk_widget_is_ancestor (widget, self->plugin_buttons))
+    return TRUE;
   for (int i = 0; i < 3; i++)
     if (gtk_widget_is_ancestor (widget, GTK_WIDGET (self->panels[i].stack)))
       return TRUE;
@@ -1705,6 +1729,11 @@ flick_window_init (FlickWindow *self)
   adw_toolbar_view_set_top_bar_style (self->toolbar, ADW_TOOLBAR_RAISED);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (bar));
+  self->plugin_buttons = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  gtk_widget_set_visible (self->plugin_buttons, FALSE);
+  adw_header_bar_pack_start (self->header, self->plugin_buttons);
+  self->plugin_bars = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  adw_toolbar_view_add_top_bar (self->toolbar, self->plugin_bars);
   /* Terminals in the middle; panels left, right and under them. */
   self->bottom_split = GTK_PANED (gtk_paned_new (GTK_ORIENTATION_VERTICAL));
   gtk_paned_set_start_child (self->bottom_split, GTK_WIDGET (self->view));
@@ -1746,6 +1775,10 @@ flick_window_new (FlickApplication   *app,
                   const char         *cwd)
 {
   FlickWindow *self = g_object_new (FLICK_TYPE_WINDOW, "application", app, NULL);
+
+  GSettings *settings = flick_application_get_settings (app);
+  if (settings != NULL)
+    adw_header_bar_pack_end (self->header, flick_theme_button_new (settings));
 
   self->env = g_strdupv ((char **) envp);
   self->cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());

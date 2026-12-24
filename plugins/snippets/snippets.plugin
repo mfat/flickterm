@@ -1,0 +1,9 @@
+[Plugin]
+Module=snippets
+Loader=python
+Name=Snippets
+Description=Save commands to insert or run later.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=3

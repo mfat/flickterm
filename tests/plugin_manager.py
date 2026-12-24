@@ -93,6 +93,7 @@ def install(d: Driver, catalog: str) -> None:
     extra = os.path.join(d.plugins, "extra")
     rows = lambda: d.log().rsplit("plugins listed: ", 1)[1].split()[0]   # noqa: E731
     d.check("the catalog is offered", d.setting("browse", "Browse Plugins"))
+    initial_rows = rows()  # Includes any plugins installed with the application.
     d.xdo("key", "Return")
     d.check("and listed, without the entry that leads elsewhere",
             d.wait_for("catalog listed: 3") and "entry “../outside” left out" in d.log())
@@ -128,7 +129,7 @@ def install(d: Driver, catalog: str) -> None:
     time.sleep(0.5)
     d.xdo("key", "alt+r")
     d.check("it can be removed", d.wait_for(lambda: not os.path.exists(os.path.join(extra, "extra.py"))))
-    d.check("from the list too", d.wait_for(lambda: rows() == "1"))
+    d.check("from the list too", d.wait_for(lambda: rows() == initial_rows))
     d.check("and what the user put there stays", os.listdir(extra) == ["notes.txt"])
     d.check("it no longer runs", "extra" not in d.gsettings("get", "enabled-plugins"))
 

@@ -100,7 +100,7 @@ on does not read its code again. In the Flatpak the folder is
 | `Depends` | Modules of other plugins this one needs, separated by `;` |
 | `Hidden` | `true` leaves it out of Preferences |
 | `Version`, `Authors`, `Website` | Shown in Preferences, under Details. Separate several authors with `;` |
-| `X-Flickterm-Api` | The [version of the plugin interface](#versions) it needs. Give it `2` if you use anything marked so below |
+| `X-Flickterm-Api` | The [version of the plugin interface](#versions) it needs. Use the highest number marked on the methods you call |
 
 `Name` and `Description` can be translated, as in desktop files:
 `Name[de]=Befehle`.
@@ -180,10 +180,13 @@ Python: `gi.require_version("Flickterm", "1")`, then
 C names are the Python ones with the prefix `flickterm_`, for example
 `flickterm_window_add_panel()`.
 
-What is marked (2) needs `X-Flickterm-Api=2`.
+What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use `X-Flickterm-Api=3`.
 
 ### Methods of `WindowAddin` (2)
 
+- `self.add_controls(button, bar)` (3) puts a button in the header and an
+  optional widget below the tabs. Pass `None` for no bar. The plugin controls
+  visibility and Flickterm removes both widgets on unload.
 - `self.add_panel(widget, title, icon_name, position)` and
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.

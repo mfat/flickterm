@@ -385,7 +385,11 @@ flick_plugins_start (FlickApplication *app,
   g_autofree char *typelib_dir = flick_bundle_installed_path (PRIVATE_TYPELIB_DIR);
   g_autofree char *plugins_dir = flick_bundle_installed_path (PLUGINS_DIR);
 
-  if (engine != NULL || (!force && (enabled == NULL || enabled[0] == NULL)))
+  g_autoptr (GVariant) chosen = settings ? g_settings_get_user_value (settings, "enabled-plugins") : NULL;
+  g_autofree char *bundled = g_build_filename (plugins_dir, "snippets", "snippets.plugin", NULL);
+  gboolean defaults = settings != NULL && chosen == NULL && g_file_test (bundled, G_FILE_TEST_IS_REGULAR);
+
+  if (engine != NULL || (!force && !defaults && (enabled == NULL || enabled[0] == NULL)))
     return;
 
   /* Python plugins import "Flickterm", whose typelib is flickterm's own:
@@ -402,6 +406,21 @@ flick_plugins_start (FlickApplication *app,
   g_signal_connect (app_addins, "extension-added", G_CALLBACK (app_addin_load), app);
   g_signal_connect (app_addins, "extension-removed", G_CALLBACK (app_addin_unload), app);
   g_signal_connect (app, "shutdown", G_CALLBACK (on_shutdown), NULL);
+  /* Never automatically enable a user plugin with a bundled name. */
+  if (defaults)
+    {
+      const char *modules[] = { "snippets", "broadcast", NULL };
+      const char *initial[3] = { NULL };
+      guint count = 0;
+      for (guint i = 0; modules[i] != NULL; i++)
+        {
+          PeasPluginInfo *info = peas_engine_get_plugin_info (engine, modules[i]);
+          g_autofree char *dir = g_build_filename (plugins_dir, modules[i], NULL);
+          if (info != NULL && g_str_equal (peas_plugin_info_get_module_dir (info), dir))
+            initial[count++] = modules[i];
+        }
+      g_settings_set_strv (settings, "enabled-plugins", initial);
+    }
   if (settings != NULL)
     g_settings_bind (settings, "enabled-plugins", engine, "loaded-plugins", G_SETTINGS_BIND_DEFAULT);
 

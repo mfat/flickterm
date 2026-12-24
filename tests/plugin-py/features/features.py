@@ -43,6 +43,9 @@ class FeaturesAddin(GObject.Object, Flickterm.WindowAddin):
         self.number = state["loaded"]
         addins.append(self)
         say(f"load {self.number}")
+        button, bar = Gtk.Button(label="Test"), Gtk.Box()
+        self.add_controls(button, bar)
+        state["widgets"].extend([button, bar])
         self.entry = Gtk.Entry(width_request=150)
         keys = Gtk.ShortcutController()
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control><Shift>e"),
@@ -106,7 +109,7 @@ class FeaturesAddin(GObject.Object, Flickterm.WindowAddin):
         window = self.window
         place = Flickterm.Place
         yield "the application's addin comes first", lambda: state["app"] is not None and state["before"] == 0
-        yield "the version is known", lambda: Flickterm.get_api_version() >= 2
+        yield "the version is known", lambda: Flickterm.get_api_version() >= 3
         yield "the addin knows its window", lambda: self.get_window() == window
         yield "and it is listed", lambda: Flickterm.list_windows() == [window]
         yield "its first terminal is reported", lambda: len(self.added) == 1

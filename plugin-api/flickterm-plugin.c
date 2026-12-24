@@ -177,6 +177,23 @@ flickterm_window_addin_get_window (FlicktermWindowAddin *self)
 }
 
 /**
+ * flickterm_window_addin_add_controls:
+ * @self: a window addin
+ * @button: a header button
+ * @bar: (nullable): a bar below the tabs
+ *
+ * Both widgets are removed when the addin unloads.
+ */
+void
+flickterm_window_addin_add_controls (FlicktermWindowAddin *self, GtkWidget *button, GtkWidget *bar)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (GTK_IS_WIDGET (button) && gtk_widget_get_parent (button) == NULL);
+  g_return_if_fail (bar == NULL || (GTK_IS_WIDGET (bar) && gtk_widget_get_parent (bar) == NULL && bar != button));
+  host->add_controls (self, button, bar);
+}
+
+/**
  * flickterm_window_addin_add_panel:
  * @self: a loaded addin
  * @widget: what the panel shows
