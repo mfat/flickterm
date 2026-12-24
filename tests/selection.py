@@ -191,6 +191,8 @@ def main() -> int:
         check("a right click opens no menu", menus() == 0)
         xdotool("key", "Return")
         check("it pastes the clipboard", wait_for(lambda: title() == "got hello"))
+        if failures:
+            print(f"title: {title()!r}, clipboard: {clipboard()!r}\n" + open(log, errors="replace").read()[-3000:], flush=True)
         xdotool("keydown", "shift", "click", "3", "keyup", "shift")
         check("Shift+right click opens the menu", wait_for(lambda: menus() == 1))
     finally:
