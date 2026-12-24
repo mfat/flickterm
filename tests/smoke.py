@@ -12,9 +12,11 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import time
+
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 #: Known gaps: (platform, case) pairs that fail for a known reason. Reported
@@ -126,7 +128,7 @@ def main() -> int:
     # A second launch is handed to the first and still gets its own status.
     # The first keeps running until the second is done, however slow the
     # machine; it takes launches once its instance has started.
-    folder = tempfile.mkdtemp(prefix="flickterm-smoke-")
+    folder = throwaway_folder(prefix="flickterm-smoke-")
     script, done = os.path.join(folder, "wait.py"), os.path.join(folder, "done")
     with open(script, "w") as handle:
         handle.write(WAIT_FOR)

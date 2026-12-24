@@ -20,6 +20,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import wait_for   # noqa: E402
 
 STARTUP_FILES = {
@@ -46,7 +47,7 @@ def run_shell(flickterm: str, shell: str, check) -> None:
     name = os.path.basename(shell)
     app = f"io.github.mfat.flickterm.Si{name}{os.getpid()}"
     window = "/" + app.replace(".", "/") + "/window/1"
-    home = tempfile.mkdtemp(prefix=f"flickterm-si-{name}-")
+    home = throwaway_folder(prefix=f"flickterm-si-{name}-")
     rc = os.path.join(home, STARTUP_FILES[name])
     os.makedirs(os.path.dirname(rc), exist_ok=True)
     with open(rc, "w") as handle:

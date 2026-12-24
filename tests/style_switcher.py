@@ -13,9 +13,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for   # noqa: E402
 
 
@@ -25,7 +25,7 @@ def main() -> int:
         print("skipped: needs Linux, xdotool and an X display of its own")
         return 77
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
-    home = tempfile.mkdtemp(prefix="flickterm-style-")
+    home = throwaway_folder(prefix="flickterm-style-")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
                G_MESSAGES_DEBUG="flickterm")

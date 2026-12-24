@@ -20,6 +20,9 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
+
 # Takes the mouse and redraws its rows; each frame also sets the title, by
 # which the test sees what has reached the terminal.
 PROGRAM = r"""
@@ -84,7 +87,7 @@ def main() -> int:
         subprocess.run(["xclip", "-i", "-selection", "clipboard"], input=text, text=True, timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    home = tempfile.mkdtemp(prefix="flickterm-selection-")
+    home = throwaway_folder(prefix="flickterm-selection-")
     log = os.path.join(home, "log")
     count = lambda text: open(log, errors="replace").read().count(text)
 

@@ -14,11 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from plugin_driver import Driver, can_run   # noqa: E402
 
 CODE = """from gi.repository import Flickterm, GObject
@@ -132,7 +131,7 @@ def main() -> int:
     if not can_run():
         return 77
     source, part = os.path.abspath(sys.argv[3]), sys.argv[4]
-    catalog = tempfile.mkdtemp(prefix="flickterm-catalog-")
+    catalog = throwaway_folder(prefix="flickterm-catalog-")
     write_catalog(catalog, "1.0")
     driver = Driver(f"plugin-{part}", sys.argv[1], sys.argv[2], [], FLICKTERM_PLUGIN_CATALOG=f"file://{catalog}")
     for name in ("broken", "needy", "future", "features") if part == "problems" else ("late",):
@@ -146,7 +145,6 @@ def main() -> int:
         else:
             install(d, catalog)
         d.check("flickterm is still running", d.proc.poll() is None)
-    shutil.rmtree(catalog)
     return 1 if driver.failures else 0
 
 

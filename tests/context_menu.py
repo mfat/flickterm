@@ -14,9 +14,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for, xdo   # noqa: E402
 
 URL = "https://github.com/mfat/flickterm"
@@ -28,7 +28,7 @@ def main() -> int:
         print("skipped: needs Linux, xdotool, dbus-run-session and an X display of its own")
         return 77
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
-    home = tempfile.mkdtemp(prefix="flickterm-menu-")
+    home = throwaway_folder(prefix="flickterm-menu-")
     # The only https handler flickterm can find: writes the URL to a file.
     opened = os.path.join(home, "opened")
     apps = os.path.join(home, "share", "applications")

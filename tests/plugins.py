@@ -12,8 +12,10 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
+
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 
 
 def main() -> int:
@@ -21,7 +23,7 @@ def main() -> int:
         print("skipped: Linux only")
         return 77
     flickterm, schemas, files_plugin, hello_dir = (os.path.abspath(a) for a in sys.argv[1:5])
-    home = tempfile.mkdtemp(prefix="flickterm-plugins-")
+    home = throwaway_folder(prefix="flickterm-plugins-")
     plugins = os.path.join(home, "data", "flickterm", "plugins")
     shutil.copytree(files_plugin, os.path.join(plugins, "files"))
     os.makedirs(os.path.join(plugins, "hello"))

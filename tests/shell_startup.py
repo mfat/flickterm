@@ -15,7 +15,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
+
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 
 failures = []
 
@@ -146,12 +148,11 @@ def main() -> int:
     if bash is None and zsh is None:
         print("skipped: no suitable shell")
         return 77
-    home = tempfile.mkdtemp(prefix="flickterm-startup-")
+    home = throwaway_folder(prefix="flickterm-startup-")
     if bash is not None:
         check_bash(bash, scripts, home)
     if zsh is not None:
         check_zsh(zsh, scripts, home)
-    shutil.rmtree(home)
     return 1 if failures else 0
 
 

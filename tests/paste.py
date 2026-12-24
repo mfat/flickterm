@@ -16,8 +16,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
+
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 
 # Writes the lines it is sent to a file, and all it is sent at once to
 # another; "mark" turns bracketed paste on.
@@ -48,7 +50,7 @@ def main() -> int:
     if os.environ.get("WAYLAND_DISPLAY"):
         print("skipped: types with xdotool; run through tests/run-headless.sh")
         return 77
-    home = tempfile.mkdtemp(prefix="flickterm-paste-")
+    home = throwaway_folder(prefix="flickterm-paste-")
     log_path, got_path = os.path.join(home, "log"), os.path.join(home, "got")
     for path in (got_path, got_path + ".raw"):
         open(path, "w").close()

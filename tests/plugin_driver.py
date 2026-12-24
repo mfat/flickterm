@@ -7,9 +7,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
+from throwaway import throwaway_folder
 from waiting import Log
 
 
@@ -23,7 +23,7 @@ def can_run() -> bool:
 
 class Driver:
     def __init__(self, name: str, flickterm: str, schemas: str, enabled: list[str], **extra: str) -> None:
-        self.home = tempfile.mkdtemp(prefix=f"flickterm-{name}-")
+        self.home = throwaway_folder(prefix=f"flickterm-{name}-")
         self.plugins = os.path.join(self.home, "data", "flickterm", "plugins")
         os.makedirs(self.plugins)
         self.flickterm, self.name, self.enabled = os.path.abspath(flickterm), name, enabled

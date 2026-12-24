@@ -14,9 +14,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for, xdo   # noqa: E402
 
 # Shows each line typed in the title.
@@ -32,7 +32,7 @@ def main() -> int:
         return 77
     failures = []
 
-    home = tempfile.mkdtemp(prefix="flickterm-focus-")
+    home = throwaway_folder(prefix="flickterm-focus-")
     app = f"io.github.mfat.flickterm.Focus{os.getpid()}"
     says = Log(os.path.join(home, "log"))
     log = open(says.path, "w")

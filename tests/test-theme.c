@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Ghostty theme parsing and the bundled collection. No display needed. */
+#include <glib/gstdio.h>
 #include "flick-theme.h"
 
 static void
@@ -71,11 +72,31 @@ test_user_themes_come_first (void)
   g_assert_cmpuint (theme->palette_size, ==, 0);
 }
 
+/* The files and folders under @path too. */
+static void
+remove_folder (const char *path)
+{
+  GDir *dir = g_file_test (path, G_FILE_TEST_IS_SYMLINK) ? NULL : g_dir_open (path, 0, NULL);
+
+  if (dir != NULL)
+    {
+      const char *name;
+      while ((name = g_dir_read_name (dir)) != NULL)
+        {
+          g_autofree char *child = g_build_filename (path, name, NULL);
+          remove_folder (child);
+        }
+      g_dir_close (dir);
+    }
+  g_remove (path);
+}
+
 int
 main (int argc, char *argv[])
 {
   /* A throwaway config directory: the user's themes are not read. */
   g_autofree char *home = g_dir_make_tmp ("flickterm-test-XXXXXX", NULL);
+  g_assert_nonnull (home);
   g_setenv ("XDG_CONFIG_HOME", home, TRUE);
 
   g_test_init (&argc, &argv, NULL);
@@ -83,5 +104,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/theme/bundled", test_bundled);
   g_test_add_func ("/theme/crlf", test_crlf);
   g_test_add_func ("/theme/user-themes-come-first", test_user_themes_come_first);
-  return g_test_run ();
+  int status = g_test_run ();
+  remove_folder (home);
+  return status;
 }

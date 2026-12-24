@@ -12,8 +12,10 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import tempfile
 import time
+
+sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -45,7 +47,7 @@ def main() -> int:
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     app = f"io.github.mfat.flickterm.Session{os.getpid()}"
     base = "/" + app.replace(".", "/")
-    home = tempfile.mkdtemp(prefix="flickterm-session-")
+    home = throwaway_folder(prefix="flickterm-session-")
     work = os.path.join(home, "work dir")   # a space, for the file's quoting
     os.makedirs(work)
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",

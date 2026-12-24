@@ -12,9 +12,9 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for   # noqa: E402
 
 
@@ -36,7 +36,7 @@ def main() -> int:
         print("skipped: Linux only")
         return 77
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
-    home = tempfile.mkdtemp(prefix="flickterm-profiles-")
+    home = throwaway_folder(prefix="flickterm-profiles-")
     project = os.path.join(home, "project")
     os.makedirs(project)
     marker = os.path.join(home, "ran-in")

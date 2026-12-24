@@ -17,9 +17,9 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
+from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for, xdo   # noqa: E402
 
 
@@ -31,7 +31,7 @@ def main() -> int:
     if os.environ.get("WAYLAND_DISPLAY"):
         print("skipped: types with xdotool; run through tests/run-headless.sh")
         return 77
-    home = tempfile.mkdtemp(prefix="flickterm-teardown-")
+    home = throwaway_folder(prefix="flickterm-teardown-")
     log_path = os.path.join(home, "log")
     env = dict(os.environ, HOME=home, SHELL="/bin/sh", GSETTINGS_BACKEND="memory",
                GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2]), G_MESSAGES_DEBUG="flickterm")
