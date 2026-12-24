@@ -205,7 +205,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         left = lambda w: w.compute_point(window, Graphene.Point())[1].x   # noqa: E731
         yield "Folders is right after New Tab", lambda: 0 < left(menu) - left(new_tab) < 80
         rows = lambda: [w.get_tooltip_text() for w in walk(menu.get_popover()) if isinstance(w, Gtk.Button)   # noqa: E731
-                        and (w.get_tooltip_text() or "").startswith("/")]
+                        and not w.get_label() and (w.get_tooltip_text() or "").startswith("/")]
         there = os.path.join(Flickterm.get_config_dir("controls"), "a folder")
         os.mkdir(there)
         Flickterm.terminal_run_command(first, "cd /usr/share")
@@ -231,14 +231,55 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(closed)", lambda: not menu.get_popover().get_visible()
         menu.popup()
         yield "it is listed", lambda: rows() == [there]
+        # In this tab: what was typed and not entered must not become part of it.
         before = set(Flickterm.window_list_terminals(window))
+        Flickterm.terminal_send_text(first, "touch typed-before ")
+        yield "(typed)", lambda: "touch typed-before" in Flickterm.terminal_get_text(first)
         find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
-        yield "a click opens it in a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
+        yield "a click goes there", lambda: Flickterm.terminal_get_directory(first) == there
+        yield "in the same tab", lambda: set(Flickterm.window_list_terminals(window)) == before and self.in_terminal()
+        Flickterm.terminal_run_command(first, "echo here-$((40 + 2)); ls /usr/share/cd typed-before 2>&1 | wc -l")
+        yield "and runs nothing else", lambda: "here-42" in Flickterm.terminal_get_text(first) \
+            and not os.path.exists(os.path.join(there, "typed-before")) and not os.path.exists("/usr/share/typed-before") \
+            and not os.path.exists(os.path.join(there, "cd"))
+        menu.popup()
+        yield "the current folder is a favorite already", lambda: not find(menu.get_popover(), Gtk.Button,
+                                                                          label="Add Current Folder").get_sensitive()
+        menu.popdown()
+        yield "(closed once more)", self.in_terminal
+        Flickterm.terminal_run_command(first, "cd ~")
+        home = GLib.get_home_dir()
+        yield "(home)", lambda: Flickterm.terminal_get_directory(first) == home
+        menu.popup()
+        yield "it can be added, home too", lambda: (add := find(menu.get_popover(), Gtk.Button,
+                                                                label="Add Current Folder")) and add.get_sensitive()
+        find(menu.get_popover(), Gtk.Button, label="Add Current Folder").emit("clicked")
+        yield "then it is one", lambda: set(folders.read_folders()["favorites"]) == {there, home}
+        folders.set_favorite(home, False)
+        menu.popdown()
+        yield "(closed, after home)", self.in_terminal
+
+        # Beside it, or where a program runs: a new tab.
+        menu.popup()
+        yield "(listed for a new tab)", lambda: rows()[:1] == [there]
+        find(menu.get_popover(), Gtk.Button, tooltip_text="Open in New Tab").emit("clicked")
+        yield "its button opens a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
+        Flickterm.terminal_close(next(t for t in Flickterm.window_list_terminals(window) if t not in before))
+        yield "(closed, the new tab)", self.in_terminal
+        Flickterm.terminal_run_command(first, "cat")
+        yield "(a program runs)", lambda: Flickterm.terminal_is_busy(first)
+        menu.popup()
+        yield "(listed for a busy one)", lambda: rows()[:1] == [there]
+        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
+        yield "while a program runs, a click opens a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
         opened = next(t for t in Flickterm.window_list_terminals(window) if t not in before)
         yield "there", lambda: Flickterm.terminal_get_directory(opened) == there
         yield "with the keyboard", lambda: window.get_focus() == opened
         Flickterm.terminal_close(opened)
         yield "(back in the first)", self.in_terminal
+        yield "the program got nothing", lambda: "cd " not in Flickterm.terminal_get_text(first).rsplit("cat", 1)[1]
+        Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x03"))
+        yield "(it ends)", lambda: not Flickterm.terminal_is_busy(first)
         os.rmdir(there)
         menu.popup()
         yield "(listed again)", lambda: rows()[:1] == [there]

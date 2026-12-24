@@ -337,6 +337,9 @@ FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_send_text     (GtkWidget  *terminal,
                                               const char *text);
 FLICKTERM_PLUGIN_API
+gboolean    flickterm_terminal_change_directory (GtkWidget  *terminal,
+                                                 const char *directory);
+FLICKTERM_PLUGIN_API
 gboolean    flickterm_terminal_run_command   (GtkWidget  *terminal,
                                               const char *command);
 

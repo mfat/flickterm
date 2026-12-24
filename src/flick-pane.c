@@ -43,6 +43,7 @@ struct _FlickPane
   char *spawn_cwd;
   AdwDialog *paste_question;          /* open now, about a paste (weak) */
   char *launch_command;               /* started instead of the shell, or NULL */
+  GStrv shell_argv;                   /* what was started, as asked for */
   char *title;                        /* shown: the program's, or a default */
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
   FlickApplication *app;              /* for a local cmdline's status; outlives us */
@@ -577,6 +578,7 @@ static void
 flick_pane_finalize (GObject *object)
 {
   g_free (FLICK_PANE (object)->spawn_cwd);
+  g_strfreev (FLICK_PANE (object)->shell_argv);
   g_free (FLICK_PANE (object)->launch_command);
   g_free (FLICK_PANE (object)->title);
   g_free (FLICK_PANE (object)->command);
@@ -897,6 +899,9 @@ flick_pane_new_with_profile (const char * const *command,
    * real grid once the widget has its size. */
   gboolean integrate = command == NULL || command[0] == NULL ? shell_integration_enabled () : FALSE;
 
+  if (command != NULL && command[0] != NULL)
+    self->shell_argv = g_strdupv ((char **) command);
+
   gboolean login = profile != NULL ? profile->login_shell : FLICK_LOGIN_SHELL_DEFAULT;
 
   if (flick_host_is_sandboxed ())
@@ -924,6 +929,8 @@ flick_pane_new_with_profile (const char * const *command,
                                     &error);
       if (command == NULL || command[0] == NULL)
         {
+          shell_argv[0] = "sh";   /* the host's, whichever: they all quote as sh does */
+          self->shell_argv = g_strdupv ((char **) shell_argv);
           shell_argv[0] = "your shell";   /* for the error message below */
           command = shell_argv;
         }
@@ -935,6 +942,7 @@ flick_pane_new_with_profile (const char * const *command,
           shell = user_shell (envp);
           shell_argv[0] = shell;
           command = shell_argv;
+          self->shell_argv = g_strdupv ((char **) shell_argv);
           full_argv = g_strdupv ((char **) shell_argv);
           if (login)
             flick_shell_make_login (&full_argv);
@@ -1020,6 +1028,18 @@ flick_pane_send_input (FlickPane *self,
   if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
     return FALSE;
   return size == 0 || gtk_ghostty_pty_write_data (self->pty, bytes, size);
+}
+
+gboolean
+flick_pane_change_directory (FlickPane  *self,
+                             const char *directory)
+{
+  g_autofree char *input = flick_path_cd_input ((const char * const *) self->shell_argv, directory);
+
+  if (input == NULL || self->command != NULL || self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty)
+      || flick_pane_is_busy (self, NULL))
+    return FALSE;
+  return gtk_ghostty_pty_write_data (self->pty, (const guint8 *) input, strlen (input));
 }
 
 GtkGhosttyPty *

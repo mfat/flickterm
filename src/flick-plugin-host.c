@@ -502,6 +502,13 @@ host_terminal_get_program (GtkWidget *terminal)
 }
 
 static gboolean
+host_terminal_change_directory (GtkWidget *terminal, const char *directory)
+{
+  FlickPane *pane = pane_of (terminal);
+  return pane != NULL && flick_pane_change_directory (pane, directory);
+}
+
+static gboolean
 host_terminal_get_exit_status (GtkWidget *terminal, int *status)
 {
   if (status != NULL)
@@ -596,6 +603,7 @@ static const FlicktermPluginHost host = {
   .terminal_get_text = host_terminal_get_text,
   .terminal_is_busy = host_terminal_is_busy,
   .terminal_get_program = host_terminal_get_program,
+  .terminal_change_directory = host_terminal_change_directory,
   .terminal_get_exit_status = host_terminal_get_exit_status,
   .terminal_focus = host_terminal_focus,
   .terminal_close = host_terminal_close,

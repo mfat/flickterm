@@ -10,4 +10,11 @@ G_BEGIN_DECLS
  * slash, as "C:\x". NULL for one that is on no drive. */
 char *flick_path_to_windows (const char *path);
 
+/* What to type into the interactive shell started as @argv for it to go to
+ * the folder @path: clears the line first, ends with Enter. NULL when that
+ * is not known: another program, a shell that runs a script, or a name that
+ * cannot be typed there. */
+char *flick_path_cd_input (const char * const *argv,
+                           const char         *path);
+
 G_END_DECLS

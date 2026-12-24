@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Recent and favorite folders, shared by all windows; a click opens one in a
-new tab."""
+"""Recent and favorite folders, shared by all windows; a click goes to one in
+the current tab."""
 
 import json
 import ntpath
@@ -194,10 +194,18 @@ class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
         box.append(Gtk.ScrolledWindow(child=rows, propagate_natural_height=True, max_content_height=420,
                                       hscrollbar_policy=Gtk.PolicyType.NEVER))
         box.append(self.status)
-        add = Gtk.Button(label="Add Favorite…")
-        add.connect("clicked", self.choose)
-        box.append(add)
-        (self.first or add).grab_focus()
+        directory = Flickterm.window_get_active_directory(self.window)
+        current = real_path(directory) if directory else None
+        add = Gtk.Button(label="Add Current Folder", hexpand=True, tooltip_text=shown(current) if current else None,
+                         sensitive=current is not None and key(current) not in starred)
+        add.connect("clicked", lambda _: self.star(current, True))
+        choose = Gtk.Button(label="Choose Folder…", hexpand=True)
+        choose.connect("clicked", self.choose)
+        actions = Gtk.Box(spacing=6, homogeneous=True)
+        actions.append(add)
+        actions.append(choose)
+        box.append(actions)
+        (self.first or choose).grab_focus()
 
     @staticmethod
     def heading(text, button=None):
@@ -221,12 +229,16 @@ class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
         go.add_css_class("flat")
         go.connect("clicked", lambda _: self.open(path))
         self.first = self.first or go
+        tab = Gtk.Button(icon_name="tab-new-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Open in New Tab")
+        tab.add_css_class("flat")
+        tab.connect("clicked", lambda _: self.open(path, True))
         star = Gtk.Button(icon_name="starred-symbolic" if favorite else "non-starred-symbolic", valign=Gtk.Align.CENTER,
                           tooltip_text="Remove from Favorites" if favorite else "Add to Favorites")
         star.add_css_class("flat")
         star.connect("clicked", lambda _: self.star(path, not favorite))
         row = Gtk.Box(spacing=4)
         row.append(go)
+        row.append(tab)
         row.append(star)
         return row
 
@@ -234,13 +246,16 @@ class FoldersAddin(GObject.Object, Flickterm.WindowAddin):
         self.status.set_text(text)
         self.status.set_visible(True)
 
-    def open(self, path):
+    def open(self, path, new_tab=False):
         # The sandbox does not see the folders the terminals do.
         if not SANDBOX and not os.path.isdir(path):
             self.fail("This folder is not there anymore.")
             return
         self.popover.popdown()
-        Flickterm.window_open_terminal(self.window, Flickterm.Place.TAB, None, path, None, None)
+        terminal = Flickterm.window_get_active_terminal(self.window)
+        # Where a program runs, a command for the shell would go to it.
+        if new_tab or terminal is None or not Flickterm.terminal_change_directory(terminal, path):
+            Flickterm.window_open_terminal(self.window, Flickterm.Place.TAB, None, path, None, None)
 
     def change(self, change, *args):
         try:

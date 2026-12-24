@@ -314,6 +314,7 @@ left 16 MiB of input unread: try again later.
 | `terminal_get_window(terminal)` | Its window, or `None` if it is closed |
 | `terminal_get_profile(terminal)` | The ID of its profile, or `None` |
 | `terminal_is_busy(terminal)` | Whether a program other than the idle shell runs in it |
+| `terminal_change_directory(terminal, folder)` (3) | Has its shell go to a folder. `False`, with nothing typed, if a program runs there or the shell is not one Flickterm knows |
 | `terminal_get_program(terminal)` (3) | That program's name, such as `vim`, or `None` |
 | `terminal_get_exit_status(terminal)` | Whether its program has ended by itself, and the status. Also for a closed terminal, as in `terminal_removed` |
 | `terminal_focus(terminal)` | Brings it into view and gives it the keyboard |

@@ -71,6 +71,30 @@ test_windows_paths (void)
 }
 
 static void
+test_cd_input (void)
+{
+  static const struct { const char *argv[4], *path, *input; } cases[] = {
+    { { "/bin/bash" }, "/a b", "\x05\x15" "cd '/a b'\r" },
+    { { "zsh", "-l" }, "/it's", "\x05\x15" "cd '/it'\\''s'\r" },
+    { { "/bin/bash", "--rcfile" }, "/$(x)", "\x05\x15" "cd '/$(x)'\r" },
+    { { "C:\\Program Files\\Git\\bin\\bash.exe", "--login", "-i" }, "C:\\x y", "\x05\x15" "cd 'C:\\x y'\r" },
+    { { "C:\\Windows\\system32\\cmd.exe" }, "D:\\x & y", "\x1b" "cd /d \"D:\\x & y\"\r" },
+    { { "PowerShell.exe" }, "C:\\it's", "\x1b" "Set-Location -LiteralPath 'C:\\it''s'\r" },
+    { { "pwsh" }, "/it\u2019s", "\x1b" "Set-Location -LiteralPath '/it\u2019\u2019s'\r" },
+    { { "cmd.exe" }, "C:\\%PATH%", NULL }, { { "cmd.exe", "/c", "dir" }, "C:\\", NULL },
+    { { "sh", "-c", "read x" }, "/", NULL }, { { "sh", "-ic", "x" }, "/", NULL }, { { "bash", "script" }, "/", NULL },
+    { { "htop" }, "/", NULL }, { { "ssh", "host" }, "/", NULL }, { { NULL }, "/", NULL },
+    { { "bash" }, "/a\nb", NULL }, { { "bash" }, "/a\x1b", NULL }, { { "bash" }, "/\xff", NULL }, { { "bash" }, "", NULL },
+  };
+
+  for (gsize i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *input = flick_path_cd_input (cases[i].argv, cases[i].path);
+      g_assert_cmpstr (input, ==, cases[i].input);
+    }
+}
+
+static void
 test_profile_argv (void)
 {
   g_autoptr (FlickProfile) p = flick_profile_new ("x");
@@ -151,6 +175,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);
   g_test_add_func ("/profile/argv", test_profile_argv);
   g_test_add_func ("/path/windows", test_windows_paths);
+  g_test_add_func ("/path/cd", test_cd_input);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

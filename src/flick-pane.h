@@ -52,6 +52,10 @@ gboolean            flick_pane_paste             (FlickPane          *self,
                                                   const char         *text);
 gboolean            flick_pane_send_input        (FlickPane          *self,
                                                   GBytes             *data);
+/* Has its shell go to @directory. FALSE, and nothing typed, while a program
+ * runs in it, or when it was not started with a shell that is known. */
+gboolean            flick_pane_change_directory  (FlickPane          *self,
+                                                  const char         *directory);
 /* The program's side: its "output" signal; NULL if it did not start. */
 GtkGhosttyPty      *flick_pane_get_pty           (FlickPane          *self);
 /* How the program of @terminal ended, also once the pane is gone. */

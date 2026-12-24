@@ -47,3 +47,71 @@ flick_path_to_windows (const char *path)
   windows = g_strdup_printf ("%c:%s", g_ascii_toupper (*drive), *rest != '\0' ? rest : "\\");
   return g_strdelimit (windows, "/", '\\');
 }
+
+static gboolean
+is_one_of (const char *name, const char * const *names)
+{
+  return g_strv_contains (names, name);
+}
+
+/* In single quotes, with each of @quotes (UTF-8) doubled. */
+static char *
+double_quotes (const char *text, const char *quotes)
+{
+  GString *out = g_string_new ("'");
+
+  for (const char *c = text; *c != '\0'; c = g_utf8_next_char (c))
+    {
+      gunichar ch = g_utf8_get_char (c);
+      g_string_append_unichar (out, ch);
+      if (g_utf8_strchr (quotes, -1, ch) != NULL)
+        g_string_append_unichar (out, ch);
+    }
+  g_string_append_c (out, '\'');
+  return g_string_free (out, FALSE);
+}
+
+char *
+flick_path_cd_input (const char * const *argv, const char *path)
+{
+  static const char * const posix[] = { "sh", "bash", "zsh", "fish", "dash", "ash", "ksh", "mksh", NULL };
+  static const char * const powershell[] = { "powershell", "pwsh", NULL };
+  g_autofree char *name = NULL, *quoted = NULL;
+  const char *base;
+
+  if (argv == NULL || argv[0] == NULL || path == NULL || *path == '\0' || !g_utf8_validate (path, -1, NULL))
+    return NULL;
+  for (const char *c = path; *c != '\0'; c++)
+    if (g_ascii_iscntrl (*c))
+      return NULL;   /* it would act as a key */
+
+  /* "/bin/bash", "C:\\Windows\\System32\\cmd.exe" */
+  base = argv[0];
+  for (const char *c = argv[0]; *c != '\0'; c++)
+    if (is_slash (*c))
+      base = c + 1;
+  name = g_ascii_strdown (base, -1);
+  if (g_str_has_suffix (name, ".exe"))
+    name[strlen (name) - 4] = '\0';
+
+  if (is_one_of (name, posix))
+    {
+      /* Only options, and not -c: "bash script" and "sh -c ..." read no commands. */
+      for (gsize i = 1; argv[i] != NULL; i++)
+        if (argv[i][0] != '-' || (argv[i][1] != '-' && strchr (argv[i], 'c') != NULL))
+          return NULL;
+      quoted = g_shell_quote (path);
+      return g_strconcat ("\x05\x15" "cd ", quoted, "\r", NULL);   /* Ctrl+E, Ctrl+U: to its end, and gone */
+    }
+  if (argv[1] != NULL)
+    return NULL;
+  if (is_one_of (name, powershell))
+    {
+      quoted = double_quotes (path, "'\u2018\u2019\u201a\u201b");   /* it takes curly ones for quotes, too */
+      return g_strconcat ("\x1b" "Set-Location -LiteralPath ", quoted, "\r", NULL);
+    }
+  /* cmd expands %NAME% in quotes as well, and has no way to write it. */
+  if (g_str_equal (name, "cmd") && strpbrk (path, "%\"") == NULL)
+    return g_strconcat ("\x1b" "cd /d \"", path, "\"\r", NULL);
+  return NULL;
+}

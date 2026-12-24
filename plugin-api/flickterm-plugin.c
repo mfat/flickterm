@@ -848,3 +848,23 @@ flickterm_terminal_run_command (GtkWidget *terminal, const char *command)
   g_return_val_if_fail (command != NULL, FALSE);
   return host->terminal_send_text (terminal, command, TRUE);
 }
+
+/**
+ * flickterm_terminal_change_directory:
+ * @terminal: a terminal of a flickterm window
+ * @directory: where to go
+ *
+ * Has the terminal's shell go to a folder, by typing the command for it. What
+ * was typed there and not entered is cleared.
+ *
+ * Returns: %FALSE, with nothing typed, if a program runs in the terminal, or
+ *   it was not started with a shell that is known
+ */
+gboolean
+flickterm_terminal_change_directory (GtkWidget *terminal, const char *directory)
+{
+  g_return_val_if_fail (host != NULL, FALSE);
+  g_return_val_if_fail (GTK_IS_WIDGET (terminal), FALSE);
+  g_return_val_if_fail (directory != NULL, FALSE);
+  return host->terminal_change_directory (terminal, directory);
+}
