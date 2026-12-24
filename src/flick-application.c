@@ -830,6 +830,9 @@ flick_application_startup (GApplication *app)
     {
       g_autoptr (GAction) scheme = g_settings_create_action (flick_application_get_settings (FLICK_APPLICATION (app)),
                                                              "color-scheme");
+      g_autoptr (GAction) controls = g_settings_create_action (flick_application_get_settings (FLICK_APPLICATION (app)),
+                                                               "program-controls");
+      g_action_map_add_action (G_ACTION_MAP (app), controls);
       g_action_map_add_action (G_ACTION_MAP (app), scheme);
     }
   flick_plugin_host_install ();

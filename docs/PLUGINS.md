@@ -180,10 +180,13 @@ Python: `gi.require_version("Flickterm", "1")`, then
 C names are the Python ones with the prefix `flickterm_`, for example
 `flickterm_window_add_panel()`.
 
-What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use `X-Flickterm-Api=3`.
+What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
+`X-Flickterm-Api=3`, and for (4), `X-Flickterm-Api=4`.
 
 ### Methods of `WindowAddin` (2)
 
+- [Program controls](#program-controls-4) (4) follow the program in the
+  active pane. One command can appear in its menu, bottom bar and the palette.
 - `self.add_controls(button, bar)` (3) puts a button in the header and an
   optional widget below the tabs. Pass `None` for no bar. The plugin controls
   the bar's visibility and Flickterm removes both widgets on unload. The user
@@ -208,6 +211,47 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use `X-Flickterm
   Do little there: it holds up the terminal. Returns a number for
   `self.unwatch_output(number)`.
 - `self.get_window()`: its window, `None` after it is unloaded.
+
+### Program controls (4)
+
+Register once in `do_load`. This example gives people reading a file in
+`less` a button for a reminder of its keys. It needs no input to the pager.
+
+```python
+def do_load(self, window):
+    self.watch_program(["less"], "Less", self.pager)
+
+def pager(self, addin, terminal, pid, session):
+    if terminal is None:
+        return
+    self.add_program_command(session, "Reading Tips", "help-about-symbolic",
+                             True, False, lambda _: Flickterm.terminal_notify(
+                                 terminal, "Reading Tips", "Press Space for the next page or q to quit."))
+```
+
+- `watch_program(names, title, callback)` matches exact local process names.
+  Each match calls `callback(addin, terminal, pid, session)` on the main thread.
+  The PID is the foreground group leader. The session is an opaque number.
+  A switch, suspension or exit ends the attachment. The callback then gets
+  `(addin, None, 0, 0)`. Also release timers and connections in `do_unload`.
+- `add_program_command(session, label, icon_name, quick, toggle, callback)`
+  adds a menu entry and a palette command. Set `quick` for a bottom button.
+  Use `None` for no icon. Actions follow declaration order within the menu and
+  bar. Multiple providers share the menu with a section each. The first
+  provider with commands supplies its title.
+- The return value is a `Gio.SimpleAction` or `None` for an expired session.
+  Call `set_enabled(False)` while waiting for an answer. For toggles, publish
+  the actual state with `set_state(GLib.Variant("b", checked))`. Activation
+  calls `callback(addin)`. Flickterm removes the actions on detach, including
+  when the plugin is turned off. Discard references from the old session.
+- Register commands once the target is ready. On activation Flickterm checks
+  the pane, process name, PID and start time again. A program can still exit
+  between that check and a keystroke. Prefer a dedicated connection for
+  edits. Verify the target and its current state before acting. See
+  [Vim Controls](../plugins/vimcontrols/) for a working adapter.
+- Local foreground detection is implemented on Linux and macOS. It skips
+  Windows pseudo consoles and terminals hosted outside Flatpak. With SSH,
+  tmux or a pipeline, only the local foreground group leader is visible.
 
 ### `Flickterm.window_add_panel(window, widget, title, icon_name, position)`
 
@@ -551,7 +595,7 @@ closed.
 
 ## Versions
 
-The interface has a number, now 2, raised whenever something is added.
+The interface has a number, now 4, raised whenever something is added.
 Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
 goes on working, a C plugin without building it again. A change that breaks
 plugins would come as `Flickterm` 2, beside it.

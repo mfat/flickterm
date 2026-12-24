@@ -24,6 +24,8 @@ finish-args:
 cleanup:
   - /include
   - /lib/pkgconfig
+  # The sandbox cannot identify the foreground process on the host.
+  - /lib/flickterm/plugins/vimcontrols
 
 modules:
   # libghostty-vt (Ghostty's terminal core), built offline from the release

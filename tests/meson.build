@@ -191,6 +191,14 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
+  test('program-controls', python,
+    args: [files('program_controls.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
   # The theme button, Snippets and Broadcast.
   test('plugin-controls', python,
     args: [files('plugin_controls.py'), flickterm_exe, meson.project_build_root() / 'data',

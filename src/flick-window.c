@@ -23,6 +23,8 @@ struct _FlickWindow
   guint focus_id;
   AdwToolbarView *toolbar;
   AdwTabBar *tab_bar;
+  GtkWidget *program_header, *program_bar;
+  gboolean program_options;
   GtkWidget *start_buttons, *header_buttons, *plugin_bars;   /* the buttons after New Tab, and before the menu */
   GMenu *header_menu;          /* which of the header buttons show */
 
@@ -310,6 +312,7 @@ show_bars (FlickWindow *self, gboolean reveal)
 {
   g_debug ("full screen: bars %s (pointer y %.0f, forced %s)", reveal ? "shown" : "hidden",
            self->pointer_y, self->forced_reveal_id != 0 ? "yes" : "no");
+  adw_toolbar_view_set_reveal_bottom_bars (self->toolbar, reveal);
   adw_toolbar_view_set_reveal_top_bars (self->toolbar, reveal);
 }
 
@@ -463,6 +466,17 @@ watch_menu (FlickWindow *self, GtkWidget *button)
     }
 }
 
+static GtkWidget *
+program_menu_button (FlickWindow *self, const char *title, GMenuModel *menu)
+{
+  GtkWidget *button = gtk_menu_button_new ();
+  gtk_menu_button_set_label (GTK_MENU_BUTTON (button), title);
+  gtk_menu_button_set_always_show_arrow (GTK_MENU_BUTTON (button), TRUE);
+  gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), menu);
+  watch_menu (self, button);
+  return button;
+}
+
 /* The buttons that can be hidden (main menu > Header Buttons), each known by
  * its id: "theme" or a plugin's module name. */
 
@@ -489,6 +503,65 @@ static gboolean
 is_header_box (FlickWindow *self, GtkWidget *widget)
 {
   return widget != NULL && (widget == self->start_buttons || widget == self->header_buttons);
+}
+
+void
+flick_window_set_program_controls (FlickWindow *self, const char *title, GMenuModel *menu, GtkWidget *buttons)
+{
+  GSettings *settings = window_settings ();
+  g_autofree char *where = settings != NULL ? g_settings_get_string (settings, "program-controls") : g_strdup ("both");
+
+  if (self->program_header != NULL)
+    {
+      adw_header_bar_remove (self->header, self->program_header);
+      self->program_header = NULL;
+    }
+  if (self->program_bar != NULL)
+    {
+      adw_toolbar_view_remove (self->toolbar, self->program_bar);
+      self->program_bar = NULL;
+    }
+  if (menu == NULL)
+    {
+      if (self->program_options)
+        g_menu_remove (self->plugin_menus[FLICKTERM_MENU_MAIN], 0);
+      self->program_options = FALSE;
+      return;
+    }
+  if (settings != NULL && !self->program_options)
+    {
+      g_autoptr (GMenu) options = g_menu_new ();
+      g_menu_append (options, _("Header and Bottom Bar"), "app.program-controls::both");
+      g_menu_append (options, _("Bottom Bar"), "app.program-controls::bottom");
+      g_menu_append (options, _("Header Menu"), "app.program-controls::header");
+      g_menu_append (options, _("Hidden"), "app.program-controls::hidden");
+      g_menu_prepend_submenu (self->plugin_menus[FLICKTERM_MENU_MAIN], _("Program Controls"), G_MENU_MODEL (options));
+      self->program_options = TRUE;
+    }
+  if (g_str_equal (where, "both") || g_str_equal (where, "header"))
+    {
+      self->program_header = program_menu_button (self, title, menu);
+      adw_header_bar_pack_end (self->header, self->program_header);
+    }
+  if (g_str_equal (where, "bottom") ||
+      (g_str_equal (where, "both") && gtk_widget_get_first_child (buttons) != NULL))
+    {
+      GtkWidget *bar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+      GtkWidget *scroll = gtk_scrolled_window_new ();
+      gtk_widget_add_css_class (bar, "toolbar");
+      if (self->program_header == NULL)
+        {
+          GtkWidget *button = program_menu_button (self, title, menu);
+          gtk_menu_button_set_direction (GTK_MENU_BUTTON (button), GTK_ARROW_UP);
+          gtk_box_append (GTK_BOX (bar), button);
+        }
+      gtk_widget_set_hexpand (scroll, TRUE);
+      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), buttons);
+      gtk_box_append (GTK_BOX (bar), scroll);
+      adw_toolbar_view_add_bottom_bar (self->toolbar, bar);
+      self->program_bar = bar;
+    }
 }
 
 static void
@@ -713,6 +786,7 @@ on_fullscreened (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
   self->fullscreen = fullscreen;
   /* The terminal reaches the top edge: the bars slide in over it, nothing
    * below moves. */
+  adw_toolbar_view_set_extend_content_to_bottom_edge (self->toolbar, fullscreen);
   adw_toolbar_view_set_extend_content_to_top_edge (self->toolbar, fullscreen);
   adw_header_bar_set_show_start_title_buttons (self->header, !fullscreen);
   adw_header_bar_set_show_end_title_buttons (self->header, !fullscreen);

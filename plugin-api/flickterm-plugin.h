@@ -16,7 +16,7 @@ G_BEGIN_DECLS
  * there stays as it is within "Flickterm" 1. A plugin names the version it
  * needs in its .plugin file (X-Flickterm-Api).
  */
-#define FLICKTERM_PLUGIN_API_VERSION 3
+#define FLICKTERM_PLUGIN_API_VERSION 4
 
 #if defined(__GI_SCANNER__)
 # define FLICKTERM_PLUGIN_API extern
@@ -139,6 +139,20 @@ struct _FlicktermWindowAddinInterface
 typedef void (* FlicktermActionCallback) (FlicktermWindowAddin *self,
                                           gpointer              user_data);
 /**
+ * FlicktermProgramCallback:
+ * @self: the addin that watches
+ * @terminal: (nullable): the active terminal, or %NULL on detach
+ * @pid: the foreground process group leader, or zero
+ * @session: opaque token for adding commands, or zero on detach
+ * @user_data: what was given with the callback
+ */
+typedef void (* FlicktermProgramCallback) (FlicktermWindowAddin *self,
+                                           GtkWidget            *terminal,
+                                           int                   pid,
+                                           guint                 session,
+                                           gpointer              user_data);
+
+/**
  * FlicktermOutputCallback:
  * @self: the addin that watches
  * @terminal: the terminal
@@ -218,6 +232,16 @@ void        flickterm_window_addin_tab_closed       (FlicktermWindowAddin *self,
  * unload(). */
 FLICKTERM_PLUGIN_API
 GtkWindow  *flickterm_window_addin_get_window    (FlicktermWindowAddin    *self);
+FLICKTERM_PLUGIN_API
+void flickterm_window_addin_watch_program (FlicktermWindowAddin *self, const char * const *names,
+                                           const char *title, FlicktermProgramCallback callback,
+                                           gpointer user_data, GDestroyNotify destroy);
+FLICKTERM_PLUGIN_API
+GSimpleAction *flickterm_window_addin_add_program_command (FlicktermWindowAddin *self, guint session,
+                                                           const char *label, const char *icon_name,
+                                                           gboolean quick, gboolean toggle,
+                                                           FlicktermActionCallback callback,
+                                                           gpointer user_data, GDestroyNotify destroy);
 FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_add_controls  (FlicktermWindowAddin *self,
                                                    GtkWidget            *button,

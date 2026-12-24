@@ -1,0 +1,9 @@
+[Plugin]
+Module=vimcontrols
+Loader=python
+Name=Vim Controls
+Description=Set up Vim in the plugin settings to show editing buttons.
+Authors=mFat
+Version=1.0
+Website=https://github.com/mfat/flickterm
+X-Flickterm-Api=4

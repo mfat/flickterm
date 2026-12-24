@@ -49,6 +49,10 @@ typedef struct {
   gboolean   (* terminal_send_input)  (GtkWidget *terminal, GBytes *data);
   gboolean   (* terminal_paste)       (GtkWidget *terminal, const char *text);
   gboolean   (* terminal_notify)      (GtkWidget *terminal, const char *title, const char *body);
+  void (* watch_program) (FlicktermWindowAddin *, const char * const *, const char *,
+                          FlicktermProgramCallback, gpointer, GDestroyNotify);
+  GSimpleAction *(* add_program_command) (FlicktermWindowAddin *, guint, const char *, const char *,
+                                          gboolean, gboolean, FlicktermActionCallback, gpointer, GDestroyNotify);
 } FlicktermPluginHost;
 
 FLICKTERM_PLUGIN_API

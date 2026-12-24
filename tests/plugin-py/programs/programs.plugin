@@ -1,0 +1,5 @@
+[Plugin]
+Module=programs
+Loader=python
+Name=Program test
+X-Flickterm-Api=4

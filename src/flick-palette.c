@@ -148,6 +148,17 @@ fill (Palette *self)
         && applies (table[i].action, g_list_length (panes), adw_tab_view_get_n_pages (view), selection))
       add (self, _(table[i].title), table[i].action, NULL);
 
+  g_auto (GStrv) actions = g_action_group_list_actions (G_ACTION_GROUP (self->window));
+  for (guint i = 0; actions[i] != NULL; i++)
+    if (g_str_has_prefix (actions[i], "program."))
+      {
+        GAction *action = g_action_map_lookup_action (G_ACTION_MAP (self->window), actions[i]);
+        const char *title = g_object_get_data (G_OBJECT (action), "flick-program-title");
+        g_autofree char *name = g_strconcat ("win.", actions[i], NULL);
+        if (title != NULL && g_action_get_enabled (action))
+          add (self, title, name, NULL);
+      }
+
   g_autoptr (GPtrArray) profiles = flick_profiles_load (flick_application_get_settings (FLICK_APPLICATION (app)));
   for (guint i = 0; i < profiles->len; i++)
     {

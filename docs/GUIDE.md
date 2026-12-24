@@ -135,3 +135,21 @@ Python and PyGObject. Plugins
 can do anything you can, so install only ones you trust.
 
 To make one, see [Writing plugins](PLUGINS.md).
+
+### Program controls
+
+While a supported program is active, choose **Program Controls** from the
+main menu. Show the header menu, the bottom bar, both or neither. The bottom
+bar scrolls when space is tight. Enabled commands also appear in the command
+palette (Ctrl+Shift+P). The controls follow the focused split.
+
+On native Linux, enable **Vim Controls** in Preferences → Plugins. Open
+its settings and choose **Set Up Vim**, then start Vim again. This installs
+`~/.vim/plugin/flickterm.vim` without replacing an existing file. You can
+remove the companion from the same settings before disabling the plugin.
+
+Use Normal mode for Save, Undo, Redo, Line Numbers and Wrap Lines. Save
+requires a named, changed buffer that allows writing. Vim handles write
+errors. This needs local Vim with channels, timers and plugins enabled,
+and a private `XDG_RUNTIME_DIR`. It does not cover Neovim, remote sessions,
+multiplexers or the Flatpak build.

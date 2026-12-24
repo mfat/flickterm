@@ -206,6 +206,16 @@
       <summary>Buttons left out of the header bar</summary>
       <description>"theme", or the module name of a plugin with a button there. Chosen in the main menu, under Header Buttons.</description>
     </key>
+    <key name="program-controls" type="s">
+      <choices>
+        <choice value="both"/>
+        <choice value="bottom"/>
+        <choice value="header"/>
+        <choice value="hidden"/>
+      </choices>
+      <default>'both'</default>
+      <summary>Where to show program controls</summary>
+    </key>
     <key name="enabled-plugins" type="as">
       <default>[]</default>
       <summary>Plugins that are on</summary>

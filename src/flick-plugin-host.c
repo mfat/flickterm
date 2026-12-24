@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include "flick-plugin-host.h"
+#include "flick-program.h"
 #include "flick-tab.h"
 #include "flick-shortcuts.h"
 #include "flickterm-plugin-host.h"
@@ -97,6 +98,7 @@ flick_plugin_host_end (FlicktermWindowAddin *addin)
 
   if (owned == NULL)
     return;
+  flick_program_remove (owned->window, addin);
   g_ptr_array_unref (owned->watches);
   for (guint i = 0; i < owned->actions->len; i++)
     {
@@ -581,6 +583,8 @@ host_terminal_notify (GtkWidget *terminal, const char *title, const char *body)
 }
 
 static const FlicktermPluginHost host = {
+  .watch_program = flick_program_watch,
+  .add_program_command = flick_program_add_command,
   .add_controls = host_add_controls,
   .add_start_button = host_add_start_button,
   .add_panel = host_add_panel,

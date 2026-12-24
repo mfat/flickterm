@@ -151,6 +151,11 @@ update this file when one is made.
   are reviewed. What an addin adds is taken back when it is unloaded; its code,
   timers and threads are its own business. The interface only grows
   (`X-Flickterm-Api`).
+- **Program controls** (plugin API 4) follow the foreground job in the
+  active pane. The header menu and a scrollable bottom bar share actions
+  with the palette. Users can hide either or both. Showing the bar uses
+  terminal rows. The bundled Vim integration is opt-in on native Linux,
+  with a companion installed explicitly from its settings.
 - **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
   Python only so that what is reviewed is what runs; an index with SHA-256
   sums, read over HTTPS only when the user presses Browse Plugins. Through

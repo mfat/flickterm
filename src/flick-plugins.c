@@ -3,6 +3,7 @@
 
 #include "flick-bundle.h"
 #include "flick-plugin-host.h"
+#include "flick-program.h"
 #include "flick-plugins.h"
 #include "flick-window.h"
 
@@ -207,6 +208,8 @@ check_terminal (gpointer data)
     {
       set_terminal (addins, terminal);
       tell (addins, ACTIVE_TERMINAL, terminal);
+      if (addins->set != NULL)
+        flick_program_refresh (window);
     }
   if (addins->set == NULL)
     return;

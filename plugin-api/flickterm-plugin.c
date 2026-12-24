@@ -177,6 +177,51 @@ flickterm_window_addin_get_window (FlicktermWindowAddin *self)
 }
 
 /**
+ * flickterm_window_addin_watch_program:
+ * @self: a loaded addin
+ * @names: (array zero-terminated=1): exact foreground program names
+ * @title: the menu title
+ * @callback: (scope notified) (closure user_data) (destroy destroy): on attach and detach
+ * @user_data: for @callback
+ * @destroy: (nullable): frees @user_data
+ *
+ * Commands belong to one attachment. On detach the host removes them.
+ * Release any remaining resources in unload().
+ */
+void
+flickterm_window_addin_watch_program (FlicktermWindowAddin *self, const char * const *names,
+                                      const char *title, FlicktermProgramCallback callback,
+                                      gpointer user_data, GDestroyNotify destroy)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (names != NULL && names[0] != NULL && title != NULL && callback != NULL);
+  host->watch_program (self, names, title, callback, user_data, destroy);
+}
+
+/**
+ * flickterm_window_addin_add_program_command:
+ * @self: a loaded addin
+ * @session: the token from the watch callback
+ * @label: the command title
+ * @icon_name: (nullable): optional button icon
+ * @quick: also show a button
+ * @toggle: the action has boolean state
+ * @callback: (scope notified) (closure user_data) (destroy destroy): invoked while still active
+ * @user_data: for @callback
+ * @destroy: (nullable): frees @user_data
+ *
+ * Returns: (transfer none) (nullable): action to enable and update, or %NULL for an expired session
+ */
+GSimpleAction *
+flickterm_window_addin_add_program_command (FlicktermWindowAddin *self, guint session, const char *label,
+                                            const char *icon_name, gboolean quick, gboolean toggle,
+                                            FlicktermActionCallback callback, gpointer user_data, GDestroyNotify destroy)
+{
+  g_return_val_if_fail (label != NULL && callback != NULL, NULL);
+  return host->add_program_command (self, session, label, icon_name, quick, toggle, callback, user_data, destroy);
+}
+
+/**
  * flickterm_window_addin_add_controls:
  * @self: a window addin
  * @button: a header button

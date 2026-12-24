@@ -23,4 +23,7 @@ gboolean flick_process_is_busy (GtkGhosttyPty *pty,
  * way: see gtk_ghostty_terminal_get_current_directory_uri(). */
 char    *flick_process_get_cwd (GtkGhosttyPty *pty);
 
+/* Local foreground group leader, including a directly launched program. */
+int flick_process_foreground (GtkGhosttyPty *pty, char **name, guint64 *started);
+
 G_END_DECLS

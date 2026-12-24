@@ -133,3 +133,46 @@ flick_process_get_cwd (GtkGhosttyPty *pty)
 }
 
 #endif
+
+int
+flick_process_foreground (GtkGhosttyPty *pty, char **name, guint64 *started)
+{
+  *name = NULL;
+  *started = 0;
+#if defined(__linux__) || defined(__APPLE__)
+  if (pty == NULL || flick_host_owns (pty))
+    return 0;
+  int pid = gtk_ghostty_pty_get_foreground_pid (pty);
+  if (pid <= 0)
+    return 0;
+#ifdef __linux__
+  g_autofree char *path = g_strdup_printf ("/proc/%d/stat", pid);
+  g_autofree char *stat = NULL;
+  if (!g_file_get_contents (path, &stat, NULL, NULL))
+    return 0;
+  /* Field 2 (comm) may itself contain spaces and parentheses. */
+  char *first = strchr (stat, '('), *last = strrchr (stat, ')');
+  if (first == NULL || last == NULL || last <= first || last[1] != ' ')
+    return 0;
+  const char *field = last + 2;
+  for (int i = 3; i < 22; i++)
+    {
+      field = strchr (field, ' ');
+      if (field == NULL)
+        return 0;
+      field++;
+    }
+  *started = g_ascii_strtoull (field, NULL, 10);
+  *name = g_strndup (first + 1, last - first - 1);
+#else
+  struct proc_bsdinfo info;
+  if (proc_pidinfo (pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info)
+    return 0;
+  *started = info.pbi_start_tvsec * G_USEC_PER_SEC + info.pbi_start_tvusec;
+  *name = process_name (pid);
+#endif
+  if (*started != 0 && *name != NULL)
+    return pid;
+#endif
+  return 0;
+}
