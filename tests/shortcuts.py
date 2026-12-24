@@ -13,7 +13,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -29,15 +31,6 @@ def children(pid: int) -> list[int]:
     return found
 
 
-def wait_for(predicate, seconds=6.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.1)
-    return predicate()
-
-
 def main() -> int:
     if not sys.platform.startswith("linux") or shutil.which("xdotool") is None or os.environ.get("WAYLAND_DISPLAY") \
             or "DISPLAY" not in os.environ:
@@ -46,7 +39,9 @@ def main() -> int:
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     home = tempfile.mkdtemp(prefix="flickterm-shortcuts-")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
-               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
+               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
+               G_MESSAGES_DEBUG="flickterm")
+    log = Log(os.path.join(home, "log"))
     failures = []
 
     def check(name: str, ok: bool) -> None:
@@ -61,8 +56,13 @@ def main() -> int:
         subprocess.run(["xdotool", "key", combo], check=True)
 
     app = f"io.github.mfat.flickterm.Keys{os.getpid()}"
-    flick = subprocess.Popen([flickterm, f"--gapplication-app-id={app}"], env=env, cwd=home,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(log.path, "w") as out:
+        flick = subprocess.Popen([flickterm, f"--gapplication-app-id={app}"], env=env, cwd=home, stdout=out, stderr=out)
+
+    def rebind(value: str) -> None:
+        log.then("setting changed: shortcuts\n",
+                 lambda: gsettings("set", "io.github.mfat.flickterm", "shortcuts", value))
+
     shells = lambda: len(children(flick.pid))
     try:
         check("one terminal to start with", wait_for(lambda: shells() == 1, 10))
@@ -71,23 +71,21 @@ def main() -> int:
         subprocess.run(["xdotool", "search", "--sync", "--onlyvisible", "--class", "flickterm",
                         "windowfocus", "--sync"], timeout=15, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.5)
+        log.ready()
         keys("ctrl+shift+t")
         check("the default Ctrl+Shift+T opens a tab", wait_for(lambda: shells() == 2))
 
-        gsettings("set", "io.github.mfat.flickterm", "shortcuts", "{'win.new-tab': '<Control><Alt>t'}")
-        time.sleep(0.5)
+        rebind("{'win.new-tab': '<Control><Alt>t'}")
         keys("ctrl+alt+t")
         check("after rebinding, Ctrl+Alt+T opens a tab in the running window", wait_for(lambda: shells() == 3))
         keys("ctrl+shift+t")
-        time.sleep(1)
+        log.input_done()
         check("and Ctrl+Shift+T no longer does", shells() == 3)
 
-        gsettings("set", "io.github.mfat.flickterm", "shortcuts", "{'win.new-tab': ''}")
-        time.sleep(0.5)
+        rebind("{'win.new-tab': ''}")
         keys("ctrl+alt+t")
         keys("ctrl+shift+t")
-        time.sleep(1)
+        log.input_done()
         check("a disabled shortcut does nothing", shells() == 3)
     finally:
         for pid in children(flick.pid):

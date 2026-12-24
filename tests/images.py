@@ -13,11 +13,13 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 
 PROBE = r"""
-import fcntl, struct, sys, termios
-rows, cols, xpixel, ypixel = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
+import fcntl, struct, sys, termios, time
+deadline, xpixel = time.monotonic() + 10, 0   # known once the window is laid out
+while xpixel == 0 and time.monotonic() < deadline:
+    time.sleep(0.05)
+    rows, cols, xpixel, ypixel = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
 open(sys.argv[1], "w").write(f"{rows} {cols} {xpixel} {ypixel}\n")
 """
 
@@ -33,7 +35,7 @@ def main() -> int:
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
     app = f"io.github.mfat.flickterm.Images{os.getpid()}"
     subprocess.run([flickterm, f"--gapplication-app-id={app}", "-e", sys.executable, "-c",
-                    "import time; time.sleep(1.5); exec(" + repr(PROBE) + ")", out],
+                    PROBE, out],
                    env=env, cwd=home, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     failures = []
 

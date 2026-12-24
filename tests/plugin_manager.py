@@ -17,7 +17,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 
 sys.dont_write_bytecode = True
 from plugin_driver import Driver, can_run   # noqa: E402
@@ -60,8 +59,8 @@ def problems(d: Driver, source: str) -> None:
     d.check("also one for a newer Flickterm", d.setting("needs a newer", "Future"))
     d.xdo("key", "space")
     d.check("which is not run", d.wait_for("plugin future: needs version 99") and "plugin future: loaded" not in d.log())
-    d.gsettings("set", "enabled-plugins", "['future', 'broken']")
-    time.sleep(0.5)
+    d.says.then("plugin future: needs version 99",
+                lambda: d.gsettings("set", "enabled-plugins", "['future', 'broken']"))
     d.check("however it is turned on", "plugin future: loaded" not in d.log())
     d.gsettings("set", "enabled-plugins", "[]")
 
@@ -72,12 +71,9 @@ def problems(d: Driver, source: str) -> None:
     d.focus_preferences()
     d.setting("features", "Features")
     d.xdo("key", "Tab")
-    time.sleep(0.2)
-    d.xdo("key", "Return")
-    d.check("and has a button for them", d.wait_for("probe preferences created"))
-    time.sleep(0.5)
-    d.xdo("key", "Escape")
-    time.sleep(0.5)
+    ready = d.says.then("preferences dialog ready", lambda: d.xdo("key", "Return"))
+    d.check("and has a button for them", ready and "probe preferences created" in d.log())
+    d.says.then("preferences dialog closed", lambda: d.xdo("key", "Escape"))
     d.gsettings("set", "enabled-plugins", "[]")
 
     d.add_plugin(os.path.join(source, "late"))
@@ -99,21 +95,20 @@ def install(d: Driver, catalog: str) -> None:
             d.wait_for("catalog listed: 3") and "entry “../outside” left out" in d.log())
     d.setting("extra", "Extra")
     d.xdo("key", "Return")
-    d.check("a plugin is installed and runs", d.wait_for("catalog plugin extra 1.0"))
-    time.sleep(0.5)
+    d.check("a plugin is installed and runs", d.wait_for("catalog plugin extra 1.0")
+            and d.wait_for("plugin installed: extra"))
     d.setting("tampered", "Tampered")
     d.xdo("key", "Return")
     d.check("not one with other files", d.wait_for("plugin tampered: not installed")
             and not os.path.exists(os.path.join(d.plugins, "tampered")))
     d.setting("newer", "Newer")
     d.xdo("key", "Return")
-    time.sleep(0.5)
-    d.check("nor one for a newer Flickterm", not os.path.exists(os.path.join(d.plugins, "newer")))
 
     write_catalog(catalog, "2.0")
     with open(os.path.join(extra, "notes.txt"), "w") as f:
         f.write("the user's\n")
-    d.close_preferences()
+    d.close_preferences()   # it has dealt with the key before
+    d.check("nor one for a newer Flickterm", not os.path.exists(os.path.join(d.plugins, "newer")))
     d.preferences()
     d.setting("browse", "Browse Plugins")
     listed = d.log().count("catalog listed: 3")
@@ -121,12 +116,11 @@ def install(d: Driver, catalog: str) -> None:
     d.wait_for(lambda: d.log().count("catalog listed: 3") > listed)
     d.setting("extra from the", "Extra")
     d.xdo("key", "Return")
-    d.check("an update is installed", d.wait_for(lambda: "2.0" in open(os.path.join(extra, "extra.py")).read()))
-    time.sleep(0.5)
+    d.check("an update is installed", d.wait_for(lambda: "2.0" in open(os.path.join(extra, "extra.py")).read())
+            and d.wait_for(lambda: d.log().count("plugin installed: extra") == 2))
     d.setting("extra", "Extra")
-    d.xdo("key", "Tab", "Return")
-    d.check("its details open", d.wait_for("plugin details: extra"))
-    time.sleep(0.5)
+    ready = d.says.then("preferences dialog ready", lambda: d.xdo("key", "Tab", "Return"))
+    d.check("its details open", ready and "plugin details: extra" in d.log())
     d.xdo("key", "alt+r")
     d.check("it can be removed", d.wait_for(lambda: not os.path.exists(os.path.join(extra, "extra.py"))))
     d.check("from the list too", d.wait_for(lambda: rows() == initial_rows))

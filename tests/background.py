@@ -15,7 +15,9 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for   # noqa: E402
 
 APP = f"io.github.mfat.flickterm.Bg{os.getpid()}"
 SCHEMA = "io.github.mfat.flickterm"
@@ -44,19 +46,20 @@ def main() -> int:
         return subprocess.run([flickterm, f"--gapplication-app-id={APP}", *args], env=env,
                               capture_output=True, text=True, timeout=60, **kwargs)
 
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
+    log = Log(os.path.join(home, "log"))
+    err = open(log.path, "w")
 
-    instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "--background"], env=env,
-                                stderr=subprocess.PIPE, text=True)
+    def on_bus(*args: str) -> bool:
+        return subprocess.run(["gdbus", args[0], "--session", "--dest", APP, "--object-path", *args[1:]], env=env,
+                              capture_output=True, timeout=10).returncode == 0
+
+    def answers() -> bool:
+        return instance.poll() is None and on_bus("call", "/", "--method", "org.freedesktop.DBus.Peer.Ping")
+
+    instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "--background"], env=env, stderr=err)
     try:
-        time.sleep(2)
-        check("--background starts an instance without a window and keeps it running", instance.poll() is None)
+        check("--background starts an instance without a window and keeps it running",
+              log.wait("instance started") and answers() and log.count("window shown") == 0)
 
         times = []
         for _ in range(3):
@@ -74,21 +77,26 @@ def main() -> int:
 
         # With the setting on, a normal launch stays resident; Quit still quits.
         gsettings("set", SCHEMA, "run-in-background", "true")
-        instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "-e", "sh", "-c", "exit 0"],
-                                    env=env, stderr=subprocess.PIPE, text=True)
-        time.sleep(3)
-        check("with the setting on, an instance stays after its last window", instance.poll() is None)
+        window = "/" + APP.replace(".", "/") + "/window/1"
+        go = os.path.join(home, "go")
+        instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "-e", "sh", "-c",
+                                     f"while [ ! -e {go} ]; do sleep 0.1; done"], env=env, stderr=err)
+        check("a window opens", wait_for(lambda: on_bus("call", window, "--method", "org.gtk.Actions.List")))
+        open(go, "w").close()   # its command ends, and the window with it
+        check("with the setting on, an instance stays after its last window",
+              wait_for(lambda: not on_bus("call", window, "--method", "org.gtk.Actions.List")) and answers())
         subprocess.run(["gdbus", "call", "--session", "--dest", APP, "--object-path", "/" + APP.replace(".", "/"),
                         "--method", "org.freedesktop.Application.ActivateAction", "quit", "[]", "{}"],
                        env=env, capture_output=True, timeout=10)
         check("Quit still quits", wait_for(lambda: instance.poll() is not None))
         gsettings("set", SCHEMA, "run-in-background", "false")
 
-        shown = [float(m) for m in re.findall(r"window shown ([0-9.]+) ms", instance.stderr.read() or "")]
+        shown = [float(m) for m in re.findall(r"window shown ([0-9.]+) ms", log.read())]
         print(f"     windows shown after (ms): {shown}")
     finally:
         if instance.poll() is None:
             instance.kill()
+        err.close()
     return 1 if failures else 0
 
 

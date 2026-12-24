@@ -18,7 +18,9 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for, xdo   # noqa: E402
 
 
 def main() -> int:
@@ -33,22 +35,12 @@ def main() -> int:
     log_path = os.path.join(home, "log")
     env = dict(os.environ, HOME=home, SHELL="/bin/sh", GSETTINGS_BACKEND="memory",
                GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2]), G_MESSAGES_DEBUG="flickterm")
+    says = Log(log_path)
     failures = []
 
     def log() -> str:
         with open(log_path, errors="replace") as handle:
             return handle.read()
-
-    def xdo(*args: str) -> str:
-        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=20).stdout.strip()
-
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.05)
-        return predicate()
 
     def shells() -> list[int]:
         # By thread: a shell belongs to the one that started it.
@@ -67,7 +59,6 @@ def main() -> int:
         xdo("key", keys)
         if not wait_for(lambda: len(shells()) == len(before) + 1):
             raise RuntimeError("no new terminal")
-        time.sleep(0.5)
         return next(pid for pid in shells() if pid not in before)
 
     def ends(pid: int) -> None:
@@ -76,8 +67,8 @@ def main() -> int:
             raise RuntimeError("the shell did not end")
 
     def check(name: str) -> None:
-        time.sleep(0.7)   # for what was pending to come due
-        ok = proc.poll() is None and "CRITICAL" not in log() and "Sanitizer" not in log()
+        # What was pending comes due while a dialog opens and closes.
+        ok = says.input_done() and proc.poll() is None and "CRITICAL" not in log() and "Sanitizer" not in log()
         print(f"{'ok  ' if ok else 'FAIL'} {name}", flush=True)
         if not ok:
             failures.append(name)
@@ -92,18 +83,18 @@ def main() -> int:
         # Shown, and with the focus, or the first keys are lost.
         xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         wait_for(lambda: len(shells()) == 1)
-        time.sleep(1.5)
+        says.ready()
 
         pid = new_terminal()
         subprocess.run(["xclip", "-i", "-selection", "clipboard"], input="a\nb\n", text=True, timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         xdo("key", "ctrl+shift+v")
-        asked = wait_for(lambda: "paste: asking" in log())
+        asked = says.wait("paste: question ready")
         ends(pid)
         if not asked or not wait_for(lambda: "paste: cancel" in log()):
             print("FAIL the question about a paste goes with its terminal")
             failures.append("question")
-        time.sleep(0.7)
+        says.wait("paste: question gone")
         xdo("type", "--delay", "10", "touch typed")
         xdo("key", "Return")
         if not wait_for(lambda: os.path.exists(os.path.join(home, "typed"))):
@@ -127,19 +118,17 @@ def main() -> int:
 
         pid = new_terminal()
         xdo("key", "alt+1")
-        time.sleep(0.3)
-        xdo("key", "ctrl+shift+p")   # lists the other terminal, first
-        time.sleep(0.7)
+        # Lists the other terminal, first.
+        says.then("palette ready", lambda: xdo("key", "ctrl+shift+p"))
         ends(pid)
-        xdo("key", "Return")
+        says.then("dialog closed", lambda: xdo("key", "Return"))
         check("the palette's terminal ended before it was picked")
 
         pid = new_terminal()
-        xdo("key", "ctrl+shift+p")
-        time.sleep(0.7)
+        says.then("palette ready", lambda: xdo("key", "ctrl+shift+p"))
         xdo("type", "--delay", "10", "clear")
         ends(pid)
-        xdo("key", "Return")
+        says.then("dialog closed", lambda: xdo("key", "Return"))
         check("the end of the terminal a command was for")
 
         pid = new_terminal()
@@ -154,22 +143,18 @@ def main() -> int:
         check("the end of a maximized split")
 
         pid = new_terminal()
-        xdo("mousemove", "300", "300", "click", "3")
-        time.sleep(0.5)
+        says.then("context menu at", lambda: xdo("mousemove", "300", "300", "click", "3"))
         ends(pid)
         xdo("key", "Escape")
         check("the end with its menu open")
 
-        xdo("key", "ctrl+comma")
-        time.sleep(1.5)
+        says.then("preferences has the keyboard", lambda: xdo("key", "ctrl+comma"))
         xdo("key", "ctrl+f")
-        time.sleep(0.3)
-        xdo("type", "--delay", "10", "padding")
-        time.sleep(0.4)
+        says.then("preferences search: padding\n", lambda: xdo("type", "--delay", "10", "padding"))
         xdo("key", "Return")         # reveals the setting in a moment
-        time.sleep(0.1)
-        xdo("key", "Escape")         # the search, then the window
-        xdo("key", "Escape")
+        says.then("preferences search closed", lambda: xdo("key", "Escape"))
+        says.then("preferences closed", lambda: xdo("key", "Escape"))
+        xdo("search", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         check("Preferences closed while a setting is being shown")
     except RuntimeError as error:
         print(f"FAIL {error}")

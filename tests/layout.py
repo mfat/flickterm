@@ -130,8 +130,8 @@ def main() -> int:
         action("focus", "[<'left'>]")
         action("focus", "[<'up'>]")
         action("close-pane")
-        time.sleep(1.5)
-        check("closing a terminal with a job running asks first (it stays open)", len(children(app.pid)) == 4)
+        check("closing a terminal with a job running asks first (it stays open)",
+              wait_for(lambda: "close: asking" in logged()) and len(children(app.pid)) == 4)
 
         # Ending the shells' programs empties the tabs and closes the window.
         for pid in children(app.pid):

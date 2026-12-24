@@ -10,6 +10,8 @@ import sys
 import tempfile
 import time
 
+from waiting import Log
+
 
 def can_run() -> bool:
     if sys.platform.startswith("linux") and shutil.which("xdotool") and "DISPLAY" in os.environ \
@@ -30,6 +32,7 @@ class Driver:
                         XDG_CACHE_HOME=os.path.join(self.home, "cache"), XDG_DATA_HOME=os.path.join(self.home, "data"),
                         G_MESSAGES_DEBUG="flickterm", FLICKTERM_NOTIFY_LOG="1", **extra)
         self.log_path = os.path.join(self.home, "log")
+        self.says = Log(self.log_path)
         self.failures: list[str] = []
         self.proc = None
 
@@ -143,23 +146,22 @@ class Driver:
         self.focus("--name", "^Preferences$")
 
     def close_preferences(self) -> None:
-        for _ in range(4):   # the search first, then the window
-            if not subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Preferences$"],
-                                  capture_output=True, text=True).stdout.split():
-                break
+        closed = self.log().count("preferences closed")
+        # The search first, if it is open, then the window.
+        self.says.then("preferences search closed", lambda: self.xdo("key", "ctrl+f", "Escape"))
+        # Again if something else took it.
+        for _ in range(3):
             self.xdo("key", "Escape")
-            time.sleep(0.4)
+            if self.wait_for(lambda: self.log().count("preferences closed") > closed, 2):
+                break
+            print("     Escape did not close Preferences", flush=True)
         self.focus()
 
     def setting(self, text: str, title: str) -> bool:
         """Search for a setting: it gets the focus."""
         found = self.log().count(f"preferences setting: {title}")
         self.xdo("key", "ctrl+f")
-        time.sleep(0.3)
         self.xdo("key", "ctrl+a")
-        self.xdo("type", "--delay", "15", text)
-        time.sleep(0.5)
+        self.says.then(f"preferences search: {text}\n", lambda: self.xdo("type", "--delay", "15", text))
         self.xdo("key", "Return")
-        ok = self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found, 5)
-        time.sleep(0.3)
-        return ok
+        return self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found, 5)

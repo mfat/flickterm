@@ -190,6 +190,7 @@ confirm_close (FlickWindow   *self,
   else
     body = g_strdup_printf (_("A program is still running in %s. Closing will stop it."), where);
 
+  g_debug ("close: asking");
   AdwDialog *dialog = adw_alert_dialog_new (title, body);
   adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
                                   "cancel", _("_Cancel"),
@@ -400,10 +401,17 @@ flick_window_keep_focus (FlickWindow *self,
   gtk_widget_grab_focus (target);
 }
 
+static void
+on_menu_shown (GtkPopover *popover, gpointer data)
+{
+  g_debug ("menu ready");   /* for the tests: it takes keys now */
+}
+
 /* A header button's menu has closed: back to the terminal. */
 static void
 on_menu_closed (GtkPopover *popover, FlickWindow *self)
 {
+  g_debug ("menu closed");
   AdwTabPage *page = adw_tab_view_get_selected_page (self->view);
   if (page != NULL)
     flick_window_keep_focus (self, gtk_widget_get_parent (GTK_WIDGET (popover)), adw_tab_page_get_child (page));
@@ -414,7 +422,10 @@ watch_menu (FlickWindow *self, GtkWidget *button)
 {
   GtkPopover *popover = GTK_IS_MENU_BUTTON (button) ? gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)) : NULL;
   if (popover != NULL)
-    g_signal_connect_object (popover, "closed", G_CALLBACK (on_menu_closed), self, 0);
+    {
+      g_signal_connect (popover, "map", G_CALLBACK (on_menu_shown), NULL);
+      g_signal_connect_object (popover, "closed", G_CALLBACK (on_menu_closed), self, 0);
+    }
 }
 
 /* The buttons that can be hidden (main menu > Header Buttons), each known by
@@ -595,6 +606,8 @@ on_focus_widget (GtkWindow *window, GParamSpec *pspec, FlickWindow *self)
 
   /* A plugin's text field gets its keys first; the shortcuts, what it does
    * not use. A terminal takes every key, so there it is the other way. */
+  if (focus != NULL && gtk_widget_get_ancestor (focus, ADW_TYPE_DIALOG) != NULL)
+    g_debug ("dialog ready");   /* for the tests: it takes keys now */
   flick_shortcuts_set_widget_first (self->shortcuts, focus != NULL && is_plugin_widget (self, focus));
   if (focus != NULL && self->focus_not_in != NULL && self->focus_target != NULL
       && (focus == self->focus_not_in || gtk_widget_is_ancestor (focus, self->focus_not_in))

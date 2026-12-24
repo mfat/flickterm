@@ -14,7 +14,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for   # noqa: E402
 
 
 def main() -> int:
@@ -25,7 +27,9 @@ def main() -> int:
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     home = tempfile.mkdtemp(prefix="flickterm-style-")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
-               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
+               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
+               G_MESSAGES_DEBUG="flickterm")
+    log = Log(os.path.join(home, "log"))
     failures = []
 
     def check(name: str, ok: bool) -> None:
@@ -41,8 +45,9 @@ def main() -> int:
         subprocess.run(["xdotool", *args], check=True)
 
     app = f"io.github.mfat.flickterm.Style{os.getpid()}"
-    proc = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
-                            env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(log.path, "w") as out:
+        proc = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
+                                env=env, cwd=home, stdout=out, stderr=out)
     try:
         window = subprocess.run(["xdotool", "search", "--sync", "--onlyvisible", "--class", "flickterm"],
                                 capture_output=True, text=True, timeout=20).stdout.split()[0]
@@ -50,7 +55,7 @@ def main() -> int:
             ["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout.split())
         x0, y0, width = int(geometry["X"]), int(geometry["Y"]), int(geometry["WIDTH"])
         xdo("windowfocus", "--sync", window)
-        time.sleep(2)
+        log.ready()
         menu = (x0 + width - 143, y0 + 28)
         check("it starts following the system", scheme() == "default")
 
@@ -58,21 +63,19 @@ def main() -> int:
             """From the @start style, open the menu, press @keys and Space: by
             keyboard, which GTK versions agree on (pixel positions vary). The
             menu focuses the chosen button; the arrows stop at the ends."""
-            subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "color-scheme", start], env=env)
-            time.sleep(0.5)
-            xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1")
-            time.sleep(1.5)   # the menu opens (slower when the machine is busy)
+            changed = "setting changed: color-scheme\n"
+            if scheme() != start:
+                log.then(changed, lambda: subprocess.run(
+                    ["gsettings", "set", "io.github.mfat.flickterm", "color-scheme", start], env=env))
+            log.then("menu ready", lambda: xdo("mousemove", str(menu[0]), str(menu[1]), "click", "1"))
             if shutil.which("import") and os.environ.get("FLICKTERM_TEST_SCREENSHOTS"):
                 subprocess.run(["import", "-window", "root",
                                 os.path.join(os.environ["FLICKTERM_TEST_SCREENSHOTS"], f"style-{name}.png")])
-            xdo("key", *keys, "space")
-            end = time.monotonic() + 3
-            while scheme() == start and time.monotonic() < end:
-                time.sleep(0.2)
-            value = scheme()
-            xdo("key", "Escape")
-            time.sleep(0.5)
-            return value
+            before = log.count(changed)
+            log.then("menu closed", lambda: xdo("key", *keys, "space", "Escape"))
+            if log.count(changed) > before:
+                wait_for(lambda: scheme() != start)
+            return scheme()
 
         # "Follow the system" shows only where the system has a style to
         # follow (not on a bare X display): left of light, if it is there.

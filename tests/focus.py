@@ -15,7 +15,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for, xdo   # noqa: E402
 
 # Shows each line typed in the title.
 PROGRAM = r'import sys; [print("\x1b]2;got " + line.strip() + "\a", end="", flush=True) for line in sys.stdin]'
@@ -30,29 +32,19 @@ def main() -> int:
         return 77
     failures = []
 
-    def xdo(*args: str) -> str:
-        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=20).stdout.strip()
-
-    def wait_for(predicate, seconds=5.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
-
     home = tempfile.mkdtemp(prefix="flickterm-focus-")
     app = f"io.github.mfat.flickterm.Focus{os.getpid()}"
-    log = open(os.path.join(home, "log"), "w+")
+    says = Log(os.path.join(home, "log"))
+    log = open(says.path, "w")
     proc = subprocess.Popen([os.path.abspath(sys.argv[1]), f"--gapplication-app-id={app}", "-e",
                              sys.executable, "-c", PROGRAM],
-                            env=dict(os.environ, GSETTINGS_BACKEND="memory",
+                            env=dict(os.environ, GSETTINGS_BACKEND="memory", G_MESSAGES_DEBUG="flickterm",
                                      GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2])),
                             stdout=log, stderr=log)
     try:
         window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
         xdo("windowfocus", "--sync", window)   # or the first keys are lost
-        time.sleep(1.5)
+        says.ready()
         place = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", window).splitlines())
         left, top, width = int(place["X"]), int(place["Y"]), int(place["WIDTH"])
 
@@ -71,34 +63,33 @@ def main() -> int:
                             "--method", "org.gtk.Actions.Activate", action, "[]", "{}"], capture_output=True, timeout=10)
 
         def menu() -> None:
-            xdo("mousemove", str(left + width - 143), str(top + 28), "click", "1")
-            time.sleep(1)
+            says.then("menu ready", lambda: xdo("mousemove", str(left + width - 143), str(top + 28), "click", "1"))
 
         typed("at the start", "one")
         menu()
-        xdo("mousemove", str(left + 100), str(top + 300), "click", "1")   # beside the menu: closes it
-        time.sleep(0.7)
+        # Beside the menu: closes it.
+        says.then("menu closed", lambda: xdo("mousemove", str(left + 100), str(top + 300), "click", "1"))
         typed("after the menu", "two")
+        shown = {"about": "dialog ready", "preferences": "preferences has the keyboard"}
+        gone = {"about": "dialog closed", "preferences": "preferences closed"}
         for item, word in (("about", "three"), ("preferences", "four")):
             menu()
             y = {"about": 528, "preferences": 496}[item]
-            xdo("mousemove", str(left + width - 250), str(top + y), "click", "1")
-            time.sleep(1.5)
-            xdo("key", "Escape")
-            time.sleep(1)
+            says.then(shown[item], lambda: xdo("mousemove", str(left + width - 250), str(top + y), "click", "1"))
+            says.then(gone[item], lambda: xdo("key", "Escape"))
             xdo("windowfocus", "--sync", window)   # as a window manager does
             typed(f"after {item} from the menu", word)
-            activate(item)
-            time.sleep(1.5)
-            xdo("key", "Escape")
-            time.sleep(1)
+            says.then(shown[item], lambda: activate(item))
+            says.then(gone[item], lambda: xdo("key", "Escape"))
             xdo("windowfocus", "--sync", window)
             typed(f"after {item} without the menu", word + "b")
+        title = lambda: xdo("getwindowname", window)
         xdo("key", "ctrl+shift+t")
-        time.sleep(1.5)
+        wait_for(lambda: not title().startswith("got"))
         for name, word in (("after switching tabs", "five"), ("after a click on the tab shown", "six")):
-            xdo("mousemove", str(left + 190), str(top + 65), "click", "1")
-            time.sleep(0.7)
+            # Again if the tabs are still sliding in.
+            wait_for(lambda: (xdo("mousemove", str(left + 190), str(top + 65), "click", "1"),
+                              wait_for(lambda: title().startswith("got"), 1))[1])
             typed(name, word)
     finally:
         proc.terminate()

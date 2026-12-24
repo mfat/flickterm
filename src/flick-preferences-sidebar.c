@@ -166,6 +166,7 @@ on_search_changed (GtkSearchEntry *entry, FlickPreferences *self)
   g_auto (GStrv) words = g_strsplit (text, " ", -1);
   GtkListBoxRow *row;
 
+  g_debug ("preferences search: %s", gtk_editable_get_text (GTK_EDITABLE (entry)));
   gtk_list_box_remove_all (self->results);
   if (*text == '\0')
     {
@@ -350,6 +351,43 @@ flick_preferences_class_init (FlickPreferencesClass *klass)
   gtk_widget_class_add_binding_action (GTK_WIDGET_CLASS (klass), GDK_KEY_Escape, 0, "window.close", NULL);
 }
 
+/* What the tests wait for. */
+
+static void
+on_active (GtkWindow *window, GParamSpec *pspec, gpointer data)
+{
+  if (gtk_window_is_active (window))
+    g_debug ("preferences has the keyboard");
+}
+
+static void
+on_focus_widget (GtkWindow *window, GParamSpec *pspec, gpointer data)
+{
+  GtkWidget *focus = gtk_window_get_focus (window);
+  if (focus != NULL && gtk_widget_get_ancestor (focus, ADW_TYPE_DIALOG) != NULL)
+    g_debug ("preferences dialog ready");
+}
+
+static void
+on_visible_dialog (AdwWindow *window, GParamSpec *pspec, gpointer data)
+{
+  if (adw_window_get_visible_dialog (window) == NULL)
+    g_debug ("preferences dialog closed");
+}
+
+/* Slid away: until then it takes Escape. */
+static void
+on_search_unmap (GtkWidget *entry, gpointer data)
+{
+  g_debug ("preferences search closed");
+}
+
+static void
+on_unmap (GtkWidget *window, gpointer data)
+{
+  g_debug ("preferences closed");
+}
+
 static void
 flick_preferences_init (FlickPreferences *self)
 {
@@ -381,6 +419,12 @@ flick_preferences_init (FlickPreferences *self)
   adw_breakpoint_add_setter (narrow, G_OBJECT (self->split), "collapsed", &yes);
   g_value_unset (&yes);
   adw_window_add_breakpoint (ADW_WINDOW (self), narrow);
+
+  g_signal_connect (self, "notify::is-active", G_CALLBACK (on_active), NULL);
+  g_signal_connect (self, "notify::focus-widget", G_CALLBACK (on_focus_widget), NULL);
+  g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (on_visible_dialog), NULL);
+  g_signal_connect (self->search_entry, "unmap", G_CALLBACK (on_search_unmap), NULL);
+  g_signal_connect (self, "unmap", G_CALLBACK (on_unmap), NULL);
 }
 
 void

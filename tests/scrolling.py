@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from plugin_driver import Driver, can_run   # noqa: E402
@@ -21,7 +20,8 @@ from plugin_driver import Driver, can_run   # noqa: E402
 # A program that takes the mouse gets one report for each line scrolled.
 READER = r"""import os, sys, tty
 tty.setraw(0)
-sys.stdout.write("\x1b[?1000h\x1b[?1006h"); sys.stdout.flush()
+sys.stdout.write("\x1b[?1000h\x1b[?1006h\x1b[c")   # and asks what the terminal is: it answers once it has read this
+sys.stdout.flush()
 while True:
     data = os.read(0, 4096)
     open(sys.argv[1], "ab").write(data)
@@ -41,16 +41,16 @@ def main() -> int:
         d.focus()
         d.xdo("type", "--delay", "15", f"{sys.executable} {reader} {out}")
         d.xdo("key", "Return")
-        time.sleep(1.5)
+        d.wait_for(lambda: os.path.exists(out) and b"\x1b[?" in open(out, "rb").read())
         d.xdo("mousemove", "300", "300")
         d.xdo("click", "4")
         d.check("a step of the wheel is as many lines as set", d.wait_for(lambda: steps() == 7))
-        d.gsettings("set", "wheel-scroll-lines", "2")
-        d.gsettings("set", "touchpad-scroll-speed", "300")
-        time.sleep(0.5)
+        for key, value in (("wheel-scroll-lines", "2"), ("touchpad-scroll-speed", "300")):
+            d.says.then(f"setting changed: {key}\n", lambda: d.gsettings("set", key, value))
         d.xdo("click", "4")
-        time.sleep(0.8)
-        d.check("a change applies at once, and the touchpad's speed is apart", steps() == 9)
+        d.says.input_done()
+        d.check("a change applies at once, and the touchpad's speed is apart", d.wait_for(lambda: steps() >= 9)
+                and steps() == 9)
         d.preferences()
         d.check("the wheel is in Preferences", d.setting("wheel", "Lines per Mouse Wheel Step"))
         d.xdo("key", "Up")

@@ -18,22 +18,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import wait_for   # noqa: E402
 
 STARTUP_FILES = {
     "bash": ".bashrc",
     "zsh": ".zshrc",
     "fish": ".config/fish/config.fish",
 }
-
-
-def wait_for(predicate, seconds=10.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.1)
-    return predicate()
 
 
 def children(pid: int) -> list[int]:
@@ -115,9 +108,12 @@ def run_shell(flickterm: str, shell: str, check) -> None:
         check(f"{name}: the command line comes back", ok)
         check(f"{name}: and its exit status", wait_for(lambda: "command finished: exit 1" in logged()))
 
-        type_line(f"cd {tempfile.gettempdir()}; sleep 1.5; true")
-        time.sleep(0.4)
+        go, before = os.path.join(home, "go"), len(children(flick.pid))
+        type_line(f"cd {tempfile.gettempdir()}; sh -c 'while [ ! -e {go} ]; do sleep 0.1; done'; true")
+        wait_for(lambda: 'command started: "cd ' in logged())
         action("new-tab")   # look away: the command finishes in a tab not selected
+        wait_for(lambda: len(children(flick.pid)) > before)
+        open(go, "w").close()
         check(f"{name}: a command that ends in a tab you are not looking at notifies",
               wait_for(lambda: "notification: Command finished" in logged()))
         action("select-tab", "[<1>]")

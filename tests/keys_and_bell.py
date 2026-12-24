@@ -13,12 +13,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for, xdo   # noqa: E402
 
 READER = r"""
 import os, sys, termios, tty
 tty.setraw(0)
-sys.stdout.write("\a"); sys.stdout.flush()   # a bell first
+sys.stdout.write("\a\x1b]2;ready\a"); sys.stdout.flush()   # a bell first
 data = b""
 while len(data) < 3:
     data += os.read(0, 16)
@@ -55,7 +57,8 @@ def main() -> int:
         window = subprocess.run(["xdotool", "search", "--sync", "--onlyvisible", "--class", "flickterm"],
                                 capture_output=True, text=True, timeout=20).stdout.split()[0]
         subprocess.run(["xdotool", "windowfocus", "--sync", window], check=True)
-        time.sleep(1.5)
+        Log(log_path).ready()
+        wait_for(lambda: xdo("getwindowname", window) == "ready")
         subprocess.run(["xdotool", "key", "--delay", "80", "BackSpace", "Delete", "x"], check=True)
         proc.wait(15)
         typed = open(out, "rb").read() if os.path.exists(out) else b""

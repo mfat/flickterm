@@ -19,6 +19,9 @@ import tempfile
 import threading
 import time
 
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for   # noqa: E402
+
 
 def visible_windows() -> list[tuple[int, int, int, int]]:
     out = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "flickterm"],
@@ -91,7 +94,9 @@ def main() -> int:
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     home = tempfile.mkdtemp(prefix="flickterm-dropdown-")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
-               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
+               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
+               G_MESSAGES_DEBUG="flickterm")
+    says, says_still = Log(os.path.join(home, "log")), Log(os.path.join(home, "log-still"))
     app = f"io.github.mfat.flickterm.Drop{os.getpid()}"
     failures = []
     still = None
@@ -104,61 +109,68 @@ def main() -> int:
     root = subprocess.run(["xdotool", "getdisplaygeometry"], capture_output=True, text=True).stdout.split()
     width, height = int(root[0]), int(root[1])
     subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "dropdown-height", "40"], env=env, check=True)
-    main_window = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
-                                   env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(says.path, "w") as out:
+        main_window = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
+                                       env=env, cwd=home, stdout=out, stderr=out)
+    toggle = [flickterm, f"--gapplication-app-id={app}", "--dropdown"]
+
+    def press(log: Log, down: bool) -> None:
+        """Toggle it, and wait until it is all the way down, with the keyboard, or gone."""
+        slid, active = log.count("dropdown: slid down"), log.count("window has the keyboard")
+        subprocess.run(toggle, env=env, timeout=20)
+        if down:
+            wait_for(lambda: log.count("dropdown: slid down") > slid and log.count("window has the keyboard") > active)
+        else:
+            wait_for(lambda: expected not in visible_windows())
+
     try:
-        time.sleep(3)
-        subprocess.run([flickterm, f"--gapplication-app-id={app}", "--dropdown"], env=env, timeout=20)
-        time.sleep(1.5)
+        says.wait("window size remembered", 20)
         expected = (0, 0, width, height * 40 // 100)
+        press(says, True)
         check(f"--dropdown shows it along the top at 40% of the height {expected}", expected in visible_windows())
-        subprocess.run([flickterm, f"--gapplication-app-id={app}", "--dropdown"], env=env, timeout=20)
-        time.sleep(1)
+        press(says, False)
         check("--dropdown again hides it", expected not in visible_windows() and len(visible_windows()) == 1)
-        subprocess.run([flickterm, f"--gapplication-app-id={app}", "--dropdown"], env=env, timeout=20)
-        time.sleep(1)
+        press(says, True)
         check("and shows it again", expected in visible_windows())
 
         full = expected[3]
         window = window_of_height(full)
-        toggle = [flickterm, f"--gapplication-app-id={app}", "--dropdown"]
         with Watch(window) as up:
-            subprocess.run(toggle, env=env, timeout=20)
-            time.sleep(1)
+            press(says, False)
         print("     up:", up.shown)
         between = [h for h in up.shown if 1 < h < full]
         check("it slides up", len(between) >= 3 and between == sorted(between, reverse=True))
         check("and is hidden after that", expected not in visible_windows())
         with Watch(window) as down:
-            subprocess.run(toggle, env=env, timeout=20)
-            time.sleep(1)
+            press(says, True)
+            wait_for(lambda: down.shown[-1:] == [full])
         print("     down:", down.shown)
         between = [h for h in down.shown if 1 < h < full]
         check("it slides down", len(between) >= 3 and between == sorted(between) and down.shown[-1] == full)
         check("its size stays the same throughout", up.sizes | down.sizes == {full})
         # Two at once: the second turns the first one's slide around.
+        slid = says.count("dropdown: slid down")
         both = [subprocess.Popen(toggle, env=env) for _ in range(2)]
         for each in both:
             each.wait(20)
-        time.sleep(1.5)
-        check("two quick presses leave it as it was", expected in visible_windows())
+        check("two quick presses leave it as it was", wait_for(lambda: says.count("dropdown: slid down") > slid)
+              and expected in visible_windows())
 
         # The desktop's "no animations".
         os.makedirs(os.path.join(home, "config", "gtk-4.0"), exist_ok=True)
         with open(os.path.join(home, "config", "gtk-4.0", "settings.ini"), "w", encoding="utf-8") as ini:
             ini.write("[Settings]\ngtk-enable-animations=false\n")
-        still = subprocess.Popen([flickterm, f"--gapplication-app-id={app}Still", "-e", "sh", "-c", "sleep 60"],
-                                 env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(toggle, env=env, timeout=20)   # the first one's: out of the way
-        time.sleep(3)
+        with open(says_still.path, "w") as out:
+            still = subprocess.Popen([flickterm, f"--gapplication-app-id={app}Still", "-e", "sh", "-c", "sleep 60"],
+                                     env=env, cwd=home, stdout=out, stderr=out)
+        press(says, False)   # the first one's: out of the way
+        says_still.wait("window size remembered", 20)
         toggle[1] += "Still"
-        subprocess.run(toggle, env=env, timeout=20)
-        time.sleep(1.5)
+        press(says_still, True)
         window = window_of_height(full)
         with Watch(window) as quick:
-            for _ in range(2):
-                subprocess.run(toggle, env=env, timeout=20)
-                time.sleep(0.8)
+            press(says_still, False)
+            press(says_still, True)
         print("     without animations:", quick.shown)
         check("no slide when animations are off", window != 0 and not [h for h in quick.shown if 1 < h < full])
     finally:

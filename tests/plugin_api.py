@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from plugin_driver import Driver, can_run   # noqa: E402
@@ -34,7 +33,7 @@ def main() -> int:
             keys(d)
         d.gsettings("set", "enabled-plugins", "[]")
         d.check("turning a plugin off unloads it", d.wait_for("probe unload 1"))
-        time.sleep(0.5)
+        d.wait_for(f"plugin {module}: unloaded\n")
         d.check("each window's addin once", all(d.log().count(f"probe unload {n}\n") <= 1 for n in range(1, 9)))
         if module == "features":
             d.check("the application's last", d.wait_for("probe app unload, 0 windows left"))
@@ -42,8 +41,7 @@ def main() -> int:
         d.gsettings("set", "enabled-plugins", f"['{module}']")
         d.check("and on again", d.wait_for(lambda: d.log().count(f"plugin {module}: loaded in a window")
                                            > d.log().count("probe load ") - 1 >= 1))
-        d.gsettings("set", "enabled-plugins", "[]")
-        time.sleep(1)
+        d.says.then(f"plugin {module}: unloaded\n", lambda: d.gsettings("set", "enabled-plugins", "[]"))
         d.check("flickterm is still running", d.proc.poll() is None and "Traceback" not in d.log())
     return 1 if driver.failures else 0
 
@@ -56,27 +54,24 @@ def keys(d: Driver) -> None:
     d.xdo("key", "ctrl+shift+t")
     d.check("keys that are taken stay with Flickterm",
             d.wait_for(lambda: d.log().count("probe terminal added") == tabs + 1) and "probe greedy" not in d.log())
-    d.gsettings("set", "shortcuts", "{'win.plugin.features.greedy': '<Control><Alt>k'}")
-    time.sleep(0.3)
+    d.says.then("setting changed: shortcuts\n", lambda: d.gsettings(
+        "set", "shortcuts", "{'win.plugin.features.greedy': '<Control><Alt>k'}"))
     d.xdo("key", "ctrl+alt+k")
     d.check("the user can give it others", d.wait_for("probe greedy"))
     d.palette("say hello")
     d.check("it is in the command palette", d.wait_for("probe hello 3"))
     # Now the entry in its panel has the focus, with a shortcut of its own.
-    time.sleep(0.5)
     d.xdo("key", "ctrl+alt+i")
     d.check("a panel can take the focus", d.wait_for("probe entry focused"))
     d.xdo("key", "ctrl+shift+e")
     d.check("and its widget's own keys come first", d.wait_for("probe entry key"))
-    time.sleep(0.3)
-    d.check("not Flickterm's", d.log().count("probe terminal added") == tabs + 1)
     d.xdo("key", "ctrl+alt+j")
     d.check("other keys still reach Flickterm", d.wait_for("probe hello 4"))
+    d.check("not that one", d.log().count("probe terminal added") == tabs + 1)
     # Background mode keeps a window ready: loaded, not listed.
     loads = d.log().count("probe load ")
     d.gsettings("set", "run-in-background", "true")
     d.check("a window kept ready has its addin", d.wait_for(lambda: d.log().count("probe load ") == loads + 1))
-    time.sleep(0.5)
     d.xdo("key", "ctrl+alt+j")
     d.check("but is not listed", d.wait_for("probe hello 5") and d.wait_for(f"probe {loads + 1} addins so far, 1 windows"))
     unloads = d.log().count("probe unload ")

@@ -15,7 +15,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for, xdo   # noqa: E402
 
 URL = "https://github.com/mfat/flickterm"
 
@@ -62,24 +64,12 @@ def main() -> int:
         if not ok:
             failures.append(name)
 
-    def log() -> str:
-        with open(log_path, errors="replace") as f:
-            return f.read()
-
-    def xdo(*args: str) -> None:
-        subprocess.run(["xdotool", *args], check=True)
-
-    def wait_for(predicate, seconds=5.0) -> bool:
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
+    says = Log(log_path)
+    log = says.read
 
     # Row 1: a URL; then, on a key from the test, a program that wants the mouse.
     script = (f'printf "Docs at {URL}, see there.\\n\\nplain text\\n"; '
-              'read go; printf "\\033[?1000h"; sleep 60')
+              'read go; printf "\\033[?1000h\\033]2;mouse\\007"; sleep 60')
     app = f"io.github.mfat.flickterm.Menu{os.getpid()}"
     with open(log_path, "w") as out:
         # A D-Bus session of its own: opening a link must never reach the
@@ -94,7 +84,7 @@ def main() -> int:
         geometry = dict(line.split("=") for line in subprocess.run(
             ["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout.split())
         x0, y0 = int(geometry["X"]), int(geometry["Y"])
-        time.sleep(1.5)
+        says.ready()
         on_url, on_text = (x0 + 130, y0 + 62), (x0 + 40, y0 + 102)
 
         xdo("mousemove", *map(str, on_url))
@@ -102,13 +92,13 @@ def main() -> int:
         check("a right click on a URL opens the menu with the link",
               wait_for(lambda: f"link {URL}\n" in log()))
         xdo("key", "Escape")
-        time.sleep(1)   # the menu closes before the next click, or the click only closes it
+        says.input_done()   # the menu closes before the next click, or the click only closes it
         xdo("mousemove", *map(str, on_text))
         xdo("click", "3")
         check("on plain text, without one", wait_for(lambda: log().count("context menu at") == 2)
               and log().count(f"link {URL}") == 1)
         xdo("key", "Escape")
-        time.sleep(1)   # the menu closes before the next click, or the click only closes it
+        says.input_done()   # the menu closes before the next click, or the click only closes it
 
         xdo("mousemove", *map(str, on_url))
         xdo("keydown", "ctrl", "click", "1", "keyup", "ctrl")
@@ -118,15 +108,15 @@ def main() -> int:
         # The program asks for mouse reports: the click is its own now.
         xdo("windowfocus", "--sync", window)
         xdo("key", "Return")
-        time.sleep(1)
+        wait_for(lambda: xdo("getwindowname", window) == "mouse")
         xdo("mousemove", *map(str, on_text))
         xdo("click", "3")
-        time.sleep(1)
+        says.input_done()
         check("a program that wants the mouse gets the right click", log().count("context menu at") == 2)
         xdo("keydown", "shift", "click", "3", "keyup", "shift")
         check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == 3))
         xdo("key", "Escape")
-        time.sleep(1)   # the menu closes before the next click, or the click only closes it
+        says.input_done()   # the menu closes before the next click, or the click only closes it
 
         xdo("key", "ctrl+shift+k")
         check("Ctrl+Shift+K clears the terminal", wait_for(lambda: "terminal cleared" in log()))

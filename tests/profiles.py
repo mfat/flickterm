@@ -13,7 +13,9 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -29,15 +31,6 @@ def children(pid: int) -> list[int]:
     return found
 
 
-def wait_for(predicate, seconds=10.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.1)
-    return predicate()
-
-
 def main() -> int:
     if not sys.platform.startswith("linux"):
         print("skipped: Linux only")
@@ -49,7 +42,9 @@ def main() -> int:
     marker = os.path.join(home, "ran-in")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
-               XDG_STATE_HOME=os.path.join(home, "state"))
+               XDG_STATE_HOME=os.path.join(home, "state"), G_MESSAGES_DEBUG="flickterm")
+    log = Log(os.path.join(home, "log"))
+    out = open(log.path, "w")
     failures = []
 
     def check(name: str, ok: bool) -> None:
@@ -64,7 +59,7 @@ def main() -> int:
 
     def launch(app: str, *args: str) -> subprocess.Popen:
         return subprocess.Popen([flickterm, f"--gapplication-app-id={app}", *args], env=env, cwd=home,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=out, stderr=out)
 
     def runs(count: int) -> bool:
         return os.path.exists(marker) and open(marker).read().splitlines().count(project) >= count
@@ -97,8 +92,8 @@ def main() -> int:
 
         more = profiles[:-1] + (", {'id': <'plain'>, 'name': <'Plain'>}"
                                 ", {'id': <'login'>, 'name': <'Login'>, 'login-shell': <true>}]")
-        subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "profiles", more], env=env, check=True)
-        time.sleep(0.5)
+        log.then("setting changed: profiles\n", lambda: subprocess.run(
+            ["gsettings", "set", "io.github.mfat.flickterm", "profiles", more], env=env, check=True))
         got = shells("plain")
         check(f"a profile's shell is not a login shell by default {got}", got == [["/bin/sh"]])
         got = shells("login")

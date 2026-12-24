@@ -16,7 +16,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import Log, wait_for, xdo   # noqa: E402
 
 
 def main() -> int:
@@ -30,6 +32,7 @@ def main() -> int:
     log_path = os.path.join(home, "log")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2]),
                XDG_CONFIG_HOME=os.path.join(home, "config"), SHELL="/bin/sh", G_MESSAGES_DEBUG="flickterm")
+    says = Log(log_path)
     failures = []
 
     def check(name: str, ok: bool) -> None:
@@ -41,17 +44,6 @@ def main() -> int:
         with open(log_path, errors="replace") as handle:
             return handle.read()
 
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
-
-    def xdo(*args: str) -> str:
-        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=20).stdout
-
     def last(what: str) -> str:
         lines = [line for line in log().splitlines() if f"preferences {what}: " in line]
         return lines[-1].split(f"preferences {what}: ")[1] if lines else ""
@@ -62,10 +54,8 @@ def main() -> int:
 
     def search(text: str) -> None:
         xdo("key", "ctrl+f")
-        time.sleep(0.3)
         xdo("key", "ctrl+a")
-        xdo("type", "--delay", "20", text)
-        time.sleep(0.6)
+        says.then(f"preferences search: {text}\n", lambda: xdo("type", "--delay", "20", text))
         xdo("key", "Return")
 
     profiles("[{'id': <'p1'>, 'name': <'Work'>}]")
@@ -76,10 +66,9 @@ def main() -> int:
     try:
         # Shown, and with the focus, or the first keys are lost.
         xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
-        time.sleep(1.5)
+        says.ready()
         xdo("key", "ctrl+comma")
-        check("it opens on the first page", wait_for(lambda: last("page") == "Appearance"))
-        time.sleep(1.5)
+        check("it opens on the first page", says.wait("preferences has the keyboard") and last("page") == "Appearance")
         xdo("key", "Down")
         check("the sidebar has the focus: Down is the next page", wait_for(lambda: last("page") == "Behavior"))
 
@@ -89,29 +78,26 @@ def main() -> int:
         check("and to a page, in any case", wait_for(lambda: last("page") == "Shortcuts"))
         search("work command")
         check("and into a profile", wait_for(lambda: last("setting") == "Command") and last("page") == "Profiles")
-        time.sleep(0.5)
         xdo("type", "--delay", "20", "htop")
         check("typing in a setting stays there", wait_for(lambda: "'command': <'htop'>" in profiles()))
         search("select all")
         check("the closest title comes first", wait_for(lambda: last("setting") == "Select All"))
-        xdo("key", "Tab", "space")   # its Change button
-        time.sleep(1)
+        says.then("preferences dialog ready", lambda: xdo("key", "Tab", "space"))   # its Change button
+        closed = says.count("preferences dialog closed")
         xdo("key", "ctrl+alt+j")
         check("a shortcut is recorded", wait_for(lambda: "<Control><Alt>j" in subprocess.run(
             ["gsettings", "get", "io.github.mfat.flickterm", "shortcuts"], env=env, capture_output=True,
             text=True).stdout))
-        time.sleep(0.5)
+        wait_for(lambda: says.count("preferences dialog closed") > closed)
 
         window = xdo("search", "--onlyvisible", "--name", "^Preferences$").split()[-1]
         hints = subprocess.run(["xprop", "-id", window, "WM_NORMAL_HINTS"], capture_output=True, text=True).stdout
         limits = [line for line in hints.splitlines() if "maximum size" in line]
         check("the window can be resized", "minimum size" in hints and not limits)
         open_windows = lambda: xdo("search", "--onlyvisible", "--name", "^Preferences$").split()
-        for _ in range(3):   # the search first, then the window
-            if open_windows():
-                xdo("key", "Escape")
-                time.sleep(0.5)
-        check("Escape closes it", not open_windows())
+        says.then("preferences search closed", lambda: xdo("key", "ctrl+f", "Escape"))   # the search first
+        says.then("preferences closed", lambda: xdo("key", "Escape"))
+        check("Escape closes it", wait_for(lambda: not open_windows()))
         check("and Flickterm goes on", proc.poll() is None)
         # CI's containers have no accessibility bus, which GTK mentions.
         warnings = [line for line in log().splitlines() if "accessibility bus" not in line
