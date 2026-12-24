@@ -28,7 +28,8 @@ class Driver:
         os.makedirs(self.plugins)
         self.flickterm, self.name, self.enabled = os.path.abspath(flickterm), name, enabled
         self.env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=os.path.abspath(schemas),
-                        SHELL="/bin/sh", XDG_CONFIG_HOME=os.path.join(self.home, "config"),
+                        SHELL="/bin/sh", PS1="$ ",   # also for root, as in CI
+                        XDG_CONFIG_HOME=os.path.join(self.home, "config"),
                         XDG_CACHE_HOME=os.path.join(self.home, "cache"), XDG_DATA_HOME=os.path.join(self.home, "data"),
                         G_MESSAGES_DEBUG="flickterm", FLICKTERM_NOTIFY_LOG="1", **extra)
         self.log_path = os.path.join(self.home, "log")
