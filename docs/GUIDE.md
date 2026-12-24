@@ -124,7 +124,8 @@ tabs, part by part.
   completes it, Enter goes there and Ctrl+Enter opens a new tab. A name
   without a slash looks through the folders you visited.
 - Right-click a folder to copy its path.
-- With Folders on, the star adds the current folder to your favorites.
+- With Folders on, the star adds the current folder to your favorites and the
+  arrow beside it lists them.
 - Hidden folders are listed once you type a dot.
 
 In the Flatpak the bar cannot list folders: it has no arrows, and a typed path

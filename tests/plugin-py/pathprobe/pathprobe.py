@@ -210,10 +210,37 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
             bar.star.emit("clicked")
             yield "it makes this one a favorite", lambda: store.read_folders()["favorites"] == [bar.here]
             yield "and shows it", lambda: bar.star.get_icon_name() == "starred-symbolic"
+            other = os.path.join(top, "two words")
+            store.set_favorite(other, True)
+            menu = bar.favorites_menu
+            menu.popup()
+            yield "the arrow beside it lists the favorites", lambda: names(menu.get_popover()) == ["one", "two words"]
+            yield "and marks this one", lambda: [r.get_parent().has_css_class("on-path")
+                                                 for r in rows(menu.get_popover())] == [True, False]
+            keys("key", "Escape")
+            yield "Escape closes them", lambda: not menu.get_popover().get_visible() and self.in_terminal()
+            menu.popup()
+            yield "(favorites again)", lambda: len(rows(menu.get_popover())) == 2
+            rows(menu.get_popover())[1].emit("clicked")
+            yield "a click goes to a favorite", lambda: here(other) and self.in_terminal()
+            menu.popup()
+            yield "(and again)", lambda: len(rows(menu.get_popover())) == 2
+            find(menu.get_popover(), Gtk.Button, tooltip_text="Open in New Tab").emit("clicked")
+            yield "its button opens a new tab", lambda: len(self.terminals()) == 2 and here(os.path.join(top, "one"))
+            self.close_others(first)
+            yield "(back in the first tab)", lambda: self.in_terminal() and here(other)
+            store.set_favorite(other, False)
+            Flickterm.terminal_run_command(first, "cd ../one")
+            yield "(back in the first folder)", lambda: here(os.path.join(top, "one"))
             store.set_favorite(bar.here, False)
+            menu.popup()
+            yield "without any it says so", lambda: find(menu.get_popover(), Gtk.Label,
+                                                         label="Folders you star show up here.") is not None
+            menu.popdown()
+            yield "(closed, the favorites)", self.in_terminal
             yield "a change in Folders shows, too", lambda: bar.star.get_icon_name() == "non-starred-symbolic"
         else:
-            yield "without Folders there is no star", lambda: not bar.star.get_visible()
+            yield "without Folders there is no star", lambda: not bar.star.get_mapped() and not bar.favorites_menu.get_mapped()
 
         # One that is gone.
         gone = os.path.join(top, "one", "deep")

@@ -161,11 +161,15 @@ class SharedFolders:
             return []
 
     @staticmethod
-    def is_favorite(path):
+    def favorites():
         try:
-            return any(key(other) == key(path) for other in read_folders()["favorites"])
+            return read_folders()["favorites"]
         except (OSError, ValueError):
-            return False
+            return []
+
+    @staticmethod
+    def is_favorite(path):
+        return any(key(other) == key(path) for other in SharedFolders.favorites())
 
     @staticmethod
     def set_favorite(path, favorite):

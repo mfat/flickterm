@@ -237,7 +237,7 @@ class CrumbsLayout(Gtk.LayoutManager):
 
 
 class BrowserLayout(Gtk.LayoutManager):
-    """The path, what is said, and the star at the end. What is said has its
+    """The path, what is said, and the favorites at the end. What is said has its
     room before the path, which can fold, but at most half."""
 
     def do_get_request_mode(self, _widget):
@@ -249,9 +249,9 @@ class BrowserLayout(Gtk.LayoutManager):
         return combine(s[0] for s in sizes), combine(s[1] for s in sizes), -1, -1
 
     def do_allocate(self, widget, width, height, _baseline):
-        path, note, star = widget
+        path, note, favorites = widget
         across = Gtk.Orientation.HORIZONTAL
-        end = star.measure(across, -1)[1] if star.get_visible() else 0
+        end = favorites.measure(across, -1)[1] if favorites.get_visible() else 0
         width -= end
         path_least, path_whole = path.measure(across, -1)[:2]
         note_least, note_whole = note.measure(across, -1)[:2]
@@ -260,7 +260,7 @@ class BrowserLayout(Gtk.LayoutManager):
         place(path, 0, size, height)
         place(note, size, max(width - size, note_least), height)
         if end:
-            place(star, width, end, height)
+            place(favorites, width, end, height)
 
 
 class Crumbs(Gtk.Box):
@@ -309,9 +309,14 @@ class PathBar(Gtk.Box):
         self.edit_button.connect("clicked", lambda _: self.start_edit())
         self.star = flat_button("non-starred-symbolic", "Add to Favorites", css=("path-star",))
         self.star.connect("clicked", lambda _: self.toggle_favorite(self.here))
+        self.favorites_menu = self.menu_button("pan-down-symbolic", "Favorites", self.fill_favorites)
+        self.favorites_menu.get_popover().set_halign(Gtk.Align.END)
+        self.favorites = Gtk.Box()
+        self.favorites.append(self.star)
+        self.favorites.append(self.favorites_menu)
         self.browser = Gtk.Box(hexpand=True)
         self.browser.set_layout_manager(BrowserLayout())
-        for widget in (self.crumbs, self.edit_button, self.star):
+        for widget in (self.crumbs, self.edit_button, self.favorites):
             self.browser.append(widget)
         self.append(self.browser)
         self.build_editor()
@@ -494,13 +499,22 @@ class PathBar(Gtk.Box):
             button.connect("notify::active", lambda b, _: b.set_icon_name("pan-down-symbolic" if b.get_active() else icon))
         return button
 
-    def folder_row(self, popover, path):
+    def folder_row(self, popover, path, with_place=False):
         name = "Home" if key(path) == key(GLib.get_home_dir()) else shown(name_of(path))
         text = Gtk.Box(spacing=9)
         icon = Gtk.Image(icon_name="folder-symbolic")
         icon.add_css_class("dim-label")
         text.append(icon)
-        text.append(Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END))
+        label = Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        if with_place:   # they are from anywhere
+            both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, margin_top=4, margin_bottom=4)
+            where = Gtk.Label(label=shown(place_of(path)), xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+            where.add_css_class("caption")
+            where.add_css_class("dim-label")
+            both.append(label)
+            both.append(where)
+            label = both
+        text.append(label)
 
         def open_it(new_tab):
             popover.popdown()
@@ -535,6 +549,18 @@ class PathBar(Gtk.Box):
         rows = self.rows_box(popover)
         for i in self.crumbs.folded:
             rows.append(self.folder_row(popover, self.crumbs.crumbs[i].path))
+        rows.child_focus(Gtk.DirectionType.TAB_FORWARD)
+
+    def fill_favorites(self, popover):
+        rows = self.rows_box(popover)
+        folders = self.folders()
+        for path in folders.favorites() if folders else []:
+            row = self.folder_row(popover, path, True)
+            if self.here and key(path) == key(self.here):
+                row.add_css_class("on-path")
+            rows.append(row)
+        if rows.get_first_child() is None:
+            rows.append(Gtk.Label(label="Folders you star show up here.", margin_top=12, margin_bottom=12))
         rows.child_focus(Gtk.DirectionType.TAB_FORWARD)
 
     def fill_folders(self, popover, path):
@@ -653,7 +679,7 @@ class PathBar(Gtk.Box):
 
     def update_star(self):
         folders = self.folders()
-        self.star.set_visible(folders is not None)
+        self.favorites.set_visible(folders is not None)
         if folders is None or not self.here:
             return
         starred = folders.is_favorite(self.here)

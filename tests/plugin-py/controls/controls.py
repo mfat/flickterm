@@ -240,6 +240,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "in the same tab", lambda: set(Flickterm.window_list_terminals(window)) == before and self.in_terminal()
         Flickterm.terminal_run_command(first, "echo here-$((40 + 2)); ls /usr/share/cd typed-before 2>&1 | wc -l")
         yield "and runs nothing else", lambda: "here-42" in Flickterm.terminal_get_text(first) \
+            and not Flickterm.terminal_is_busy(first) \
             and not os.path.exists(os.path.join(there, "typed-before")) and not os.path.exists("/usr/share/typed-before") \
             and not os.path.exists(os.path.join(there, "cd"))
         menu.popup()
