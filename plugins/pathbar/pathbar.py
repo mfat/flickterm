@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The current folder below the tabs, part by part: a click goes to one, the
-arrow after it lists the folders inside, and a path can be typed. With the
-Folders plugin, also its favorites and visited folders."""
+arrow after it lists the folders inside, and a path can be typed. At the end,
+favorite and recent folders: the same as the Folders plugin's, which it does
+not need."""
 
+import json
 import ntpath
 import os
 import posixpath
+import re
+import tempfile
 import threading
+from pathlib import Path
 
 import gi
 
@@ -19,6 +24,11 @@ from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 WINDOWS = os.name == "nt"
 # The terminals run outside the sandbox: it does not see their folders.
 SANDBOX = os.path.exists("/.flatpak-info")
+# Also the Folders plugin's: what changes here (or its form) changes there.
+STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/folders/folders.json"
+MAX_RECENT = 15
+# A folder picked in a sandbox: .../doc/ID/its name[/below it].
+PORTAL = re.compile(r"(/run/user/\d+|/run/flatpak)/doc/(?P<id>[^/]+)/(?P<name>[^/]+)(?P<below>/.*)?$")
 MAX_ROWS = 200        # of a menu: the filter finds the others
 FILTER_FROM = 8       # folders in a menu, for it to have a filter
 BUSY_CHECK_MS = 300   # after the terminal's contents change
@@ -115,6 +125,124 @@ def typed_folder(text, windows=WINDOWS):
 
 def shown(path):
     return GLib.filename_display_name(path)
+
+
+def get_host_paths(document):
+    """The documents portal's GetHostPaths: the path of one, as bytes."""
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    reply = bus.call_sync("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents",
+                          "org.freedesktop.portal.Documents", "GetHostPaths", GLib.Variant("(as)", ([document],)),
+                          GLib.VariantType("(a{say})"), Gio.DBusCallFlags.NONE, 2000, None)
+    return bytes(reply.unpack()[0].get(document, b""))
+
+
+def portal_host_path(document, granted):
+    """Where a document of the desktop's portal really is, or None."""
+    raw = b""
+    try:
+        raw = get_host_paths(document)
+    except GLib.Error:   # an older portal has no such call
+        pass
+    if not raw:
+        try:
+            raw = os.getxattr(granted, "user.document-portal.host-path")
+        except (AttributeError, OSError):   # not Linux; no such document
+            return None
+    return os.fsdecode(raw.split(b"\0", 1)[0]) or None
+
+
+def real_path(path, sandbox=SANDBOX):
+    """The folder as the terminals know it: they run outside the sandbox."""
+    match = PORTAL.match(path)
+    if match:
+        granted = path[:match.end("name")]
+        host = portal_host_path(match["id"], granted)
+        return host + (match["below"] or "") if host else path
+    if sandbox and path.startswith("/run/host/"):
+        return path[len("/run/host"):]
+    return path
+
+
+# What is kept.
+
+def read_folders():
+    try:
+        data = json.loads(STORE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {}
+    if not isinstance(data, dict):
+        raise ValueError("Invalid folders")
+    folders = {kind: data.get(kind, []) for kind in ("favorites", "recent")}
+    if not all(isinstance(paths, list) and all(isinstance(path, str) and path and "\0" not in path for path in paths)
+               for paths in folders.values()):
+        raise ValueError("Invalid folders")
+    return folders
+
+
+def change_folders(change):
+    """Change what is saved now: another window may have, meanwhile."""
+    folders = read_folders()
+    before = json.dumps(folders)
+    change(folders)
+    if json.dumps(folders) == before:
+        return
+    STORE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile(dir=STORE.parent, mode="w", encoding="utf-8", delete=False) as out:
+        try:
+            json.dump(folders, out, indent=2)
+            out.close()
+            os.replace(out.name, STORE)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+    tell_path_bars()
+
+
+def tell_path_bars():
+    """Each window's star."""
+    for window in Flickterm.list_windows():
+        bar = getattr(window, "flickterm_path_bar", None)
+        if bar:
+            bar.update_star()
+
+
+def without(paths, path):
+    return [other for other in paths if key(other) != key(path)]
+
+
+def remember(path):
+    path = real_path(path)
+    if key(path) == key(GLib.get_home_dir()):
+        return   # every new terminal starts there
+
+    def change(folders):
+        folders["recent"] = [path, *without(folders["recent"], path)][:MAX_RECENT]
+    try:
+        change_folders(change)
+    except (OSError, ValueError) as error:
+        print(f"pathbar: not remembered: {error}")
+
+
+def set_favorite(path, favorite):
+    def change(folders):
+        rest = without(folders["favorites"], path)
+        if not favorite:
+            folders["favorites"] = rest
+        elif len(rest) == len(folders["favorites"]):
+            rest.append(path)
+            folders["favorites"] = sorted(rest, key=lambda p: (name_of(paths().normpath(p)).casefold(), p))
+    change_folders(change)
+
+
+def kept(kind):
+    """The "favorites" or the "recent" ones; none if they cannot be read."""
+    try:
+        return read_folders()[kind]
+    except (OSError, ValueError):
+        return []
+
+
+def is_favorite(path):
+    return any(key(other) == key(path) for other in kept("favorites"))
 
 
 def list_folders(path):
@@ -286,7 +414,7 @@ class PathBar(Gtk.Box):
         self.window = window
         self.terminal = self.here = None
         self.trails = {}     # terminal: the deepest folder of the way it went
-        self.visited = []    # for the time without the Folders plugin
+        self.seen = {}       # terminal: the last folder it was in
         self.drawn = None
         self.program = None  # what runs in the terminal, "" if that is not known
         self.said = self.said_id = self.busy_id = self.terminal_handler = 0
@@ -309,7 +437,7 @@ class PathBar(Gtk.Box):
         self.edit_button.connect("clicked", lambda _: self.start_edit())
         self.star = flat_button("non-starred-symbolic", "Add to Favorites", css=("path-star",))
         self.star.connect("clicked", lambda _: self.toggle_favorite(self.here))
-        self.favorites_menu = self.menu_button("pan-down-symbolic", "Favorites", self.fill_favorites)
+        self.favorites_menu = self.menu_button("pan-down-symbolic", "Favorite and Recent Folders", self.fill_favorites)
         self.favorites_menu.get_popover().set_halign(Gtk.Align.END)
         self.favorites = Gtk.Box()
         self.favorites.append(self.star)
@@ -374,11 +502,15 @@ class PathBar(Gtk.Box):
         trail = self.trails.get(self.terminal)
         if trail is None or not is_within(trail, directory):
             self.trails[self.terminal] = directory
-        self.visited = [directory, *(p for p in self.visited if key(p) != key(directory))][:15]
+        # Only where a terminal goes, not each look at another tab.
+        if self.seen.get(self.terminal) != directory:
+            self.seen[self.terminal] = directory
+            remember(directory)
         self.draw()
 
     def forget(self, terminal):
         self.trails.pop(terminal, None)
+        self.seen.pop(terminal, None)
 
     def to_terminal(self):
         """GTK gives the focus back to a closed menu's button, a moment
@@ -499,14 +631,14 @@ class PathBar(Gtk.Box):
             button.connect("notify::active", lambda b, _: b.set_icon_name("pan-down-symbolic" if b.get_active() else icon))
         return button
 
-    def folder_row(self, popover, path, with_place=False):
+    def folder_row(self, popover, path, starred=None):
         name = "Home" if key(path) == key(GLib.get_home_dir()) else shown(name_of(path))
         text = Gtk.Box(spacing=9)
         icon = Gtk.Image(icon_name="folder-symbolic")
         icon.add_css_class("dim-label")
         text.append(icon)
         label = Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
-        if with_place:   # they are from anywhere
+        if starred is not None:   # a favorite or a recent one, from anywhere
             both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, margin_top=4, margin_bottom=4)
             where = Gtk.Label(label=shown(place_of(path)), xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
             where.add_css_class("caption")
@@ -531,17 +663,23 @@ class PathBar(Gtk.Box):
         row.add_css_class("path-row")
         row.append(go)
         row.append(tab)
+        if starred is not None:
+            star = flat_button("starred-symbolic" if starred else "non-starred-symbolic",
+                               "Remove from Favorites" if starred else "Add to Favorites", css=("path-tab",))
+            star.set_valign(Gtk.Align.CENTER)
+            star.connect("clicked", lambda _: self.toggle_favorite(path) and self.fill_favorites(popover))
+            row.append(star)
         return row
 
     @staticmethod
-    def rows_box(popover, above=None):
+    def rows_box(popover, above=None, below=None, width=236, height=300):
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        scroll = Gtk.ScrolledWindow(child=rows, propagate_natural_height=True, max_content_height=300,
+        scroll = Gtk.ScrolledWindow(child=rows, propagate_natural_height=True, max_content_height=height,
                                     hscrollbar_policy=Gtk.PolicyType.NEVER)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=236)
-        if above:
-            box.append(above)
-        box.append(scroll)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=width)
+        for part in (above, scroll, below):
+            if part:
+                box.append(part)
         popover.set_child(box)
         return rows
 
@@ -552,16 +690,42 @@ class PathBar(Gtk.Box):
         rows.child_focus(Gtk.DirectionType.TAB_FORWARD)
 
     def fill_favorites(self, popover):
-        rows = self.rows_box(popover)
-        folders = self.folders()
-        for path in folders.favorites() if folders else []:
-            row = self.folder_row(popover, path, True)
-            if self.here and key(path) == key(self.here):
-                row.add_css_class("on-path")
-            rows.append(row)
-        if rows.get_first_child() is None:
-            rows.append(Gtk.Label(label="Folders you star show up here.", margin_top=12, margin_bottom=12))
-        rows.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        choose = Gtk.Button(label="Choose Folder…", tooltip_text="Add another folder to your favorites")
+        choose.connect("clicked", lambda _: self.choose(popover))
+        rows = self.rows_box(popover, below=choose, width=320, height=420)
+        try:
+            folders = read_folders()
+        except (OSError, ValueError):
+            choose.set_sensitive(False)
+            rows.append(Gtk.Label(label="Could not read your folders.", margin_top=12, margin_bottom=12))
+            return
+
+        def section(title, some, starred, button=None):
+            heading = Gtk.Box(margin_start=10, margin_top=4, margin_bottom=2)
+            label = Gtk.Label(label=title, xalign=0, hexpand=True)
+            label.add_css_class("caption-heading")
+            label.add_css_class("dim-label")
+            heading.append(label)
+            if button:
+                heading.append(button)
+            rows.append(heading)
+            for path in some:
+                row = self.folder_row(popover, path, starred)
+                if self.here and key(path) == key(self.here):
+                    row.add_css_class("on-path")
+                rows.append(row)
+        starred = {key(path) for path in folders["favorites"]}
+        recent = [path for path in folders["recent"] if key(path) not in starred]
+        if starred:
+            section("Favorites", folders["favorites"], True)
+        if recent:
+            forget = flat_button(child=Gtk.Label(label="Clear"))
+            forget.connect("clicked", lambda _: self.clear_recent(popover))
+            section("Recent", recent, False, forget)
+        if not starred and not recent:
+            rows.append(Gtk.Label(label="Folders you visit show up here.", margin_top=12, margin_bottom=12))
+        first = next((row for row in rows if row.has_css_class("path-row")), None)
+        (first.get_first_child() if first else choose).grab_focus()
 
     def fill_folders(self, popover, path):
         popover.set_child(Gtk.Box(width_request=236))
@@ -620,10 +784,8 @@ class PathBar(Gtk.Box):
             section.append_item(entry)
         item(menu, "new-tab", "Open in New Tab", lambda: self.go(path, True))
         item(menu, "copy", "Copy Path", lambda: self.copy(path))
-        folders = self.folders()
-        if folders:
-            item(menu, "star", "Remove from Favorites" if folders.is_favorite(path) else "Add to Favorites",
-                 lambda: self.toggle_favorite(path))
+        item(menu, "star", "Remove from Favorites" if is_favorite(path) else "Add to Favorites",
+             lambda: self.toggle_favorite(path))
         trigger = self.edit_trigger()
         item(last, "edit", "Edit Path", self.start_edit, trigger and trigger.to_string().split("|")[0])
         menu.append_section(None, last)
@@ -672,31 +834,58 @@ class PathBar(Gtk.Box):
             self.note.set_label(self.said or busy)
             self.repaint()
 
-    # Favorites, of the Folders plugin.
-
-    def folders(self):
-        return getattr(self.window, "flickterm_folders", None)
+    # Favorites.
 
     def update_star(self):
-        folders = self.folders()
-        self.favorites.set_visible(folders is not None)
-        if folders is None or not self.here:
+        if not self.here:
             return
-        starred = folders.is_favorite(self.here)
+        starred = is_favorite(self.here)
         title = "Remove from Favorites" if starred else "Add to Favorites"
         self.star.set_icon_name("starred-symbolic" if starred else "non-starred-symbolic")
         self.star.set_tooltip_text(title)
         self.star.update_property([Gtk.AccessibleProperty.LABEL], [title])
 
     def toggle_favorite(self, path):
-        folders = self.folders()
-        if folders is None or not path:
-            return
-        favorite = not folders.is_favorite(path)
-        if folders.set_favorite(path, favorite):
-            self.say("Added to Favorites" if favorite else "Removed from Favorites")
-        else:
+        """Whether it could."""
+        if not path:
+            return False
+        favorite = not is_favorite(path)
+        try:
+            set_favorite(path, favorite)
+        except (OSError, ValueError):
             self.say("Could not save your folders.")
+            return False
+        self.say("Added to Favorites" if favorite else "Removed from Favorites")
+        return True
+
+    def show_favorites(self):
+        if self.terminal is not None:
+            self.stop_edit()
+            self.favorites_menu.popup()
+
+    def clear_recent(self, popover):
+        try:
+            change_folders(lambda folders: folders.update(recent=[]))
+        except (OSError, ValueError):
+            self.say("Could not save your folders.")
+            return
+        self.fill_favorites(popover)
+
+    def choose(self, popover):
+        popover.popdown()
+        Gtk.FileDialog(title="Add Favorite").select_folder(self.window, None, self.chosen)
+
+    def chosen(self, dialog, result):
+        try:
+            path = dialog.select_folder_finish(result).get_path()
+        except GLib.Error:
+            return   # cancelled
+        if self.window is None:
+            return   # turned off meanwhile
+        if path is None:
+            self.say("This folder cannot be used in a terminal.")
+        elif is_favorite(real_path(path)) or self.toggle_favorite(real_path(path)):
+            self.show_favorites()
 
     # Typing a path.
 
@@ -826,9 +1015,7 @@ class PathBar(Gtk.Box):
             found = [(paths().join(folder, name), "") for name in matching(names, typed[1], True)]
             title = "" if SANDBOX else "Folders" if found else "No folders here"
         else:
-            folders = self.folders()
-            recent = folders.recent() if folders else self.visited
-            found = [(path, shown(place_of(path))) for path in recent
+            found = [(path, shown(place_of(path))) for path in kept("recent")
                      if text.casefold() in shown(place_of(path)).casefold()]
             title = "Visited" if found else "No visited folder matches"
         self.heading.set_label(title)
@@ -898,6 +1085,7 @@ class PathBarAddin(GObject.Object, Flickterm.WindowAddin):
         self.bar = PathBar(window)
         self.add_bar(self.bar)
         self.add_action("edit", "Edit Path", "<Control><Shift>l", lambda *_: self.bar.start_edit())
+        self.add_action("show", "Show Favorite and Recent Folders", None, lambda *_: self.bar.show_favorites())
         window.flickterm_path_bar = self.bar
 
     def do_unload(self, window):

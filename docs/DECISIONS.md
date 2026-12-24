@@ -159,9 +159,9 @@ update this file when one is made.
   and turning it on is all the setup: its companion is installed, updated and
   removed with the plugin, never over a file that is not Flickterm's.
 - **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), off until
-  turned on: it takes a line from every terminal. It works without Folders;
-  with it, it has its favorites and visited folders
-  (`window.flickterm_folders`). It types nothing into a running program: a
+  turned on: it takes a line from every terminal. It does all that
+  Folders does and does not need it: a copy of its code, as plugins cannot
+  share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders.
 - **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
   Python only so that what is reviewed is what runs; an index with SHA-256

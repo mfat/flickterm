@@ -318,12 +318,25 @@ header_menu (Owned *owned)
   return NULL;
 }
 
+/* It has a bar with the header (flick_window_add_bar), whose commands open
+ * something there. */
+static gboolean
+has_bar (Owned *owned)
+{
+  for (guint i = 0; owned != NULL && i < owned->widgets->len; i++)
+    if (gtk_widget_has_css_class (owned->widgets->pdata[i], "window-bar"))
+      return TRUE;
+  return FALSE;
+}
+
 static void
 on_action (GSimpleAction *action, GVariant *parameter, gpointer data)
 {
   Command *command = data;
   Owned *owned = owned_by (command->addin);
 
+  if (has_bar (owned) && flick_window_run_with_header (owned->window, g_action_get_name (G_ACTION (action))))
+    return;
   g_autoptr (GtkWidget) menu = header_menu (owned);
   if (menu != NULL)
     {
