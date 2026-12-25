@@ -5,6 +5,7 @@ server, over a connection of its own that is started as that ssh was. mfatfm and
 this folder (scripts/update-mfatfm.py)."""
 
 import os
+import re
 import sys
 from urllib.parse import unquote, urlsplit
 
@@ -23,27 +24,44 @@ PLACES = (
     ("open-beside", "Open File Manager Beside Terminal", Flickterm.Place.SPLIT_RIGHT),
     ("open-under", "Open File Manager Under Terminal", Flickterm.Place.SPLIT_DOWN),
 )
+TITLE_FOLDER = re.compile(r"(\([^)]*\))?[^\s@:]+@(?P<host>[^\s@:]+): ?(?P<path>(~(?=/|$)|/).*)$")
 _view_class = None
 
 
-def server_folder(terminal, ssh):
-    """The folder the server's shell reports, if it does; else its home."""
+def is_here(host):
+    here = GLib.get_host_name().lower()
+    return host.lower() in ("", "localhost", here, here.split(".")[0])
+
+
+def reported_folder(terminal):
+    """The host and folder the shell reports, or None."""
     reported = terminal.get_property("current-directory-uri") or ""
     if reported.startswith("/"):   # some shells send the path alone
-        host, path = "", reported
-    else:
-        uri = urlsplit(reported)
-        if uri.scheme != "file":
-            return "~"
-        host, path = (uri.hostname or "").lower(), unquote(uri.path)
-    if not path.startswith("/"):
-        return "~"
-    here = GLib.get_host_name().lower()
-    # Many servers give no name, or "localhost", or have this computer's. The
-    # last report from here is the folder that ssh was started in.
-    if host in ("", "localhost", here, here.split(".")[0]) and os.path.realpath(path) == os.path.realpath(ssh.folder):
-        return "~"
-    return path
+        return "", reported
+    uri = urlsplit(reported)
+    path = unquote(uri.path)
+    return (uri.hostname or "", path) if uri.scheme == "file" and path.startswith("/") else None
+
+
+def title_folder(terminal):
+    """The same from a title such as "me@server: ~/site", which bash has on
+    Debian, Ubuntu and Fedora unless set otherwise."""
+    match = TITLE_FOLDER.match(terminal.get_property("title") or "")
+    return (match["host"], match["path"]) if match else None
+
+
+def server_folder(terminal, ssh):
+    """The folder the server's shell is in, if that can be told; else its
+    home. It may not be there: see Server."""
+    for found in (reported_folder(terminal), title_folder(terminal)):
+        if found is None:
+            continue
+        host, path = found
+        # Many servers give no name, or "localhost", or have this computer's.
+        # The last word from here is the folder that ssh was started in.
+        if not is_here(host) or os.path.realpath(os.path.expanduser(path)) != os.path.realpath(ssh.folder):
+            return path
+    return "~"
 
 
 def target_of(ssh):
@@ -86,7 +104,7 @@ def view_class():
             if path == self.start:
                 self.start = None
                 try:
-                    self.client.stat(path.rstrip("/") + "/.")   # fails unless it is a folder
+                    self.client.stat(super().normalize(path).rstrip("/") + "/.")   # fails unless it is a folder
                 except OSError:
                     path = "~"
             return super().normalize(path)
