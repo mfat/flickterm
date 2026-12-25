@@ -279,7 +279,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "Open in Terminal connects too", lambda: active() not in (None, first) and "passphrase" in text()
         second = active()
         Flickterm.terminal_run_command(second, secret)
-        yield "to a shell", lambda: "$" in text().split("passphrase")[-1]
+        yield "to a shell", lambda: text().rstrip().endswith(("$", "#"))   # "#" for root, as in CI
         Flickterm.terminal_run_command(second, "echo at-$PWD")
         yield "in that folder", lambda: "at-" + given["other"] in text().replace("\n", "")
         self.go(fm + "open-tab")
