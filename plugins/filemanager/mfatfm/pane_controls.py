@@ -566,6 +566,9 @@ class LocationButton(Gtk.MenuButton):
 # bar about 80 px.
 COMPACT_BELOW = 720
 COMPACT_ABOVE = 760
+# Below this one the pane is so narrow that the date would leave the names
+# next to no room.
+NARROW_BELOW = 520
 
 
 class PaneToolbar(Gtk.Box):
@@ -582,11 +585,18 @@ class PaneToolbar(Gtk.Box):
         "view-changed": (GObject.SignalFlags.RUN_LAST, None, (str,)),
         "zoom-changed": (GObject.SignalFlags.RUN_LAST, None, (int,)),
         "compact-changed": (GObject.SignalFlags.RUN_LAST, None, (bool,)),
+        # Narrower still: the pane hides the Modified column.
+        "narrow-changed": (GObject.SignalFlags.RUN_LAST, None, (bool,)),
     }
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self._compact = False
+        # Compact until the first layout says there is room. Starting full, a
+        # new pane asked for more width than it needed a moment later, and
+        # what was beside it was pushed away and came back.
+        self._compact = True
+        self._width_known = False
+        self._narrow = True
         self._compact_pending = None
         self._compact_widgets: list = []
 
@@ -598,6 +608,7 @@ class PaneToolbar(Gtk.Box):
 
         # Left side: where the pane is, then back/forward/up.
         self.location_button = LocationButton()
+        self.location_button.set_compact(True)
         self.controls = PaneControls()
         left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         left.set_margin_start(6)
@@ -671,6 +682,7 @@ class PaneToolbar(Gtk.Box):
         self.controls.forward_button.connect(
             "notify::sensitive", lambda *_a: self._sync_forward()
         )
+        self._sync_forward()
 
     # -- compact when narrow ------------------------------------------------
 
@@ -685,11 +697,26 @@ class PaneToolbar(Gtk.Box):
             widget.set_visible(False)
 
     def _on_width(self, width: int) -> None:
-        want = width < (COMPACT_ABOVE if self._compact else COMPACT_BELOW)
+        if width <= 0:
+            return
+        # The gap between the two limits is for a toolbar already laid out.
+        hold = self._compact and self._width_known
+        self._width_known = True
+        if (width < NARROW_BELOW) != self._narrow:
+            self._narrow = not self._narrow
+            GLib.idle_add(self._tell_narrow)
+        want = width < (COMPACT_ABOVE if hold else COMPACT_BELOW)
         if want != self._compact and self._compact_pending != want:
             # Not while allocating: changing what is shown queues a resize.
             self._compact_pending = want
             GLib.idle_add(self._apply_compact_idle)
+
+    def is_narrow(self) -> bool:
+        return self._narrow
+
+    def _tell_narrow(self) -> bool:
+        self.emit("narrow-changed", self._narrow)
+        return False
 
     def _apply_compact_idle(self) -> bool:
         want, self._compact_pending = self._compact_pending, None

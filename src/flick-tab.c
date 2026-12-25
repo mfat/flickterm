@@ -192,7 +192,9 @@ adopt (FlickTab *self, FlickPane *pane)
 /* Splits keep their proportion (a ratio, as in Ghostty), not a pixel
  * position: GtkPaned would move the divider by half of any change in size,
  * so panes drift as the window is resized. The ratio is applied whenever
- * the room changes, and taken from the divider when the user drags it. */
+ * the room changes, and taken from the divider when the user drags it. It is
+ * of the whole split: "max-position" leaves out what the end child needs at
+ * least, which for a guest can be half the tab. */
 #define RATIO "flick-ratio"
 #define LAST_MAX "flick-last-max"
 
@@ -203,14 +205,33 @@ get_ratio (GtkWidget *paned)
   return ratio != NULL ? *ratio : 0.5;
 }
 
+static int
+split_size (GtkPaned *paned)
+{
+  return gtk_orientable_get_orientation (GTK_ORIENTABLE (paned)) == GTK_ORIENTATION_HORIZONTAL
+         ? gtk_widget_get_width (GTK_WIDGET (paned)) : gtk_widget_get_height (GTK_WIDGET (paned));
+}
+
+/* Where the ratio puts the divider, as far as the children's minimum sizes
+ * let it; -1 before there is any room. */
+static int
+ratio_position (GtkPaned *paned)
+{
+  int min = 0, max = 0, size = split_size (paned);
+
+  g_object_get (paned, "min-position", &min, "max-position", &max, NULL);
+  if (size <= 0 || max <= 0)
+    return -1;
+  return MAX (min, MIN (max, (int) (get_ratio (GTK_WIDGET (paned)) * size + 0.5)));
+}
+
 static void
 apply_ratio (GtkPaned *paned)
 {
-  int max = 0;
+  int position = ratio_position (paned);
 
-  g_object_get (paned, "max-position", &max, NULL);
-  if (max > 0)
-    gtk_paned_set_position (paned, (int) (get_ratio (GTK_WIDGET (paned)) * max + 0.5));
+  if (position >= 0)
+    gtk_paned_set_position (paned, position);
 }
 
 static void
@@ -239,9 +260,11 @@ on_position (GtkPaned *paned, GParamSpec *pspec, gpointer data)
   double *ratio = g_object_get_data (G_OBJECT (paned), RATIO);
 
   g_object_get (paned, "max-position", &max, NULL);
-  /* Same room as when the ratio was last applied: the user moved it. */
-  if (max > 0 && max == GPOINTER_TO_INT (g_object_get_data (G_OBJECT (paned), LAST_MAX)))
-    *ratio = CLAMP ((double) gtk_paned_get_position (paned) / max, 0.05, 0.95);
+  /* Same room as when the ratio was last applied, and not where that put it:
+   * the user moved it. */
+  if (max > 0 && split_size (paned) > 0 && gtk_paned_get_position (paned) != ratio_position (paned)
+      && max == GPOINTER_TO_INT (g_object_get_data (G_OBJECT (paned), LAST_MAX)))
+    *ratio = CLAMP ((double) gtk_paned_get_position (paned) / split_size (paned), 0.05, 0.95);
 }
 
 static GtkWidget *

@@ -38,7 +38,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             ProbeAddin.started = True
             self.steps = self.run()
             self.condition = next(self.steps)
-            self.deadline = time.monotonic() + 10
+            self.deadline = time.monotonic() + 30   # a busy machine can take 12 s to paint
             GLib.timeout_add(20, self.tick)
 
     def do_tab_closed(self, window, widget):
@@ -59,7 +59,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             say(f"FAIL: after {name}: {error!r}")
             say("done")
             return GLib.SOURCE_REMOVE
-        self.deadline = time.monotonic() + 10
+        self.deadline = time.monotonic() + 30   # a busy machine can take 12 s to paint
         return GLib.SOURCE_CONTINUE
 
     def views(self):
@@ -78,6 +78,10 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
 
     def split(self, view):
         return view.get_ancestor(Gtk.Paned)
+
+    def near_half(self, paned, orientation):
+        size = paned.get_width() if orientation == Gtk.Orientation.HORIZONTAL else paned.get_height()
+        return size > 0 and abs(paned.get_position() - min(size // 2, paned.props.max_position)) <= 1
 
     def run(self):
         window, fm = self.window, "plugin.filemanager."
@@ -105,6 +109,8 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             yield f"{name}: one pane", lambda: view.left_pane.get_mapped() and not view.right_pane.get_mapped()
             yield f"{name}: it has the keyboard", lambda: focus() is not None and focus().is_ancestor(view)
             yield f"{name}: the terminal is still the active one", lambda: active() == first
+            # Half each, or as near as what the file manager needs allows.
+            yield f"{name}: the terminal keeps its half", lambda: self.near_half(self.split(view), orientation)
             print(f"probe shown {name}", flush=True)
             yield f"{name}: the picture is taken", lambda: os.path.exists(os.path.join(DIR, "..", f"seen-{name}"))
             self.go("focus", GLib.Variant("s", "left" if name == "beside" else "up"))
