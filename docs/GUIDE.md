@@ -182,7 +182,8 @@ In a terminal connected with ssh:
   your ssh settings. A password or passphrase is asked for again, unless you
   use a key agent or have ssh share its connections.
 - It opens the server's current folder if the shell there reports it or shows it
-  in the title, as in `me@server: ~/site`, else your home folder. The second pane (F3) has the folder on this computer.
+  in the title, as in `me@server: ~/site`, else your home folder. Started
+  from another terminal, Flickterm says there why it was the home folder. The second pane (F3) has the folder on this computer.
 - Open in Terminal connects to the server again, in that folder.
 - It stays connected when you log out in the terminal, until you close it,
   unless it shares the terminal's connection.

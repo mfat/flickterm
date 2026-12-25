@@ -28,6 +28,10 @@ TITLE_FOLDER = re.compile(r"(\([^)]*\))?[^\s@:]+@(?P<host>[^\s@:]+): ?(?P<path>(
 _view_class = None
 
 
+def log(message):
+    print(f"File Manager: {message}", file=sys.stderr, flush=True)
+
+
 def is_here(host):
     here = GLib.get_host_name().lower()
     return host.lower() in ("", "localhost", here, here.split(".")[0])
@@ -61,6 +65,7 @@ def server_folder(terminal, ssh):
         # The last word from here is the folder that ssh was started in.
         if not is_here(host) or os.path.realpath(os.path.expanduser(path)) != os.path.realpath(ssh.folder):
             return path
+    log(f"{ssh.destination} does not say which folder its shell is in: opening the home folder")
     return "~"
 
 
@@ -101,11 +106,12 @@ def view_class():
             self.start = start
 
         def normalize(self, path):
-            if path == self.start:
+            if path == self.start and path != "~":
                 self.start = None
                 try:
                     self.client.stat(super().normalize(path).rstrip("/") + "/.")   # fails unless it is a folder
-                except OSError:
+                except OSError as error:
+                    log(f"cannot open {path!r} on {self.display_name} ({error}): opening the home folder")
                     path = "~"
             return super().normalize(path)
 
@@ -207,7 +213,7 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
             self.show(place, terminal)
             return
         except (OSError, ValueError) as error:
-            print(f"File Manager: ssh's command line: {error}", file=sys.stderr)
+            log(f"ssh's command line: {error}")
             view = self.show(place, terminal)
             view.active_pane.show_toast(ASK)
             view.show_connect_dialog()
@@ -215,7 +221,11 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
         self.show(place, terminal, ssh)
 
     def show(self, place, terminal, ssh=None):
-        folder = (Flickterm.terminal_get_directory(terminal) if terminal else None) or os.path.expanduser("~")
+        folder = Flickterm.terminal_get_directory(terminal) if terminal else None
+        if folder is None:
+            if terminal is not None:
+                log("the terminal's folder is not known: opening the home folder")
+            folder = os.path.expanduser("~")
         view = view_class()(folder, self.open_terminal, self.busy_changed, ssh,
                             server_folder(terminal, ssh) if ssh else "~")
         title = f"{TITLE}: {view.target.display_name}" if ssh else TITLE

@@ -103,6 +103,10 @@ Host work
                 subprocess.run(["import", "-window", "root", os.path.join(os.environ["FILE_MANAGER_SHOTS"], "ssh.png")])
             open(os.path.join(home, "seen-ssh"), "w").close()
             d.probe()
+            d.check("it logs that a server does not say its folder",
+                    "File Manager: work does not say which folder its shell is in: opening the home folder" in d.log())
+            d.check("and that a folder is not there", "File Manager: cannot open '/no/such/folder' on work:" in d.log())
+            d.check("not for those that are", d.log().count("File Manager: cannot open") == 2)
             d.check("no errors", "Traceback" not in d.log())
             d.gsettings("set", "enabled-plugins", "['fmprobe']")
             d.check("it goes when turned off", d.wait_for("plugin filemanager: unloaded from a window\n"))
