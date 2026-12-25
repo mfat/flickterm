@@ -168,10 +168,10 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         # In the right-click menu, next to the splits and worded as they are.
         self.mouse("mousemove", *self.place(first), "click", 3)
         labels = lambda: self.menu_labels(first.get_property("context-menu-model"))   # noqa: E731
-        yield "its commands are in the menu", lambda: "Open File Manager Right" in labels()
+        yield "its commands are in the menu", lambda: "Split Right (File Browser)" in labels()
         after = labels().index("Split Down") + 1
         yield "after the splits", lambda: labels()[after - 2:after + 3] == [
-            "Split Right", "Split Down", "Open File Manager Right", "Open File Manager Down", "Open File Manager in New Tab"]
+            "Split Right", "Split Down", "Split Right (File Browser)", "Split Down (File Browser)", "New Tab (File Browser)"]
         popover = [w for w in find(window, "PopoverMenu") if w.get_mapped()]
         for menu in popover:
             menu.popdown()
