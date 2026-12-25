@@ -21,8 +21,8 @@ ASK = "Flickterm could not tell how this terminal is connected."
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
     ("open-tab", "Open File Manager in New Tab", Flickterm.Place.TAB),
-    ("open-beside", "Open File Manager Beside Terminal", Flickterm.Place.SPLIT_RIGHT),
-    ("open-under", "Open File Manager Under Terminal", Flickterm.Place.SPLIT_DOWN),
+    ("open-beside", "Open File Manager Here (Right)", Flickterm.Place.SPLIT_RIGHT),
+    ("open-under", "Open File Manager Here (Bottom)", Flickterm.Place.SPLIT_DOWN),
 )
 TITLE_FOLDER = re.compile(r"(\([^)]*\))?[^\s@:]+@(?P<host>[^\s@:]+): ?(?P<path>(~(?=/|$)|/).*)$")
 _view_class = None

@@ -161,8 +161,8 @@ right-click menu of a terminal and in the command palette, and you can give
 them keys in Preferences > Shortcuts:
 
 - **Open File Manager in New Tab**
-- **Open File Manager Beside Terminal**
-- **Open File Manager Under Terminal**
+- **Open File Manager Here (Right)**
+- **Open File Manager Here (Bottom)**
 
 It shows one pane. Press F3, or choose Two Panes from its view menu, for two:
 it then opens that way until you change it back.
