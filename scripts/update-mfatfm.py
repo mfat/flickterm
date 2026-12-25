@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copy mfatfm and mfatsftp into the File Manager plugin, from checkouts
+"""Copy mfatfm and mfatsftp into the File Browser plugin, from checkouts
 beside this one (or the folders given), as they are in their last commit.
 
     update-mfatfm.py [path/to/mfatfm path/to/mfatsftp]

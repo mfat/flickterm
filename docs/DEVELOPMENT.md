@@ -82,7 +82,7 @@ until then its link does not work.
 |---|---|
 | `src/` | The app: `FlickApplication`, `FlickWindow` (tabs), `FlickTab` (splits), `FlickPane` (one terminal) |
 | `plugin-api/` | `libflickterm-plugin-1`, the plugin API (`Flickterm` 1 in GObject introspection) |
-| `plugins/` | Bundled plugins: Folders, Path Bar, Snippets, Broadcast, File Manager and Vim Controls |
+| `plugins/` | Bundled plugins: Folders, Path Bar, Snippets, Broadcast, File Browser and Vim Controls |
 | `examples/plugins/` | Example plugins |
 | `catalog/` | Plugins users can install from Preferences ([how](PLUGIN-CATALOG.md)) |
 | `data/` | Desktop file, settings schema, icons, fonts, themes, shell integration scripts |

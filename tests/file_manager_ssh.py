@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The File Manager plugin in a terminal that runs ssh. The server is this
+"""The File Browser plugin in a terminal that runs ssh. The server is this
 computer: an sshd of the test's own, on a port of 127.0.0.1, that takes one
 key and has its files in a throwaway folder.
 
@@ -104,9 +104,9 @@ Host work
             open(os.path.join(home, "seen-ssh"), "w").close()
             d.probe()
             d.check("it logs that a server does not say its folder",
-                    "File Manager: work does not say which folder its shell is in: opening the home folder" in d.log())
-            d.check("and that a folder is not there", "File Manager: cannot open '/no/such/folder' on work:" in d.log())
-            d.check("not for those that are", d.log().count("File Manager: cannot open") == 2)
+                    "File Browser: work does not say which folder its shell is in: opening the home folder" in d.log())
+            d.check("and that a folder is not there", "File Browser: cannot open '/no/such/folder' on work:" in d.log())
+            d.check("not for those that are", d.log().count("File Browser: cannot open") == 2)
             d.check("no errors", "Traceback" not in d.log())
             d.gsettings("set", "enabled-plugins", "['fmprobe']")
             d.check("it goes when turned off", d.wait_for("plugin filemanager: unloaded from a window\n"))

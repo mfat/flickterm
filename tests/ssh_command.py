@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""How the File Manager plugin reads ssh's command line. No display.
+"""How the File Browser plugin reads ssh's command line. No display.
 
     ssh_command.py path/to/plugins/filemanager
 """

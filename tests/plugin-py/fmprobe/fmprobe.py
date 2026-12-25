@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""For tests/file_manager.py and file_manager_ssh.py: opens the File Manager plugin in each place
+"""For tests/file_manager.py and file_manager_ssh.py: opens the File Browser plugin in each place
 through its commands, looks at what is there, and closes it every way."""
 
 import itertools

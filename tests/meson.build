@@ -54,7 +54,7 @@ test('catalog', python,
   args: [meson.project_source_root() / 'scripts' / 'plugin-catalog.py', '--check'],
 )
 
-# How the File Manager plugin reads ssh's command line.
+# How the File Browser plugin reads ssh's command line.
 test('ssh-command', python,
   args: [files('ssh_command.py'), meson.project_source_root() / 'plugins' / 'filemanager'],
 )
@@ -204,7 +204,7 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
-  # The File Manager plugin, and plugins' widgets among the terminals.
+  # The File Browser plugin, and plugins' widgets among the terminals.
   test('file-manager', python,
     args: [files('file_manager.py'), flickterm_exe, meson.project_build_root() / 'data',
            meson.project_source_root()],

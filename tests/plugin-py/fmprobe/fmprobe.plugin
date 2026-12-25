@@ -1,5 +1,5 @@
 [Plugin]
 Module=fmprobe
 Loader=python
-Name=File Manager Probe
+Name=File Browser Probe
 X-Flickterm-Api=7

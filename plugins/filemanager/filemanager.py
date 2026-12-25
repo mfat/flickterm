@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Flickterm", "1")
 from gi.repository import Flickterm, GLib, GObject  # noqa: E402
 
-TITLE = "File Manager"
+TITLE = "File Browser"
 ASK = "Flickterm could not tell how this terminal is connected."
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
@@ -30,7 +30,7 @@ _view_class = None
 
 
 def log(message):
-    print(f"File Manager: {message}", file=sys.stderr, flush=True)
+    print(f"File Browser: {message}", file=sys.stderr, flush=True)
 
 
 def is_here(host):

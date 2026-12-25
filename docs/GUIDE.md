@@ -153,10 +153,10 @@ plugins. You can turn each one off in Preferences > Plugins.
   or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
   the bar. Input goes to whichever program is running in each terminal.
 
-## File manager
+## File browser
 
-On native Linux, turn on **File Manager** in Preferences > Plugins. Three
-commands then open the terminal's folder in a file manager. They are in the
+On native Linux, turn on **File Browser** in Preferences > Plugins. Three
+commands then open the terminal's folder in a file browser. They are in the
 right-click menu of a terminal and in the command palette, and you can give
 them keys in Preferences > Shortcuts:
 

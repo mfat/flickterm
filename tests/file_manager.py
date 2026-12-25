@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The File Manager plugin (plugins/filemanager): in a tab, beside and under
+"""The File Browser plugin (plugins/filemanager): in a tab, beside and under
 the terminal, from inside flickterm (plugin-py/fmprobe says what is tried).
 Throwaway settings.
 

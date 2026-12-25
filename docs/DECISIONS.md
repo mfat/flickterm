@@ -167,17 +167,17 @@ update this file when one is made.
   Folders does and does not need it: a copy of its code, as plugins cannot
   share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders.
-- **File Manager** is a plugin, off by default, on native Linux: mfatfm in a
+- **File Browser** is a plugin, off by default, on native Linux: mfatfm in a
   tab, beside the terminal or under it, with one pane unless the user turns on
   two. mfatfm and mfatsftp are copied in from their commits
   (`scripts/update-mfatfm.py`), as no distribution has them. They are loaded
   at the first use, not at the start.
-- In a terminal that runs ssh, **File Manager** opens the server by default,
+- In a terminal that runs ssh, **File Browser** opens the server by default,
   over a second ssh started from the first one's command line (`/proc`), less
   what is for a session: forwardings, a command, a terminal. It never looks at
   what is typed: a password is asked for again. An option it does not know
   brings up the connection dialog, not a guess.
-- There is no plain **Files** panel any more: File Manager took its place on
+- There is no plain **Files** panel any more: File Browser took its place on
   2026-12-26. The Flatpak, Windows and macOS have none for now.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
   terminal stays the active one while the keyboard is in such a widget. When
