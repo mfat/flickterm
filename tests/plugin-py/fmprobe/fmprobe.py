@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""For tests/file_manager.py: opens the File Manager plugin in each place
+"""For tests/file_manager.py and file_manager_ssh.py: opens the File Manager plugin in each place
 through its commands, looks at what is there, and closes it every way."""
 
 import os
@@ -36,10 +36,12 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         self.window, self.closed = window, []
         if not ProbeAddin.started:
             ProbeAddin.started = True
-            self.steps = self.run()
+            self.steps = self.run_ssh() if "PROBE_SSH" in os.environ else self.run()
             self.condition = next(self.steps)
             self.deadline = time.monotonic() + 30   # a busy machine can take 12 s to paint
-            GLib.timeout_add(20, self.tick)
+            # After the application's own work: looking through all widgets
+            # takes longer than 20 ms, and would leave it no time.
+            GLib.timeout_add(20, self.tick, priority=GLib.PRIORITY_LOW)
 
     def do_tab_closed(self, window, widget):
         self.closed.append(widget)
@@ -180,6 +182,80 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "but is told when the user does", lambda: self.closed == [label]
         self.go(fm + "open-beside")
         yield "one is left open", lambda: len(self.views()) == 1 and self.shows_folder(self.views()[0])
+
+    def run_ssh(self):
+        import json
+        given = json.loads(os.environ["PROBE_SSH"])
+        window, fm, secret = self.window, "plugin.filemanager.", given["passphrase"]
+        active = lambda: Flickterm.window_get_active_terminal(window)   # noqa: E731
+        text = lambda: Flickterm.terminal_get_text(active()) or ""   # noqa: E731
+        asked = lambda: bool(window.get_visible_dialog() and find(window.get_visible_dialog(), "PasswordEntryRow"))   # noqa: E731
+
+        def log_in():
+            dialog = window.get_visible_dialog()
+            find(dialog, "PasswordEntryRow")[0].set_text(secret)
+            dialog.set_close_response("ok")
+            dialog.close()
+
+        yield "a terminal", lambda: active() and Flickterm.window_get_active_directory(window) == DIR
+        first = active()
+        Flickterm.terminal_run_command(first, given["command"])
+        yield "ssh asks in the terminal", lambda: "passphrase" in text()
+        Flickterm.terminal_run_command(first, secret)
+        yield "and logs in", lambda: "logged-in" in text()
+        self.go(fm + "open-beside")
+        yield "the file manager connects by itself, and asks", asked
+        view = self.views()[0]
+        log_in()
+        yield "it shows the folder the server's shell is in", \
+            lambda: view.left_pane.backend.is_remote and view.left_pane.current_path == given["folder"]
+        yield "with what is there", lambda: "on the server.txt" in [e.name for e in view.left_pane._entries]
+        yield "one pane", lambda: view.left_pane.get_mapped() and not view.right_pane.get_mapped()
+        yield "the other has the folder here", lambda: not view.right_pane.backend.is_remote and view.right_pane.current_path == DIR
+        yield "the terminal goes on", lambda: Flickterm.terminal_get_program(first) == "ssh"
+        say("shown ssh")
+        yield "the picture is taken", lambda: os.path.exists(os.path.join(DIR, "..", "seen-ssh"))
+
+        view._open_terminal(view.left_pane, given["other"])
+        yield "Open in Terminal connects too", lambda: active() not in (None, first) and "passphrase" in text()
+        second = active()
+        Flickterm.terminal_run_command(second, secret)
+        yield "to a shell", lambda: "$" in text().split("passphrase")[-1]
+        Flickterm.terminal_run_command(second, "echo at-$PWD")
+        yield "in that folder", lambda: "at-" + given["other"] in text().replace("\n", "")
+        self.go(fm + "open-tab")
+        yield "from there it opens as well", asked
+        log_in()
+        last = self.views()[-1]
+        yield "at home, as that shell does not say where it is", \
+            lambda: last.left_pane.backend.is_remote and last.left_pane.current_path == given["home"]
+        Flickterm.terminal_close(second)
+
+        # A command line that cannot be read.
+        import sshcommand
+        Flickterm.terminal_focus(first)
+        yield "back in the first", lambda: active() == first
+        read, sshcommand.read = sshcommand.read, lambda pid: sshcommand.parse(["ssh", "-Z", "x"])
+        before = self.views()
+        self.go(fm + "open-tab")
+        yield "not understood: it asks for the server", lambda: window.get_visible_dialog() is not None \
+            and type(window.get_visible_dialog()).__name__ == "ConnectDialog"
+        sshcommand.read = read
+        window.get_visible_dialog().close()
+        new = [v for v in self.views() if v not in before][0]
+        yield "over the folder here", lambda: not new.left_pane.backend.is_remote and new.left_pane.current_path == DIR
+
+        Flickterm.terminal_focus(first)
+        Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x03"))
+        yield "ssh ends", lambda: active() == first and not Flickterm.terminal_is_busy(first)
+        yield "the file manager stays connected", lambda: view.left_pane.backend.connected
+        before = self.views()
+        self.go(fm + "open-tab")
+        yield "a new one is at the folder here again", lambda: len(self.views()) == len(before) + 1 and self.shows_local(
+            [v for v in self.views() if v not in before][0])
+
+    def shows_local(self, view):
+        return not view.left_pane.backend.is_remote and view.left_pane.current_path == DIR
 
     def tab_child(self, view):
         return view.get_ancestor(GObject.type_from_name("FlickTab"))

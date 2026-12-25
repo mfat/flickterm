@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """mfatfm (https://github.com/mfat/mfatfm) at the active terminal's folder:
-in a tab, beside the terminal or under it. mfatfm and mfatsftp are copies, in
+in a tab, beside the terminal or under it. In a terminal that runs ssh, at the
+server, over a connection of its own that is started as that ssh was. mfatfm and mfatsftp are copies, in
 this folder (scripts/update-mfatfm.py)."""
 
 import os
 import sys
+from urllib.parse import unquote, urlsplit
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, GObject  # noqa: E402
+from gi.repository import Flickterm, GLib, GObject  # noqa: E402
 
 TITLE = "File Manager"
+ASK = "Flickterm could not tell how this terminal is connected."
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
     ("open-tab", "Open File Manager in New Tab", Flickterm.Place.TAB),
@@ -21,6 +24,28 @@ PLACES = (
     ("open-under", "Open File Manager Under Terminal", Flickterm.Place.SPLIT_DOWN),
 )
 _view_class = None
+
+
+def server_folder(terminal):
+    """The folder the server's shell reports, if it does; else its home."""
+    uri = urlsplit(terminal.get_property("current-directory-uri") or "")
+    host = (uri.hostname or "").lower()
+    here = GLib.get_host_name().lower()
+    # From this computer: the shell ssh was started in.
+    if uri.scheme != "file" or host in ("", "localhost", here, here.split(".")[0]):
+        return "~"
+    path = unquote(uri.path)
+    return path if path.startswith("/") else "~"
+
+
+def target_of(ssh):
+    """What mfatfm calls the server. The connection itself is ssh's matter."""
+    from mfatfm import SftpTarget, parse_location
+
+    if "://" in ssh.destination:
+        return parse_location(ssh.destination).target
+    user, _, host = ssh.destination.rpartition("@")
+    return SftpTarget(host=host, user=user or ssh.user or None, port=ssh.port or None)
 
 
 def view_class():
@@ -33,7 +58,8 @@ def view_class():
     if folder in sys.path:
         sys.path.remove(folder)
     sys.path.insert(0, folder)   # these copies, before any that are installed
-    from mfatfm import FileManagerView, Settings, use_settings
+    import mfatsftp
+    from mfatfm import FileManagerView, Location, Settings, SftpBackend, use_settings
 
     settings = Settings(os.path.join(Flickterm.get_config_dir("filemanager"), "settings.json"))
     if settings.get("dual_pane") is None:
@@ -41,9 +67,12 @@ def view_class():
     use_settings(settings)
 
     class View(FileManagerView):
-        def __init__(self, folder, open_terminal, busy_changed):
-            self._open_terminal_here = open_terminal
-            super().__init__(left=folder, right=folder)
+        def __init__(self, folder, open_terminal, busy_changed, ssh=None, server_folder="~"):
+            self.ssh, self.target = ssh, target_of(ssh) if ssh else None
+            here = Location(path=folder)
+            super().__init__(left=Location(path=server_folder, target=self.target) if ssh else here, right=here,
+                             connection_factory=self.connection,
+                             open_terminal=lambda location: open_terminal(self, location))
             # Its own window has this in the header bar.
             self.left_pane.toolbar.sort_split_button.get_parent().prepend(self.operations_button)
             add = self.operations_button.add
@@ -55,13 +84,19 @@ def view_class():
 
             self.operations_button.add = added
 
+        def is_terminals(self, target):
+            return self.target is not None and target.key == self.target.key
+
+        def connection(self, target):
+            if not self.is_terminals(target):
+                return SftpBackend(target)
+            ssh = self.ssh
+            return SftpBackend(target, connector=lambda env: mfatsftp.from_command(
+                ssh.files(), env={**env, **ssh.environment}))
+
         def do_grab_focus(self):
             self.active_pane.focus_view()
             return True
-
-        def _open_terminal(self, pane, path):
-            if path and not pane.backend.is_remote:
-                self._open_terminal_here(path)
 
     _view_class = View
     return View
@@ -70,11 +105,17 @@ def view_class():
 class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window, self.views = window, []
+        self.ssh, self.waiting = (None, 0), 0
+        self.watch_program(["ssh"], "SSH", self.ssh_changed)
         for name, title, place in PLACES:
             self.add_action(name, title, None, lambda *_, place=place: self.open(place))
             self.add_menu_item(Flickterm.Menu.TERMINAL, title, name)
 
     def do_unload(self, window):
+        if self.waiting:
+            GLib.source_remove(self.waiting)
+            self.waiting = 0
+        self.ssh = (None, 0)
         for view in self.views:
             view.shutdown()
         self.views = []
@@ -84,17 +125,77 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
             self.views.remove(view)
             view.shutdown()
 
+    def ssh_changed(self, _addin, terminal, pid, _session):
+        self.ssh = (terminal, pid)
+
     def open(self, place):
-        folder = Flickterm.window_get_active_directory(self.window) or os.path.expanduser("~")
-        view = view_class()(folder, self.open_terminal, self.busy_changed)
+        terminal = Flickterm.window_get_active_terminal(self.window)
+        # Not terminal_get_program() alone: it leaves out a program that the
+        # terminal was opened with, such as a profile's.
+        if terminal is not None and self.ssh[0] == terminal:
+            self.show_server(place, terminal)
+        elif terminal is None or Flickterm.terminal_get_program(terminal) != "ssh":
+            self.show(place, terminal)
+        elif not self.waiting:
+            # Just started: Flickterm tells of it in a moment.
+            tries = iter(range(20))
+
+            def look():
+                if self.ssh[0] != terminal and next(tries, None) is not None:
+                    return GLib.SOURCE_CONTINUE
+                self.waiting = 0
+                if Flickterm.window_get_active_terminal(self.window) == terminal:
+                    self.show_server(place, terminal)
+                return GLib.SOURCE_REMOVE
+
+            self.waiting = GLib.timeout_add(100, look)
+
+    def show_server(self, place, terminal):
+        view_class()   # also finds the modules in this folder
+        import sshcommand
+
+        try:
+            if self.ssh[0] != terminal:
+                raise sshcommand.UnknownCommand("not found")
+            ssh = sshcommand.read(self.ssh[1])
+            target_of(ssh)
+        except (FileNotFoundError, ProcessLookupError):   # it has just ended
+            self.show(place, terminal)
+            return
+        except (OSError, ValueError) as error:
+            print(f"File Manager: ssh's command line: {error}", file=sys.stderr)
+            view = self.show(place, terminal)
+            view.active_pane.show_toast(ASK)
+            view.show_connect_dialog()
+            return
+        self.show(place, terminal, ssh)
+
+    def show(self, place, terminal, ssh=None):
+        folder = (Flickterm.terminal_get_directory(terminal) if terminal else None) or os.path.expanduser("~")
+        view = view_class()(folder, self.open_terminal, self.busy_changed, ssh,
+                            server_folder(terminal) if ssh else "~")
+        title = f"{TITLE}: {view.target.display_name}" if ssh else TITLE
         self.views.append(view)
         if place == Flickterm.Place.TAB:
-            self.add_tab(view, TITLE)
+            self.add_tab(view, title)
         else:
-            self.add_split(view, TITLE, place)
+            self.add_split(view, title, place)
+        return view
 
-    def open_terminal(self, folder):
-        Flickterm.window_open_terminal(self.window, Flickterm.Place.TAB, None, folder, None, None)
+    def open_terminal(self, view, location):
+        command, folder, environment = None, location.path, None
+        target = location.target
+        if target is not None:
+            import sshcommand
+
+            if view.is_terminals(target):
+                ssh = view.ssh
+            else:
+                port = ["-p", str(target.port)] if target.port else []
+                ssh = sshcommand.SshCommand(target.ssh_destination, login=port, folder=os.path.expanduser("~"))
+            command, folder = ssh.terminal(location.path), ssh.folder
+            environment = [f"{name}={value}" for name, value in ssh.environment.items()]
+        Flickterm.window_open_terminal(self.window, Flickterm.Place.TAB, command, folder, environment, None)
 
     def busy_changed(self, view):
         if view in self.views:

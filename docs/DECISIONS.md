@@ -170,6 +170,11 @@ update this file when one is made.
   two. mfatfm and mfatsftp are copied in from their commits
   (`scripts/update-mfatfm.py`), as no distribution has them. They are loaded
   at the first use, not at the start.
+- In a terminal that runs ssh, **File Manager** opens the server by default,
+  over a second ssh started from the first one's command line (`/proc`), less
+  what is for a session: forwardings, a command, a terminal. It never looks at
+  what is typed: a password is asked for again. An option it does not know
+  brings up the connection dialog, not a guess.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
   terminal stays the active one while the keyboard is in such a widget. When
   its last terminal ends the widget becomes a tab, so that `exit` does not

@@ -172,9 +172,22 @@ it then opens that way until you change it back.
   button in its header, or with Ctrl+Shift+W while it has the keyboard.
 - If the last terminal beside it ends, it stays open as a tab.
 - Open in Terminal, in its right-click menu, opens a new tab in that folder.
-- It can also show the files on a server: press Ctrl+K in it. In a terminal
-  connected with ssh, it opens the folder on this computer.
+- In a terminal connected with ssh, it opens the server's files instead: see
+  below. For any other server, press Ctrl+K in it.
 - Flickterm asks before closing it while files are being copied.
+
+In a terminal connected with ssh:
+
+- It makes a connection of its own, with the options of the `ssh` you ran and
+  your ssh settings. A password or passphrase is asked for again, unless you
+  use a key agent or have ssh share its connections.
+- It opens the server's current folder if the shell there reports it, else your
+  home folder. The second pane (F3) has the folder on this computer.
+- Open in Terminal connects to the server again, in that folder.
+- It stays connected when you log out in the terminal, until you close it,
+  unless it shares the terminal's connection.
+- It knows the first server only, if you go on from there to another. With ssh
+  inside tmux or a script it opens the folder on this computer.
 
 It is [mfatfm](https://github.com/mfat/mfatfm), which comes with the plugin.
 The Flatpak does not have it.

@@ -2,8 +2,8 @@
 Module=filemanager
 Loader=python
 Name=File Manager
-Description=Opens the current folder in a file manager, in a tab or next to the terminal.
+Description=Opens the current folder, here or on a server, in a file manager.
 Authors=mFat
-Version=1.0
+Version=1.1
 Website=https://github.com/mfat/flickterm
 X-Flickterm-Api=7

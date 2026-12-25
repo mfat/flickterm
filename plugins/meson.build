@@ -6,7 +6,8 @@ endforeach
 
 if host_machine.system() == 'linux'
   # With mfatfm and mfatsftp (scripts/update-mfatfm.py).
-  install_data('filemanager/filemanager.plugin', 'filemanager/filemanager.py', 'filemanager/VENDORED',
+  install_data('filemanager/filemanager.plugin', 'filemanager/filemanager.py', 'filemanager/sshcommand.py',
+    'filemanager/VENDORED',
     install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'filemanager')
   install_subdir('filemanager/mfatfm', install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'filemanager',
     exclude_directories: ['__pycache__'])

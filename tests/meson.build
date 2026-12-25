@@ -54,6 +54,11 @@ test('catalog', python,
   args: [meson.project_source_root() / 'scripts' / 'plugin-catalog.py', '--check'],
 )
 
+# How the File Manager plugin reads ssh's command line.
+test('ssh-command', python,
+  args: [files('ssh_command.py'), meson.project_source_root() / 'plugins' / 'filemanager'],
+)
+
 # ci_complete.py, which keeps CI from passing with tests skipped.
 test('ci-complete', python, args: [files('test_ci_complete.py')])
 
@@ -202,6 +207,15 @@ if peas.found() and host_machine.system() == 'linux'
   # The File Manager plugin, and plugins' widgets among the terminals.
   test('file-manager', python,
     args: [files('file_manager.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
+  # The same in a terminal that runs ssh, with a server of the test's own.
+  test('file-manager-ssh', python,
+    args: [files('file_manager_ssh.py'), flickterm_exe, meson.project_build_root() / 'data',
            meson.project_source_root()],
     env: plugins_env,
     suite: 'gui',
