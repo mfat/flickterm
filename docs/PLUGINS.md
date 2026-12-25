@@ -216,7 +216,8 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
   the addin. Returns a `Gio.SimpleAction`: `set_enabled(False)` turns it off.
 - `self.add_menu_item(menu, label, name)`: an item for one of the addin's
   actions in `Flickterm.Menu.MAIN` or `Flickterm.Menu.TERMINAL` (the menu of a
-  right click).
+  right click). `Flickterm.Menu.SPLIT` (7) puts it in that menu too, after
+  Split Right and Split Down: for what opens next to a terminal.
 - `self.watch_output(terminal, callback)`: `callback(addin, terminal, data)`
   gets a `GLib.Bytes` with all that the terminal's program writes, escape
   sequences included. A piece can end in the middle of one, or of a character.

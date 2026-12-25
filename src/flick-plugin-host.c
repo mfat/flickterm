@@ -78,7 +78,7 @@ flick_plugin_host_begin (FlicktermWindowAddin *addin, FlickWindow *window, const
 static void
 remove_menu_items (FlickWindow *window, const char *action)
 {
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i <= FLICKTERM_MENU_SPLIT; i++)
     {
       GMenu *menu = flick_window_get_plugin_menu (window, i);
       for (int n = g_menu_model_get_n_items (G_MENU_MODEL (menu)) - 1; n >= 0; n--)
@@ -426,7 +426,7 @@ host_add_menu_item (FlicktermWindowAddin *addin, FlicktermMenu menu, const char 
   g_autofree char *full = action_name (owned, action);
   g_autofree char *detailed = g_strconcat ("win.", full, NULL);
 
-  g_return_if_fail (menu <= FLICKTERM_MENU_TERMINAL);
+  g_return_if_fail (menu <= FLICKTERM_MENU_SPLIT);
   if (g_action_map_lookup_action (G_ACTION_MAP (owned->window), full) == NULL)
     g_warning ("plugin %s: a menu item for “%s”, which is not an action yet", owned->module, action);
   else

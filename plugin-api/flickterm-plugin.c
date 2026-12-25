@@ -36,6 +36,7 @@ flickterm_menu_get_type (void)
   static const GEnumValue values[] = {
     { FLICKTERM_MENU_MAIN, "FLICKTERM_MENU_MAIN", "main" },
     { FLICKTERM_MENU_TERMINAL, "FLICKTERM_MENU_TERMINAL", "terminal" },
+    { FLICKTERM_MENU_SPLIT, "FLICKTERM_MENU_SPLIT", "split" },
     { 0, NULL, NULL }
   };
 

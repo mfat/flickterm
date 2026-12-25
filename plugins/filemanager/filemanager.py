@@ -20,9 +20,10 @@ TITLE = "File Manager"
 ASK = "Flickterm could not tell how this terminal is connected."
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
+    # As Split Right and Split Down, which they come after in the menu.
+    ("open-beside", "Open File Manager Right", Flickterm.Place.SPLIT_RIGHT),
+    ("open-under", "Open File Manager Down", Flickterm.Place.SPLIT_DOWN),
     ("open-tab", "Open File Manager in New Tab", Flickterm.Place.TAB),
-    ("open-beside", "Open File Manager Here (Right)", Flickterm.Place.SPLIT_RIGHT),
-    ("open-under", "Open File Manager Here (Bottom)", Flickterm.Place.SPLIT_DOWN),
 )
 TITLE_FOLDER = re.compile(r"(\([^)]*\))?[^\s@:]+@(?P<host>[^\s@:]+): ?(?P<path>(~(?=/|$)|/).*)$")
 _view_class = None
@@ -159,7 +160,7 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
         self.watch_program(["ssh"], "SSH", self.ssh_changed)
         for name, title, place in PLACES:
             self.add_action(name, title, None, lambda *_, place=place: self.open(place))
-            self.add_menu_item(Flickterm.Menu.TERMINAL, title, name)
+            self.add_menu_item(Flickterm.Menu.SPLIT, title, name)
 
     def do_unload(self, window):
         if self.waiting:

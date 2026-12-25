@@ -195,8 +195,24 @@ add (GMenu *section, const char *label, const char *action)
   g_menu_append_item (section, item);
 }
 
+/* A plugin's items, in a section of ours. */
+static void
+add_all (GMenu *section, GMenu *plugins)
+{
+  int n = plugins != NULL ? g_menu_model_get_n_items (G_MENU_MODEL (plugins)) : 0;
+
+  for (int i = 0; i < n; i++)
+    {
+      g_autofree char *label = NULL, *action = NULL;
+      if (g_menu_model_get_item_attribute (G_MENU_MODEL (plugins), i, G_MENU_ATTRIBUTE_LABEL, "s", &label)
+          && g_menu_model_get_item_attribute (G_MENU_MODEL (plugins), i, G_MENU_ATTRIBUTE_ACTION, "s", &action))
+        add (section, label, action);
+    }
+}
+
+/* @splits: what plugins open next to a terminal. */
 static GMenuModel *
-build_menu (gboolean link, GMenu *plugins)
+build_menu (gboolean link, GMenu *plugins, GMenu *splits)
 {
   GMenu *menu = g_menu_new ();
   g_autoptr (GMenu) links = g_menu_new ();
@@ -220,6 +236,7 @@ build_menu (gboolean link, GMenu *plugins)
   g_menu_append_section (menu, NULL, G_MENU_MODEL (find));
   add (layout, _("Split _Right"), "win.split-right");
   add (layout, _("Split _Down"), "win.split-down");
+  add_all (layout, splits);
   add (layout, _("_Maximize Terminal"), "win.zoom-pane");
   add (layout, _("Close _Terminal"), "win.close-pane");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (layout));
@@ -246,8 +263,10 @@ on_setup_context_menu (GtkGhosttyTerminal *terminal, double x, double y, Menu *m
 
   g_free (menu->menu_link);
   menu->menu_link = link_at (terminal, x, y, &start, &end);
-  model = build_menu (menu->menu_link != NULL, FLICK_IS_WINDOW (root)
-                      ? flick_window_get_plugin_menu (FLICK_WINDOW (root), FLICKTERM_MENU_TERMINAL) : NULL);
+  FlickWindow *window = FLICK_IS_WINDOW (root) ? FLICK_WINDOW (root) : NULL;
+  model = build_menu (menu->menu_link != NULL,
+                      window != NULL ? flick_window_get_plugin_menu (window, FLICKTERM_MENU_TERMINAL) : NULL,
+                      window != NULL ? flick_window_get_plugin_menu (window, FLICKTERM_MENU_SPLIT) : NULL);
   gtk_ghostty_terminal_set_context_menu_model (terminal, model);
   g_debug ("context menu at %.0f,%.0f%s%s", x, y, menu->menu_link != NULL ? ", link " : "",
            menu->menu_link != NULL ? menu->menu_link : "");
@@ -261,7 +280,7 @@ flick_pane_menu_attach (GtkWidget *pane, GtkGhosttyTerminal *terminal)
     { .name = "copy-link", .activate = copy_link_activated },
   };
   Menu *menu = g_new0 (Menu, 1);
-  g_autoptr (GMenuModel) placeholder = build_menu (FALSE, NULL);
+  g_autoptr (GMenuModel) placeholder = build_menu (FALSE, NULL, NULL);
   GtkEventController *motion;
   GtkGesture *click;
 

@@ -37,7 +37,7 @@ struct _FlickWindow
     GtkWidget *switcher;
     GtkWidget *toggle;
   } panels[3];
-  GMenu *plugin_menus[2];           /* FlicktermMenu */
+  GMenu *plugin_menus[FLICKTERM_MENU_SPLIT + 1];           /* FlicktermMenu */
   GtkEventController *shortcuts;    /* the window's own */
   AdwOverlaySplitView *left_split, *right_split;
   GtkPaned *bottom_split;
@@ -2157,8 +2157,8 @@ static void
 flick_window_finalize (GObject *object)
 {
   FlickWindow *self = FLICK_WINDOW (object);
-  g_clear_object (&self->plugin_menus[0]);
-  g_clear_object (&self->plugin_menus[1]);
+  for (guint i = 0; i < G_N_ELEMENTS (self->plugin_menus); i++)
+    g_clear_object (&self->plugin_menus[i]);
   g_clear_object (&self->header_menu);
   g_strfreev (self->env);
   g_free (self->cwd);
@@ -2232,8 +2232,8 @@ static void
 flick_window_init (FlickWindow *self)
 {
   self->created = g_get_monotonic_time ();
-  self->plugin_menus[0] = g_menu_new ();
-  self->plugin_menus[1] = g_menu_new ();
+  for (guint i = 0; i < G_N_ELEMENTS (self->plugin_menus); i++)
+    self->plugin_menus[i] = g_menu_new ();
   self->header_menu = g_menu_new ();
   gtk_widget_add_css_class (GTK_WIDGET (self), "flick-window");
   gtk_window_set_title (GTK_WINDOW (self), "Flickterm");
