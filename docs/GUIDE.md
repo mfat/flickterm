@@ -172,6 +172,9 @@ it then opens that way until you change it back.
   button in its header, or with Ctrl+Shift+W while it has the keyboard.
 - If the last terminal beside it ends, it stays open as a tab.
 - Open in Terminal, in its right-click menu, opens a new tab in that folder.
+- Drag files to a terminal to type their paths there, in quotes where they need
+  them. For files on a server it is the path there. This works with files from
+  other applications too.
 - In a terminal connected with ssh, it opens the server's files instead: see
   below. For any other server, press Ctrl+K in it.
 - Flickterm asks before closing it while files are being copied.

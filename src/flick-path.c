@@ -117,3 +117,20 @@ flick_path_cd_input (const char * const *argv, const char *path)
     return g_strconcat ("\x1b" "cd /d \"", path, "\"\r", NULL);
   return NULL;
 }
+
+char *
+flick_path_as_word (const char *path)
+{
+  if (path == NULL || *path == '\0' || !g_utf8_validate (path, -1, NULL))
+    return NULL;
+  for (const char *c = path; *c != '\0'; c++)
+#ifdef G_OS_WIN32
+    /* cmd and PowerShell quote with ", which no name there can have. */
+    if (!g_ascii_isalnum (*c) && strchr ("\\/:._-", *c) == NULL)
+      return g_strdup_printf ("\"%s\"", path);
+#else
+    if (!g_ascii_isalnum (*c) && strchr ("/._-+:@%,", *c) == NULL)
+      return g_shell_quote (path);
+#endif
+  return g_strdup (path);
+}

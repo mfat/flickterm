@@ -680,6 +680,35 @@ on_question_gone (GtkWidget *dialog, gpointer data)
   g_debug ("paste: question gone");   /* and faded out: clicks reach the terminal */
 }
 
+/* Files dropped on the terminal: their paths, to go on typing after. Other
+ * text as it is. Both as a paste, with its question if it could run. */
+static gboolean
+on_drop (GtkDropTarget *target, const GValue *value, double x, double y, FlickPane *self)
+{
+  g_autoptr (GString) text = g_string_new (NULL);
+
+  if (G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+    {
+      g_autoptr (GSList) files = gdk_file_list_get_files (g_value_get_boxed (value));
+      for (GSList *l = files; l != NULL; l = l->next)
+        {
+          const char *path = g_file_peek_path (l->data);
+          g_autofree char *uri = path == NULL ? g_file_get_uri (l->data) : NULL;
+          g_autofree char *word = flick_path_as_word (path != NULL ? path : uri);
+          if (word != NULL)
+            g_string_append_printf (text, "%s ", word);
+        }
+    }
+  else if (g_value_get_string (value) != NULL)
+    g_string_append (text, g_value_get_string (value));
+
+  if (text->len == 0 || !flick_pane_paste (self, text->str))
+    return FALSE;
+  g_debug ("dropped on a terminal");
+  gtk_widget_grab_focus (GTK_WIDGET (self->terminal));
+  return TRUE;
+}
+
 static gboolean
 on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self)
 {
@@ -792,6 +821,12 @@ flick_pane_init (FlickPane *self)
   GtkEventController *focus = gtk_event_controller_focus_new ();
   g_signal_connect (focus, "enter", G_CALLBACK (on_focus_enter), self);
   gtk_widget_add_controller (GTK_WIDGET (self->terminal), focus);
+
+  GType dropped[] = { GDK_TYPE_FILE_LIST, G_TYPE_STRING };   /* the first that is offered */
+  GtkDropTarget *drop = gtk_drop_target_new (G_TYPE_INVALID, GDK_ACTION_COPY);
+  gtk_drop_target_set_gtypes (drop, dropped, G_N_ELEMENTS (dropped));
+  g_signal_connect (drop, "drop", G_CALLBACK (on_drop), self);
+  gtk_widget_add_controller (GTK_WIDGET (self->terminal), GTK_EVENT_CONTROLLER (drop));
 
   /* GtkGhosttyTerminal is a GtkScrollable: the scrollbar follows the history. */
   GtkWidget *scrolled = gtk_scrolled_window_new ();

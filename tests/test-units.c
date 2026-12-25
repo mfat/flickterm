@@ -166,6 +166,26 @@ test_integration (void)
 #endif
 }
 
+static void
+test_path_as_word (void)
+{
+#ifdef G_OS_WIN32
+  static const char * const cases[][2] = { { "C:\\a.txt", "C:\\a.txt" }, { "C:\\a b", "\"C:\\a b\"" } };
+#else
+  static const char * const cases[][2] = {
+    { "/srv/a-b_1.txt", "/srv/a-b_1.txt" }, { "/a b", "'/a b'" }, { "/it's", "'/it'\\''s'" }, { "/$(x)", "'/$(x)'" },
+    { "/~", "'/~'" }, { "/\xc3\xa9", "'/\xc3\xa9'" },
+  };
+#endif
+  for (gsize i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *word = flick_path_as_word (cases[i][0]);
+      g_assert_cmpstr (word, ==, cases[i][1]);
+    }
+  g_assert_null (flick_path_as_word (""));
+  g_assert_null (flick_path_as_word ("/\xff"));
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -176,6 +196,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/profile/argv", test_profile_argv);
   g_test_add_func ("/path/windows", test_windows_paths);
   g_test_add_func ("/path/cd", test_cd_input);
+  g_test_add_func ("/path/word", test_path_as_word);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

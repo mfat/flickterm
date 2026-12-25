@@ -2,7 +2,9 @@
 """For tests/file_manager.py and file_manager_ssh.py: opens the File Manager plugin in each place
 through its commands, looks at what is there, and closes it every way."""
 
+import itertools
 import os
+import subprocess
 import time
 
 import gi
@@ -10,9 +12,10 @@ import gi
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Adw, Flickterm, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Flickterm, GLib, GObject, Graphene, Gtk  # noqa: E402
 
 DIR = os.environ["PROBE_DIR"]
+PATIENCE = float(os.environ.get("PROBE_PATIENCE", 30))   # a busy machine can take 12 s to paint
 
 
 def say(text):
@@ -38,7 +41,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             ProbeAddin.started = True
             self.steps = self.run_ssh() if "PROBE_SSH" in os.environ else self.run()
             self.condition = next(self.steps)
-            self.deadline = time.monotonic() + 30   # a busy machine can take 12 s to paint
+            self.deadline = time.monotonic() + PATIENCE
             # After the application's own work: looking through all widgets
             # takes longer than 20 ms, and would leave it no time.
             GLib.timeout_add(20, self.tick, priority=GLib.PRIORITY_LOW)
@@ -61,7 +64,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             say(f"FAIL: after {name}: {error!r}")
             say("done")
             return GLib.SOURCE_REMOVE
-        self.deadline = time.monotonic() + 30   # a busy machine can take 12 s to paint
+        self.deadline = time.monotonic() + PATIENCE
         return GLib.SOURCE_CONTINUE
 
     def views(self):
@@ -84,6 +87,50 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
     def near_half(self, paned, orientation):
         size = paned.get_width() if orientation == Gtk.Orientation.HORIZONTAL else paned.get_height()
         return size > 0 and abs(paned.get_position() - min(size // 2, paned.props.max_position)) <= 1
+
+    # With the mouse, by xdotool.
+
+    def mouse(self, *what):
+        subprocess.Popen(["xdotool", *map(str, what)])
+
+    def nudge(self, x, y):
+        """A step of the pointer, waited for. Not yet what is looked for."""
+        subprocess.run(["xdotool", "mousemove", str(x), str(y)])
+        return False
+
+    def place(self, widget):
+        """The middle of @widget on the screen."""
+        ok, point = widget.compute_point(self.window, Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2))
+        x, y = self.window.get_surface_transform()
+        found = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "flickterm", "getwindowgeometry",
+                                "--shell"], capture_output=True, text=True).stdout
+        at = dict(line.split("=") for line in found.split())
+        return int(int(at["X"]) + x + point.x), int(int(at["Y"]) + y + point.y)
+
+    def controllers(self, widget, kind):
+        found = widget.observe_controllers()
+        return [c for c in (found.get_item(i) for i in range(found.get_n_items())) if isinstance(c, kind)]
+
+    def drag(self, view, name, terminal):
+        """Steps: the file @name of @view, to @terminal."""
+        rows = lambda: [w for w in find(view.left_pane, "label") + find(view.left_pane, "Box") + find(view.left_pane, "box")   # noqa: E731
+                        if self.controllers(w, Gtk.DragSource) and getattr(w, "drag_position", None) is not None
+                        and w.get_mapped() and view.left_pane._entries[w.drag_position].name == name]
+        yield f"{name} is in the list", rows
+        row = rows()[0]
+        source, target = self.controllers(row, Gtk.DragSource)[0], self.controllers(terminal, Gtk.DropTarget)[0]
+        (x, y), (to_x, to_y) = self.place(row), self.place(terminal)
+        # One thing at a time, each once GTK has seen the one before.
+        self.mouse("mousemove", x, y)
+        yield "the pointer is on it", lambda: row.get_state_flags() & Gtk.StateFlags.PRELIGHT
+        self.mouse("mousedown", 1)
+        yield "it is pressed", lambda: source.is_active()
+        away = iter(range(10, 60, 5))
+        yield "the drag begins", lambda: source.get_drag() is not None or self.nudge(x - next(away, 60), y)
+        there = itertools.cycle((0, 4))
+        yield "the terminal takes it", lambda: target.get_current_drop() is not None or self.nudge(to_x + next(there), to_y)
+        self.mouse("mouseup", 1)
+        yield "it ends", lambda: source.get_drag() is None
 
     def run(self):
         window, fm = self.window, "plugin.filemanager."
@@ -115,6 +162,14 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             yield f"{name}: the terminal keeps its half", lambda: self.near_half(self.split(view), orientation)
             print(f"probe shown {name}", flush=True)
             yield f"{name}: the picture is taken", lambda: os.path.exists(os.path.join(DIR, "..", f"seen-{name}"))
+            if name == "beside":
+                yield from self.drag(view, "it's here.txt", first)
+                quoted = "'" + os.path.join(DIR, "it") + "'\\''s here.txt' "
+                yield "dragged to the terminal, its path is typed there", \
+                    lambda: quoted.strip() in Flickterm.terminal_get_text(first).replace("\n", "")
+                yield "which has the keyboard", lambda: focus() == first
+                Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x15"))   # the line is empty again
+                view.grab_focus()
             self.go("focus", GLib.Variant("s", "left" if name == "beside" else "up"))
             yield f"{name}: the keyboard moves to the terminal", lambda: focus() == first
             self.go("focus", GLib.Variant("s", "right" if name == "beside" else "down"))
@@ -215,6 +270,10 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the terminal goes on", lambda: Flickterm.terminal_get_program(first) == "ssh"
         say("shown ssh")
         yield "the picture is taken", lambda: os.path.exists(os.path.join(DIR, "..", "seen-ssh"))
+
+        yield from self.drag(view, "on the server.txt", first)
+        yield "a file dragged from the server: its path there", \
+            lambda: "'" + os.path.join(given["folder"], "on the server.txt") + "'" in text().replace("\n", "")
 
         view._open_terminal(view.left_pane, given["other"])
         yield "Open in Terminal connects too", lambda: active() not in (None, first) and "passphrase" in text()

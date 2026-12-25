@@ -111,6 +111,8 @@ update this file when one is made.
 - **Command palette** (Ctrl+Shift+P, as Ghostty's): the actions of the
   shortcut table that apply now, the open terminals, profiles and styles.
   Not Ghostty's save-to-file entries, nor entries of the user's own.
+- **Files dropped on a terminal** type their paths, quoted for a shell where
+  needed; other text is pasted as it is. Both ask first where a paste would.
 - Images: the Kitty graphics protocol, drawn by gtkghostty from
   libghostty-vt's image list (PNG decoded by GTK). Inline, temporary file and
   shared memory transfers; not files by name (a program over SSH must not get

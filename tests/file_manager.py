@@ -26,6 +26,7 @@ def make(name: str) -> tuple[Driver, str]:
     os.makedirs(os.path.join(folder, "a folder"))
     with open(os.path.join(folder, "inside.txt"), "w") as file:
         file.write("hello\n")
+    open(os.path.join(folder, "it's here.txt"), "w").close()
     driver.env.update(PROBE_DIR=folder, HOME=driver.home, PWD=folder,
                       XDG_STATE_HOME=os.path.join(driver.home, "state"))
     driver.add_plugin(os.path.join(source, "plugins", "filemanager"))

@@ -17,4 +17,8 @@ char *flick_path_to_windows (const char *path);
 char *flick_path_cd_input (const char * const *argv,
                            const char         *path);
 
+/* @path as one word for a command line: as it is, or in quotes if it needs
+ * them. NULL if it cannot be typed as text. */
+char *flick_path_as_word (const char *path);
+
 G_END_DECLS
