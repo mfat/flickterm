@@ -35,10 +35,11 @@ def make(name: str) -> tuple[Driver, str]:
     return driver, home
 
 
-def session() -> list[str]:
-    """The next start restores the terminal alone: not half a split."""
-    driver, home = make("file-manager-quit")
-    driver.env["PROBE_QUIT"] = "1"
+def session(how: str) -> list[str]:
+    """Closed with file managers open. The next start restores the terminal
+    alone: not half a split."""
+    driver, home = make(f"file-manager-{how}")
+    driver.env["PROBE_QUIT"] = how
     driver.gsettings("set", "restore-session", "true")
     saved = os.path.join(home, "state", "flickterm", "session.gvariant")
     with driver as d:
@@ -54,7 +55,7 @@ def session() -> list[str]:
 def main() -> int:
     if not can_run():
         return 77
-    failures = session()
+    failures = session("quit") + session("busy")
     driver, home = make("file-manager")
     with driver as d:
         shots = os.environ.get("FILE_MANAGER_SHOTS")

@@ -143,6 +143,16 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         if os.environ.get("PROBE_QUIT"):
             self.go(fm + "open-beside")
             yield "it is open when flickterm quits", lambda: len(self.views()) == 1 and self.shows_folder(self.views()[0])
+            self.go(fm + "open-tab")   # a tab closes in a way of its own
+            yield "and one in a tab", lambda: len(self.views()) == 2 and tabs.get_n_pages() == 2
+            if os.environ["PROBE_QUIT"] == "busy":
+                from mfatfm.operations import Operation
+                self.views()[1].operations_button.add(Operation("Copying", 1))
+                self.window.close()
+                yield "at work, closing the window asks", lambda: self.window.get_visible_dialog() is not None
+                say("done")
+                self.answer("close")
+                return
             say("done")
             self.window.activate_action("app.quit", None)
             return

@@ -176,8 +176,8 @@ confirm_close (FlickWindow   *self,
                gpointer       data,
                GDestroyNotify destroy)
 {
-  GSettings *settings = flick_application_get_settings (
-    FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))));
+  GtkApplication *app = gtk_window_get_application (GTK_WINDOW (self));
+  GSettings *settings = app != NULL ? flick_application_get_settings (FLICK_APPLICATION (app)) : NULL;
   g_autofree char *program = NULL;
   const char *work = NULL;   /* a plugin's words for what it is doing */
   guint busy = 0;
@@ -197,7 +197,9 @@ confirm_close (FlickWindow   *self,
         work = flick_plugin_host_get_busy (l->data);
     }
 
-  if (busy == 0 && work == NULL)
+  /* Without the application the window is closing already, and a plugin's
+   * tabs go with it (flick_plugin_host_end). */
+  if (app == NULL || (busy == 0 && work == NULL))
     {
       func (self, TRUE, data);
       if (destroy != NULL)
