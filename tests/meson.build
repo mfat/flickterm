@@ -157,7 +157,7 @@ if peas.found() and host_machine.system() == 'linux'
   plugins_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'plugin-api')
   test('plugins', python,
     args: [files('plugins.py'), flickterm_exe, meson.project_build_root() / 'data',
-           meson.project_source_root() / 'plugins' / 'files', meson.current_build_dir()],
+           meson.project_source_root() / 'examples' / 'plugins' / 'everywhere', meson.current_build_dir()],
     env: plugins_env,
     depends: hello_plugin,
     suite: 'gui',

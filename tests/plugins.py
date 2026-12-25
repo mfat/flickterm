@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Plugins: flickterm's Python example (Files) and a C test plugin (Hello)
+"""Plugins: one of flickterm's Python examples (Run Everywhere) and a C test plugin (Hello)
 load from the user's plugin folder when turned on, add their panels in
 every window, and take them back when turned off. Throwaway settings.
 
-    plugins.py path/to/flickterm path/to/compiled/schemas plugins/files path/to/hello-plugin-dir
+    plugins.py path/to/flickterm path/to/compiled/schemas examples/plugins/everywhere path/to/hello-plugin-dir
+
+One that is turned on but no longer there (Files, removed) does no harm.
 """
 from __future__ import annotations
 
@@ -22,10 +24,10 @@ def main() -> int:
     if not sys.platform.startswith("linux"):
         print("skipped: Linux only")
         return 77
-    flickterm, schemas, files_plugin, hello_dir = (os.path.abspath(a) for a in sys.argv[1:5])
+    flickterm, schemas, python_plugin, hello_dir = (os.path.abspath(a) for a in sys.argv[1:5])
     home = throwaway_folder(prefix="flickterm-plugins-")
     plugins = os.path.join(home, "data", "flickterm", "plugins")
-    shutil.copytree(files_plugin, os.path.join(plugins, "files"))
+    shutil.copytree(python_plugin, os.path.join(plugins, "everywhere"))
     os.makedirs(os.path.join(plugins, "hello"))
     for name in ("hello.plugin", "libhello.so"):
         shutil.copy(os.path.join(hello_dir, name), os.path.join(plugins, "hello"))
@@ -54,15 +56,15 @@ def main() -> int:
         while log().count(text) < times and time.monotonic() < deadline:
             time.sleep(0.1)
 
-    gsettings("enabled-plugins", "['files', 'hello']")
+    gsettings("enabled-plugins", "['files', 'everywhere', 'hello']")
     with open(log_path, "w") as out:
         proc = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
                                 env=env, cwd=home, stdout=out, stderr=subprocess.STDOUT)
     try:
         wait_for("panel added", 2)
         text = log()
-        check("the Python plugin loads", "plugin files: loaded in a window" in text)
-        check("and adds its side panel", "panel added: Files" in text)
+        check("the Python plugin loads", "plugin everywhere: loaded in a window" in text)
+        check("and adds its panel", "panel added: Run Everywhere" in text)
         check("the C plugin loads", "plugin hello: loaded in a window" in text)
         check("and adds its bottom panel", "panel added: Hello" in text)
         # A second window gets them too.
@@ -70,7 +72,7 @@ def main() -> int:
         second = subprocess.Popen([flickterm, f"--gapplication-app-id={app}", "-e", "sh", "-c", "sleep 60"],
                                   env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_for("panel added", 4)
-        check("a new window gets the panels too", log().count("panel added: Files") == 2)
+        check("a new window gets the panels too", log().count("panel added: Run Everywhere") == 2)
         # Turned off while running (keyfile settings: flickterm sees the change).
         gsettings("enabled-plugins", "[]")
         wait_for("panel removed", 4)
@@ -78,7 +80,8 @@ def main() -> int:
         check("turning them off unloads them", text.count("unloaded from a window") == 4)
         check("and takes the panels back", text.count("panel removed") == 4)
         check("flickterm is still running", proc.poll() is None)
-        check("no critical warnings", "CRITICAL" not in text and "Traceback" not in text)
+        check("no critical warnings", not any(
+            word in text for word in ("CRITICAL", "Traceback", "libpeas-WARNING")))
     finally:
         subprocess.run(["pkill", "-P", str(proc.pid)])
         try:

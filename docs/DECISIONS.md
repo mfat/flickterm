@@ -177,6 +177,8 @@ update this file when one is made.
   what is for a session: forwardings, a command, a terminal. It never looks at
   what is typed: a password is asked for again. An option it does not know
   brings up the connection dialog, not a guess.
+- There is no plain **Files** panel any more: File Manager took its place on
+  2026-12-26. The Flatpak, Windows and macOS have none for now.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
   terminal stays the active one while the keyboard is in such a widget. When
   its last terminal ends the widget becomes a tab, so that `exit` does not

@@ -1,8 +1,0 @@
-[Plugin]
-Module=files
-Loader=python
-Name=Files
-Description=Shows the files in the current folder. Double-click one to insert its name.
-Authors=mFat
-Copyright=© 2026 mFat
-Website=https://github.com/mfat/flickterm

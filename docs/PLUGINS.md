@@ -6,8 +6,7 @@ what happens in them. Plugins are written in Python or C and use GTK 4.
 
 `examples/plugins` in Flickterm's source has complete ones: a tab for notes,
 a panel that runs a command in several terminals, a log of every terminal's
-output with settings of its own, and a command in C. `plugins/files` is the
-Files panel.
+output with settings of its own, and a command in C.
 
 - [First plugin](#first-plugin)
 - [Where plugins go](#where-plugins-go)
