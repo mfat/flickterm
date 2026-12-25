@@ -247,6 +247,10 @@ def pager(self, addin, terminal, pid, session):
   the actual state with `set_state(GLib.Variant("b", checked))`. Activation
   calls `callback(addin)`. Flickterm removes the actions on detach, including
   when the plugin is turned off. Discard references from the old session.
+- `set_program_command_keys(action, keys)` (6) shows what to type in the
+  program for the same, beside the command in the menu and the palette and as
+  the button's tooltip. Write it as the program's users do, such as `:w`.
+  Flickterm only shows it.
 - Register commands once the target is ready. On activation Flickterm checks
   the pane, process name, PID and start time again. A program can still exit
   between that check and a keystroke. Prefer a dedicated connection for
@@ -598,7 +602,7 @@ closed.
 
 ## Versions
 
-The interface has a number, now 5, raised whenever something is added.
+The interface has a number, now 6, raised whenever something is added.
 Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
 goes on working, a C plugin without building it again. A change that breaks
 plugins would come as `Flickterm` 2, beside it.

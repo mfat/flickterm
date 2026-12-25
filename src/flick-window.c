@@ -482,6 +482,96 @@ watch_menu (FlickWindow *self, GtkWidget *button)
     }
 }
 
+static void
+show_program_check (GtkToggleButton *row, GParamSpec *pspec, GtkWidget *check)
+{
+  gtk_widget_set_opacity (check, gtk_toggle_button_get_active (row) ? 1 : 0);
+}
+
+/* One row is marked, as in GTK's menus: the arrow keys go on from the pointer. */
+static void
+on_program_row_focus (GtkEventControllerFocus *focus, GParamSpec *pspec, GtkWidget *row)
+{
+  if (gtk_event_controller_focus_is_focus (focus))
+    gtk_widget_set_state_flags (row, GTK_STATE_FLAG_SELECTED, FALSE);
+  else
+    gtk_widget_unset_state_flags (row, GTK_STATE_FLAG_SELECTED);
+}
+
+/* A menu can show only GTK's shortcuts beside its items, not what a program
+ * calls its own (":w"). So where a command has keys, the rows are ours, made
+ * to look like the menu's. */
+static GtkWidget *
+program_menu_row (GtkPopover *popover, GAction *action, const char *name, const char *text, const char *keys,
+                  gboolean checks)
+{
+  gboolean toggle = action != NULL && g_action_get_state_type (action) != NULL;
+  GtkWidget *row = toggle ? g_object_new (GTK_TYPE_TOGGLE_BUTTON, "css-name", "modelbutton", NULL)
+                          : g_object_new (GTK_TYPE_BUTTON, "css-name", "modelbutton",
+                                          "accessible-role", GTK_ACCESSIBLE_ROLE_MENU_ITEM, NULL);
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  GtkWidget *label = gtk_label_new (text);
+
+  if (checks)
+    {
+      GtkWidget *check = gtk_image_new_from_icon_name ("object-select-symbolic");
+      gtk_widget_set_opacity (check, 0);   /* keeps its place */
+      if (toggle)
+        g_signal_connect_object (row, "notify::active", G_CALLBACK (show_program_check), check, 0);
+      gtk_box_append (GTK_BOX (box), check);
+    }
+  gtk_label_set_xalign (GTK_LABEL (label), 0);
+  gtk_widget_set_hexpand (label, TRUE);
+  gtk_box_append (GTK_BOX (box), label);
+  if (keys != NULL)
+    {
+      GtkWidget *hint = gtk_label_new (keys);
+      gtk_widget_add_css_class (hint, "dim-label");
+      gtk_widget_set_margin_start (hint, 18);
+      gtk_box_append (GTK_BOX (box), hint);
+    }
+  gtk_widget_set_hexpand (box, TRUE);
+  gtk_button_set_child (GTK_BUTTON (row), box);
+  gtk_actionable_set_action_name (GTK_ACTIONABLE (row), name);
+  GtkEventController *focus = gtk_event_controller_focus_new ();
+  g_signal_connect (focus, "notify::is-focus", G_CALLBACK (on_program_row_focus), row);
+  gtk_widget_add_controller (row, focus);
+  GtkEventController *motion = gtk_event_controller_motion_new ();
+  g_signal_connect_swapped (motion, "enter", G_CALLBACK (gtk_widget_grab_focus), row);
+  gtk_widget_add_controller (row, motion);
+  g_signal_connect_object (row, "clicked", G_CALLBACK (gtk_popover_popdown), popover, G_CONNECT_SWAPPED);
+  return row;
+}
+
+static void
+fill_program_menu (FlickWindow *self, GtkPopover *popover, GMenuModel *menu)
+{
+  gboolean checks = FALSE;
+
+  /* First whether any has a check mark, which all then leave room for. */
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < g_menu_model_get_n_items (menu); i++)
+      {
+        g_autoptr (GMenuModel) section = g_menu_model_get_item_link (menu, i, G_MENU_LINK_SECTION);
+        for (int j = 0; section != NULL && j < g_menu_model_get_n_items (section); j++)
+          {
+            g_autofree char *id = NULL, *text = NULL, *keys = NULL;
+            if (!g_menu_model_get_item_attribute (section, j, "custom", "s", &id))
+              continue;
+            GAction *action = g_action_map_lookup_action (G_ACTION_MAP (self), id + strlen ("win."));
+            if (pass == 0)
+              {
+                checks |= action != NULL && g_action_get_state_type (action) != NULL;
+                continue;
+              }
+            g_menu_model_get_item_attribute (section, j, G_MENU_ATTRIBUTE_LABEL, "s", &text);
+            g_menu_model_get_item_attribute (section, j, "flick-keys", "s", &keys);
+            gtk_popover_menu_add_child (GTK_POPOVER_MENU (popover),
+                                        program_menu_row (popover, action, id, text, keys, checks), id);
+          }
+      }
+}
+
 static GtkWidget *
 program_menu_button (FlickWindow *self, const char *title, GMenuModel *menu)
 {
@@ -489,6 +579,7 @@ program_menu_button (FlickWindow *self, const char *title, GMenuModel *menu)
   gtk_menu_button_set_label (GTK_MENU_BUTTON (button), title);
   gtk_menu_button_set_always_show_arrow (GTK_MENU_BUTTON (button), TRUE);
   gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), menu);
+  fill_program_menu (self, gtk_menu_button_get_popover (GTK_MENU_BUTTON (button)), menu);
   watch_menu (self, button);
   return button;
 }

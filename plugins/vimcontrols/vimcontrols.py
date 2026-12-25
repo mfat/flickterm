@@ -63,25 +63,25 @@ class VimSetup(GObject.Object, Flickterm.AppAddin):
 
 # Named as Vim names them, not as other editors do.
 # Menu order, and that of the actions in flickterm.vim. The bottom bar gets
-# the quick ones in the same order.
+# the quick ones in the same order. The keys are written as in Vim's help.
 COMMANDS = (
-    ("save", "Write", "document-save-symbolic", True),
-    ("save-close", "Write and Quit", None, False),
-    ("close", "Quit", None, False),
-    ("undo", "Undo", "edit-undo-symbolic", True),
-    ("redo", "Redo", "edit-redo-symbolic", True),
-    ("select-all", "Select All", None, False),
-    ("copy", "Yank", None, False),
-    ("paste", "Put", None, False),
-    ("find", "Search", None, False),
-    ("next-match", "Next Match", None, False),
-    ("previous-match", "Previous Match", None, False),
-    ("clear-highlighting", "No Highlight Search", None, False),
-    ("split", "Split", None, False),
-    ("next-window", "Next Window", None, False),
-    ("next-file", "Next Buffer", None, False),
-    ("numbers", "Number", None, True),
-    ("wrap", "Wrap", None, False),
+    ("save", "Write", ":w", "document-save-symbolic", True),
+    ("save-close", "Write and Quit", ":wq", None, False),
+    ("close", "Quit", ":q", None, False),
+    ("undo", "Undo", "u", "edit-undo-symbolic", True),
+    ("redo", "Redo", "CTRL-R", "edit-redo-symbolic", True),
+    ("select-all", "Select All", "ggVG", None, False),
+    ("copy", "Yank", '"+y', None, False),
+    ("paste", "Put", '"+gP', None, False),
+    ("find", "Search", "/", None, False),
+    ("next-match", "Next Match", "n", None, False),
+    ("previous-match", "Previous Match", "N", None, False),
+    ("clear-highlighting", "No Highlight Search", ":noh", None, False),
+    ("split", "Split", ":sp", None, False),
+    ("next-window", "Next Window", "CTRL-W w", None, False),
+    ("next-file", "Next Buffer", ":bn", None, False),
+    ("numbers", "Number", ":set nu!", None, True),
+    ("wrap", "Wrap", ":set wrap!", None, False),
 )
 
 
@@ -173,13 +173,14 @@ class VimControls(GObject.Object, Flickterm.WindowAddin):
         self.pending = None
         self.state = state[1:]
         if not self.actions:
-            for (key, label, icon, quick), can in zip(COMMANDS, available):
+            for (key, label, keys, icon, quick), can in zip(COMMANDS, available):
                 if can < 0:   # this Vim has no clipboard
                     continue
                 action = self.add_program_command(self.session, label, icon, quick, key in ("numbers", "wrap"),
                                                   lambda _, name=key: self.invoke(name))
                 if action is None:
                     return
+                self.set_program_command_keys(action, keys)
                 self.actions[key] = action
         for (key, *_), can in zip(COMMANDS, available):
             if key in self.actions:

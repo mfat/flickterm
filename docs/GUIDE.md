@@ -181,7 +181,9 @@ leaves it alone and the controls do not show.
 The menu has Vim's own names for what it does: Write, Write and Quit, Quit,
 Undo, Redo, Select All, Yank, Put, Search, Next Match, Previous Match, No
 Highlight Search, Split, Next Window, Next Buffer, Number and Wrap. The bottom
-bar has only Write, Undo, Redo and Number. Use them in Normal mode. Write
+bar has only Write, Undo, Redo and Number. Beside each is what to type in Vim for
+the same, such as `:w`; on the bottom bar, point at a button to see it. These are
+Vim's defaults, not your own mappings. Use them in Normal mode. Write
 requires a named, changed buffer that allows writing. Vim handles write
 errors. Quit is `:quit`: it closes the current window, and never forces it.
 

@@ -6,4 +6,4 @@ Description=Menu and buttons for Vim, once you reopen it.
 Authors=mFat
 Version=1.0
 Website=https://github.com/mfat/flickterm
-X-Flickterm-Api=4
+X-Flickterm-Api=6

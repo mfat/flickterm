@@ -69,6 +69,18 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         return [w for w in walk(self.window) if isinstance(w, Gtk.Button)
                 and (w.get_action_name() or "").startswith("win.program.") and w.get_mapped()]
 
+    def rows(self):
+        """The open menu's: what each says beside its name, and its button."""
+        found = {}
+        for w in walk(self.menu("Vim").get_popover()):
+            if isinstance(w, Gtk.Button) and w.get_mapped() and (w.get_action_name() or "").startswith("win.program."):
+                texts = [x.get_label() for x in walk(w) if isinstance(x, Gtk.Label)]
+                found[texts[0]] = (texts[-1], w)
+        return found
+
+    def marked(self):
+        return [name for name, (_, row) in self.rows().items() if row.get_state_flags() & Gtk.StateFlags.SELECTED]
+
     def full_screen(self):
         """There is no window manager here: xprop says what one would."""
         window = self.window
@@ -290,6 +302,23 @@ set hlsearch
         yield from self.vim_menu(shell, send)
         Flickterm.terminal_run_command(shell, 'vim -N -i NONE "$HOME/notes"')
         yield "new Vim session", lambda: self.menu("Vim") and len(self.buttons()) == 4
+        yield "keys as tooltips", lambda: [b.get_tooltip_text() for b in self.buttons()] == [
+            ":w", "u", "CTRL-R", ":set nu!"]
+        yield "can turn numbers on", lambda: self.vim_action("Number").get_enabled()
+        self.menu("Vim").popup()
+        yield "keys in the menu", lambda: self.rows().get("Write", (None,))[0] == ":w" and (
+            self.rows()["Yank" if self.vim_action("Yank") else "Quit"][0] in ('"+y', ":q"))
+        yield "first row marked", lambda: self.marked() == ["Quit"]
+        subprocess.run(["xdotool", "key", "Down"], check=True)
+        yield "arrow keys move the mark", lambda: self.marked() == ["Select All"]
+        self.rows()["Number"][1].emit("clicked")
+        yield "a click acts and closes the menu", lambda: not self.menu("Vim").get_active() and (
+            self.vim_action("Number").get_state().get_boolean() and self.vim_action("Number").get_enabled())
+        window.activate_action("win.command-palette", None)
+        yield "keys in the palette", lambda: isinstance(window.get_focus(), Gtk.Text) and any(
+            isinstance(w, Gtk.Label) and w.get_label() == ":noh" for w in walk(window))
+        window.get_visible_dialog().close()
+        yield "palette closed", lambda: window.get_visible_dialog() is None
         self.menu("Vim").popup()
         yield "open menu", lambda: self.menu("Vim").get_active()
         settings = Gio.Settings.new("io.github.mfat.flickterm")

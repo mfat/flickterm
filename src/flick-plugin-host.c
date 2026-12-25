@@ -605,6 +605,7 @@ host_terminal_notify (GtkWidget *terminal, const char *title, const char *body)
 static const FlicktermPluginHost host = {
   .watch_program = flick_program_watch,
   .add_program_command = flick_program_add_command,
+  .set_program_command_keys = flick_program_set_command_keys,
   .add_controls = host_add_controls,
   .add_start_button = host_add_start_button,
   .add_bar = host_add_bar,

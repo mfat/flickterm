@@ -50,7 +50,8 @@ In particular, never send an edit to a shell that has replaced an editor.
 Save, Close, Copy and Paste. Name a new one after its Vim command. Where Vim
 has no name for it, use the words of Vim's help or its graphical version's
 menus (Select All, Next Match). This goes for the menu, the bottom bar, the
-palette and the guide.
+palette and the guide. The keys shown beside them are Vim's defaults, written
+as in its help (CTRL-R).
 
 The [plugin](../../plugins/vimcontrols/vimcontrols.py) creates a temporary
 Unix socket for the foreground PID in the user's runtime directory on

@@ -54,6 +54,7 @@ typedef struct {
                           FlicktermProgramCallback, gpointer, GDestroyNotify);
   GSimpleAction *(* add_program_command) (FlicktermWindowAddin *, guint, const char *, const char *,
                                           gboolean, gboolean, FlicktermActionCallback, gpointer, GDestroyNotify);
+  void (* set_program_command_keys) (FlicktermWindowAddin *, GSimpleAction *, const char *);
 } FlicktermPluginHost;
 
 FLICKTERM_PLUGIN_API

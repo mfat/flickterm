@@ -34,7 +34,7 @@ typedef struct {
 typedef struct {
   Watch *watch;
   GSimpleAction *action;
-  char *label, *icon;
+  char *label, *icon, *keys;
   gboolean quick;
   FlicktermActionCallback callback;
   gpointer data;
@@ -56,6 +56,7 @@ command_free (gpointer data)
     command->destroy (command->data);
   g_free (command->label);
   g_free (command->icon);
+  g_free (command->keys);
   g_free (command);
 }
 
@@ -90,8 +91,15 @@ render (gpointer data)
   g_autoptr (GMenu) menu = g_menu_new ();
   g_autoptr (GtkWidget) buttons = g_object_ref_sink (gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6));
   const char *title = NULL;
+  gboolean with_keys = FALSE;
 
   programs->render = 0;
+  for (guint i = 0; i < programs->watches->len; i++)
+    {
+      Watch *watch = programs->watches->pdata[i];
+      for (guint j = 0; j < watch->commands->len; j++)
+        with_keys |= ((Command *) watch->commands->pdata[j])->keys != NULL;
+    }
   for (guint i = 0; i < programs->watches->len; i++)
     {
       Watch *watch = programs->watches->pdata[i];
@@ -105,7 +113,12 @@ render (gpointer data)
           Command *cmd = watch->commands->pdata[j];
           GAction *action = G_ACTION (cmd->action);
           g_autofree char *name = g_strconcat ("win.", g_action_get_name (action), NULL);
-          g_menu_append (section, cmd->label, name);
+          g_autoptr (GMenuItem) item = g_menu_item_new (cmd->label, name);
+          if (cmd->keys != NULL)
+            g_menu_item_set_attribute (item, "flick-keys", "s", cmd->keys);
+          if (with_keys)
+            g_menu_item_set_attribute (item, "custom", "s", name);   /* flick-window.c makes the row */
+          g_menu_append_item (section, item);
           if (!cmd->quick)
             continue;
           GtkWidget *button = g_action_get_state_type (action) != NULL ? gtk_toggle_button_new () : gtk_button_new ();
@@ -118,6 +131,7 @@ render (gpointer data)
             }
           else
             gtk_button_set_label (GTK_BUTTON (button), cmd->label);
+          gtk_widget_set_tooltip_text (button, cmd->keys);
           gtk_widget_add_css_class (button, "raised");
           gtk_widget_set_focus_on_click (button, FALSE);
           gtk_actionable_set_action_name (GTK_ACTIONABLE (button), name);
@@ -370,4 +384,28 @@ flick_program_add_command (FlicktermWindowAddin *addin, guint session, const cha
   if (destroy != NULL)
     destroy (data);
   return NULL;
+}
+
+void
+flick_program_set_command_keys (FlicktermWindowAddin *addin, GSimpleAction *action, const char *keys)
+{
+  GtkWindow *window = flickterm_window_addin_get_window (addin);
+  Programs *programs = window != NULL ? g_object_get_data (G_OBJECT (window), "flick-programs") : NULL;
+
+  for (guint i = 0; programs != NULL && i < programs->watches->len; i++)
+    {
+      Watch *watch = programs->watches->pdata[i];
+      for (guint j = 0; watch->addin == addin && j < watch->commands->len; j++)
+        {
+          Command *command = watch->commands->pdata[j];
+          if (command->action != action)
+            continue;
+          g_free (command->keys);
+          command->keys = keys != NULL && *keys != '\0' ? g_strdup (keys) : NULL;
+          /* For the palette. */
+          g_object_set_data_full (G_OBJECT (action), "flick-program-keys", g_strdup (command->keys), g_free);
+          queue_render (programs);
+          return;
+        }
+    }
 }

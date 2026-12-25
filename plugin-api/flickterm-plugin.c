@@ -222,6 +222,24 @@ flickterm_window_addin_add_program_command (FlicktermWindowAddin *self, guint se
 }
 
 /**
+ * flickterm_window_addin_set_program_command_keys:
+ * @self: a loaded addin
+ * @command: what flickterm_window_addin_add_program_command() returned
+ * @keys: (nullable): what to type in the program for the same, as its users
+ *   write it, such as ":w"
+ *
+ * Shown beside the command. Flickterm does not type or listen for it. Does
+ * nothing if the command is gone.
+ */
+void
+flickterm_window_addin_set_program_command_keys (FlicktermWindowAddin *self, GSimpleAction *command,
+                                                 const char *keys)
+{
+  g_return_if_fail (G_IS_SIMPLE_ACTION (command));
+  host->set_program_command_keys (self, command, keys);
+}
+
+/**
  * flickterm_window_addin_add_controls:
  * @self: a window addin
  * @button: a header button

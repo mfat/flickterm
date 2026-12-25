@@ -45,7 +45,7 @@ entry_of (GtkListBoxRow *row)
 }
 
 static void
-add (Palette *self, const char *title, const char *action, FlickPane *pane)
+add (Palette *self, const char *title, const char *action, const char *keys, FlickPane *pane)
 {
   Entry *entry = g_new0 (Entry, 1);
   GtkWidget *row = gtk_list_box_row_new ();
@@ -76,6 +76,12 @@ add (Palette *self, const char *title, const char *action, FlickPane *pane)
     }
   if (accel != NULL)
     gtk_box_append (GTK_BOX (box), gtk_shortcut_label_new (accel));
+  if (keys != NULL)   /* a program's own */
+    {
+      GtkWidget *hint = gtk_label_new (keys);
+      gtk_widget_add_css_class (hint, "dim-label");
+      gtk_box_append (GTK_BOX (box), hint);
+    }
   gtk_widget_set_margin_top (box, 8);
   gtk_widget_set_margin_bottom (box, 8);
   gtk_list_box_row_set_child (GTK_LIST_BOX_ROW (row), box);
@@ -138,7 +144,7 @@ fill (Palette *self)
             if (p->data != active)
               {
                 const char *title = flick_pane_get_title (p->data);
-                add (self, title != NULL ? title : "Flickterm", NULL, p->data);
+                add (self, title != NULL ? title : "Flickterm", NULL, NULL, p->data);
               }
         }
     }
@@ -146,7 +152,7 @@ fill (Palette *self)
   for (gsize i = 0; i < n; i++)
     if (flick_shortcuts_is_used (i) && table[i].title != NULL && has_action (self->window, table[i].action)
         && applies (table[i].action, g_list_length (panes), adw_tab_view_get_n_pages (view), selection))
-      add (self, _(table[i].title), table[i].action, NULL);
+      add (self, _(table[i].title), table[i].action, NULL, NULL);
 
   g_auto (GStrv) actions = g_action_group_list_actions (G_ACTION_GROUP (self->window));
   for (guint i = 0; actions[i] != NULL; i++)
@@ -156,7 +162,7 @@ fill (Palette *self)
         const char *title = g_object_get_data (G_OBJECT (action), "flick-program-title");
         g_autofree char *name = g_strconcat ("win.", actions[i], NULL);
         if (title != NULL && g_action_get_enabled (action))
-          add (self, title, name, NULL);
+          add (self, title, name, g_object_get_data (G_OBJECT (action), "flick-program-keys"), NULL);
       }
 
   g_autoptr (GPtrArray) profiles = flick_profiles_load (flick_application_get_settings (FLICK_APPLICATION (app)));
@@ -165,13 +171,13 @@ fill (Palette *self)
       const FlickProfile *p = profiles->pdata[i];
       g_autofree char *title = g_strdup_printf (_("New Tab with “%s”"), p->name);
       g_autofree char *action = g_action_print_detailed_name ("win.new-tab-profile", g_variant_new_string (p->id));
-      add (self, title, action, NULL);
+      add (self, title, action, NULL, NULL);
     }
-  add (self, _("Follow System Style"), "app.color-scheme::default", NULL);
-  add (self, _("Light Style"), "app.color-scheme::light", NULL);
-  add (self, _("Dark Style"), "app.color-scheme::dark", NULL);
-  add (self, _("Close Window"), "win.close", NULL);
-  add (self, _("About Flickterm"), "app.about", NULL);
+  add (self, _("Follow System Style"), "app.color-scheme::default", NULL, NULL);
+  add (self, _("Light Style"), "app.color-scheme::light", NULL, NULL);
+  add (self, _("Dark Style"), "app.color-scheme::dark", NULL, NULL);
+  add (self, _("Close Window"), "win.close", NULL, NULL);
+  add (self, _("About Flickterm"), "app.about", NULL, NULL);
 }
 
 /* Search. */
