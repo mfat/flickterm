@@ -229,6 +229,23 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         last = self.views()[-1]
         yield "at home, as that shell does not say where it is", \
             lambda: last.left_pane.backend.is_remote and last.left_pane.current_path == given["home"]
+        # Servers that report their folder as if it were on this computer.
+        for name, uri, folder in (
+                ("without a name", "file://" + given["folder"].replace(" ", "%20"), given["folder"]),
+                ("with this computer's name", f"file://{GLib.get_host_name()}" + given["other"].replace(" ", "%20")
+                 .replace("'", "%27").replace("$", "%24"), given["other"]),
+                ("that is not there", "file:///no/such/folder", given["home"])):
+            Flickterm.terminal_focus(second)
+            octal = "".join(f"\\{ord(c):03o}" for c in f"\033]7;{uri}\033\\")
+            Flickterm.terminal_run_command(second, f"printf '{octal}'")
+            yield f"a folder {name} is reported", lambda: second.get_property("current-directory-uri") == uri
+            before = self.views()
+            self.go(fm + "open-tab")
+            yield f"a folder {name}: it connects", asked
+            log_in()
+            opened = [v for v in self.views() if v not in before][0]
+            yield f"a folder {name}: it opens " + ("there" if folder != given["home"] else "at home instead"), \
+                lambda: opened.left_pane.backend.is_remote and opened.left_pane.current_path == folder
         Flickterm.terminal_close(second)
 
         # A command line that cannot be read.

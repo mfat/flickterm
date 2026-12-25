@@ -26,16 +26,24 @@ PLACES = (
 _view_class = None
 
 
-def server_folder(terminal):
+def server_folder(terminal, ssh):
     """The folder the server's shell reports, if it does; else its home."""
-    uri = urlsplit(terminal.get_property("current-directory-uri") or "")
-    host = (uri.hostname or "").lower()
-    here = GLib.get_host_name().lower()
-    # From this computer: the shell ssh was started in.
-    if uri.scheme != "file" or host in ("", "localhost", here, here.split(".")[0]):
+    reported = terminal.get_property("current-directory-uri") or ""
+    if reported.startswith("/"):   # some shells send the path alone
+        host, path = "", reported
+    else:
+        uri = urlsplit(reported)
+        if uri.scheme != "file":
+            return "~"
+        host, path = (uri.hostname or "").lower(), unquote(uri.path)
+    if not path.startswith("/"):
         return "~"
-    path = unquote(uri.path)
-    return path if path.startswith("/") else "~"
+    here = GLib.get_host_name().lower()
+    # Many servers give no name, or "localhost", or have this computer's. The
+    # last report from here is the folder that ssh was started in.
+    if host in ("", "localhost", here, here.split(".")[0]) and os.path.realpath(path) == os.path.realpath(ssh.folder):
+        return "~"
+    return path
 
 
 def target_of(ssh):
@@ -66,9 +74,27 @@ def view_class():
         settings.set("dual_pane", False)
     use_settings(settings)
 
+    class Server(SftpBackend):
+        """The terminal's server. The folder to start in is only what the
+        terminal said: it can be another server's, further on."""
+
+        def __init__(self, target, start, **options):
+            super().__init__(target, **options)
+            self.start = start
+
+        def normalize(self, path):
+            if path == self.start:
+                self.start = None
+                try:
+                    self.client.stat(path.rstrip("/") + "/.")   # fails unless it is a folder
+                except OSError:
+                    path = "~"
+            return super().normalize(path)
+
     class View(FileManagerView):
         def __init__(self, folder, open_terminal, busy_changed, ssh=None, server_folder="~"):
             self.ssh, self.target = ssh, target_of(ssh) if ssh else None
+            self.start = server_folder
             here = Location(path=folder)
             super().__init__(left=Location(path=server_folder, target=self.target) if ssh else here, right=here,
                              connection_factory=self.connection,
@@ -91,7 +117,7 @@ def view_class():
             if not self.is_terminals(target):
                 return SftpBackend(target)
             ssh = self.ssh
-            return SftpBackend(target, connector=lambda env: mfatsftp.from_command(
+            return Server(target, self.start, connector=lambda env: mfatsftp.from_command(
                 ssh.files(), env={**env, **ssh.environment}))
 
         def do_grab_focus(self):
@@ -173,7 +199,7 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
     def show(self, place, terminal, ssh=None):
         folder = (Flickterm.terminal_get_directory(terminal) if terminal else None) or os.path.expanduser("~")
         view = view_class()(folder, self.open_terminal, self.busy_changed, ssh,
-                            server_folder(terminal) if ssh else "~")
+                            server_folder(terminal, ssh) if ssh else "~")
         title = f"{TITLE}: {view.target.display_name}" if ssh else TITLE
         self.views.append(view)
         if place == Flickterm.Place.TAB:
