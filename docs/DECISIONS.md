@@ -165,6 +165,15 @@ update this file when one is made.
   Folders does and does not need it: a copy of its code, as plugins cannot
   share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders.
+- **File Manager** is a plugin, off by default, on native Linux: mfatfm in a
+  tab, beside the terminal or under it, with one pane unless the user turns on
+  two. mfatfm and mfatsftp are copied in from their commits
+  (`scripts/update-mfatfm.py`), as no distribution has them. They are loaded
+  at the first use, not at the start.
+- **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
+  terminal stays the active one while the keyboard is in such a widget. When
+  its last terminal ends the widget becomes a tab, so that `exit` does not
+  stop a copy. The session does not restore it.
 - **Plugin catalog**: `catalog/` in this repository (docs/PLUGIN-CATALOG.md),
   Python only so that what is reviewed is what runs; an index with SHA-256
   sums, read over HTTPS only when the user presses Browse Plugins. Through

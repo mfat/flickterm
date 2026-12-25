@@ -153,6 +153,32 @@ plugins. You can turn each one off in Preferences > Plugins.
   or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
   the bar. Input goes to whichever program is running in each terminal.
 
+## File manager
+
+On native Linux, turn on **File Manager** in Preferences > Plugins. Three
+commands then open the terminal's folder in a file manager. They are in the
+right-click menu of a terminal and in the command palette, and you can give
+them keys in Preferences > Shortcuts:
+
+- **Open File Manager in New Tab**
+- **Open File Manager Beside Terminal**
+- **Open File Manager Under Terminal**
+
+It shows one pane. Press F3, or choose Two Panes from its view menu, for two:
+it then opens that way until you change it back.
+
+- Beside or under a terminal it is like any other split: drag the divider,
+  move to it with Ctrl+Alt+Arrow, or let it fill the tab. Close it with the
+  button in its header, or with Ctrl+Shift+W while it has the keyboard.
+- If the last terminal beside it ends, it stays open as a tab.
+- Open in Terminal, in its right-click menu, opens a new tab in that folder.
+- It can also show the files on a server: press Ctrl+K in it. In a terminal
+  connected with ssh, it opens the folder on this computer.
+- Flickterm asks before closing it while files are being copied.
+
+It is [mfatfm](https://github.com/mfat/mfatfm), which comes with the plugin.
+The Flatpak does not have it.
+
 ## Plugins
 
 Plugins go in `~/.local/share/flickterm/plugins`, or

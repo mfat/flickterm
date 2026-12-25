@@ -32,6 +32,11 @@ License: Expat
  libghostty-vt, built by gtkghostty's CI from Ghostty's release; its
  licence and third-party notices are installed with it.
 
+Files: plugins/filemanager/mfatsftp/*
+Copyright: 2026 Mehdi
+License: Expat
+ See plugins/filemanager/mfatsftp/LICENSE.
+
 Files: data/protocols/kde-slide.xml
 Copyright: 2015 Martin Gräßlin
            2015 Marco Martin

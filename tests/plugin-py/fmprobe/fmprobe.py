@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""For tests/file_manager.py: opens the File Manager plugin in each place
+through its commands, looks at what is there, and closes it every way."""
+
+import os
+import time
+
+import gi
+
+gi.require_version("Adw", "1")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Flickterm", "1")
+from gi.repository import Adw, Flickterm, GLib, GObject, Gtk  # noqa: E402
+
+DIR = os.environ["PROBE_DIR"]
+
+
+def say(text):
+    print(f"probe {text}", flush=True)
+
+
+def find(widget, name):
+    """The widgets of a type, by its name, below @widget."""
+    found = [widget] if type(widget).__name__ == name or widget.get_css_name() == name else []
+    child = widget.get_first_child()
+    while child is not None:
+        found += find(child, name)
+        child = child.get_next_sibling()
+    return found
+
+
+class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
+    started = False
+
+    def do_load(self, window):
+        self.window, self.closed = window, []
+        if not ProbeAddin.started:
+            ProbeAddin.started = True
+            self.steps = self.run()
+            self.condition = next(self.steps)
+            self.deadline = time.monotonic() + 10
+            GLib.timeout_add(20, self.tick)
+
+    def do_tab_closed(self, window, widget):
+        self.closed.append(widget)
+
+    def tick(self):
+        name, met = self.condition
+        try:
+            ok = bool(met())
+            if not ok and time.monotonic() < self.deadline:
+                return GLib.SOURCE_CONTINUE
+            say(f"{'ok' if ok else 'FAIL'}: {name}")
+            self.condition = next(self.steps)
+        except StopIteration:
+            say("done")
+            return GLib.SOURCE_REMOVE
+        except Exception as error:
+            say(f"FAIL: after {name}: {error!r}")
+            say("done")
+            return GLib.SOURCE_REMOVE
+        self.deadline = time.monotonic() + 10
+        return GLib.SOURCE_CONTINUE
+
+    def views(self):
+        return find(self.window, "View")
+
+    def go(self, action, value=None):
+        self.window.activate_action(f"win.{action}", value)
+
+    def answer(self, response):
+        dialog = self.window.get_visible_dialog()
+        dialog.set_close_response(response)
+        dialog.force_close() if response == "close" else dialog.close()
+
+    def shows_folder(self, view):
+        return view.left_pane.current_path == DIR and "inside.txt" in [e.name for e in view.left_pane._entries]
+
+    def split(self, view):
+        return view.get_ancestor(Gtk.Paned)
+
+    def run(self):
+        window, fm = self.window, "plugin.filemanager."
+        active = lambda: Flickterm.window_get_active_terminal(window)   # noqa: E731
+        focus = lambda: window.get_focus()   # noqa: E731
+        yield "a terminal in the folder", lambda: active() and Flickterm.window_get_active_directory(window) == DIR
+        first = active()
+        tabs = first.get_ancestor(Adw.TabView)
+
+        if os.environ.get("PROBE_QUIT"):
+            self.go(fm + "open-beside")
+            yield "it is open when flickterm quits", lambda: len(self.views()) == 1 and self.shows_folder(self.views()[0])
+            say("done")
+            self.window.activate_action("app.quit", None)
+            return
+
+        for name, orientation in (("beside", Gtk.Orientation.HORIZONTAL), ("under", Gtk.Orientation.VERTICAL)):
+            self.go(fm + "open-" + name)
+            yield f"{name}: it opens in the terminal's tab", lambda: len(self.views()) == 1 and tabs.get_n_pages() == 1
+            view = self.views()[0]
+            yield f"{name}: on that side", lambda: self.split(view).get_orientation() == orientation \
+                and view.is_ancestor(self.split(view).get_end_child()) \
+                and first.is_ancestor(self.split(view).get_start_child())
+            yield f"{name}: with the terminal's folder", lambda: self.shows_folder(view)
+            yield f"{name}: one pane", lambda: view.left_pane.get_mapped() and not view.right_pane.get_mapped()
+            yield f"{name}: it has the keyboard", lambda: focus() is not None and focus().is_ancestor(view)
+            yield f"{name}: the terminal is still the active one", lambda: active() == first
+            print(f"probe shown {name}", flush=True)
+            yield f"{name}: the picture is taken", lambda: os.path.exists(os.path.join(DIR, "..", f"seen-{name}"))
+            self.go("focus", GLib.Variant("s", "left" if name == "beside" else "up"))
+            yield f"{name}: the keyboard moves to the terminal", lambda: focus() == first
+            self.go("focus", GLib.Variant("s", "right" if name == "beside" else "down"))
+            yield f"{name}: and back", lambda: focus().is_ancestor(view)
+            self.go("zoom-pane")
+            yield f"{name}: it can fill the tab", lambda: view.get_mapped() and not first.get_mapped()
+            self.go("zoom-pane")
+            yield f"{name}: and go back", lambda: view.get_mapped() and first.get_mapped()
+            self.go("close-pane")
+            yield f"{name}: the close command closes it, not the terminal", \
+                lambda: not self.views() and first.get_mapped() and focus() == first
+
+        self.go(fm + "open-tab")
+        yield "tab: it opens in one", lambda: len(self.views()) == 1 and tabs.get_n_pages() == 2
+        view = self.views()[0]
+        yield "tab: with the terminal's folder", lambda: self.shows_folder(view)
+        yield "tab: one pane", lambda: view.left_pane.get_mapped() and not view.right_pane.get_mapped()
+        yield "tab: it has the keyboard", lambda: focus().is_ancestor(view)
+        view._open_terminal(view.left_pane, DIR)
+        yield "its Open in Terminal opens one here", lambda: tabs.get_n_pages() == 3 and active() not in (None, first) \
+            and Flickterm.window_get_active_directory(window) == DIR
+        Flickterm.terminal_close(active())
+        yield "which closes", lambda: tabs.get_n_pages() == 2
+        tabs.close_page(tabs.get_page(view))
+        yield "tab: it closes", lambda: tabs.get_n_pages() == 1 and view._closing
+
+        # At work: asked about first.
+        self.go(fm + "open-beside")
+        yield "it opens again", lambda: len(self.views()) == 1 and self.shows_folder(self.views()[0])
+        view = self.views()[0]
+        from mfatfm.operations import Operation
+        copy = Operation("Copying", 1)
+        view.operations_button.add(copy)
+        self.go("close-pane")
+        yield "while it copies, closing asks", lambda: window.get_visible_dialog() is not None
+        window.get_visible_dialog().close()
+        yield "and Cancel keeps it", lambda: window.get_visible_dialog() is None and self.views() == [view]
+        tabs.close_page(tabs.get_page(self.tab_child(view)))
+        yield "closing the tab asks too", lambda: window.get_visible_dialog() is not None
+        window.get_visible_dialog().close()
+        yield "and keeps it too", lambda: window.get_visible_dialog() is None and tabs.get_n_pages() == 1
+
+        # The terminal ends, the copy does not.
+        Flickterm.terminal_run_command(first, "exit")
+        yield "the terminal ends: it becomes a tab", lambda: tabs.get_n_pages() == 1 and self.tab_child(view) is None \
+            and active() is None and view.get_mapped()
+        yield "still at work", lambda: not view._closing and view.has_running_operations()
+        yield "with the keyboard", lambda: focus() is not None and focus().is_ancestor(view)
+        copy.finish(Operation.DONE)
+        self.go(fm + "open-beside")
+        yield "without a terminal to go beside, it opens in a tab", lambda: tabs.get_n_pages() == 2
+        self.go("new-tab")
+        yield "a terminal again", lambda: active() is not None
+        for page in [tabs.get_page(v) for v in self.views()]:
+            tabs.close_page(page)
+        yield "done, it closes without a question", lambda: not self.views() and window.get_visible_dialog() is None
+
+        # The plugin's own way, and what is left for Flickterm to take back.
+        label = Gtk.Label(label="Notes", focusable=True)
+        self.add_split(label, "Notes", Flickterm.Place.SPLIT_DOWN)
+        yield "a plugin removes its split", lambda: Flickterm.window_remove_tab(window, label) and label.get_root() is None
+        yield "and is not told", lambda: self.closed == []
+        self.add_split(label, "Notes", Flickterm.Place.SPLIT_DOWN)
+        self.go("close-pane")
+        yield "but is told when the user does", lambda: self.closed == [label]
+        self.go(fm + "open-beside")
+        yield "one is left open", lambda: len(self.views()) == 1 and self.shows_folder(self.views()[0])
+
+    def tab_child(self, view):
+        return view.get_ancestor(GObject.type_from_name("FlickTab"))

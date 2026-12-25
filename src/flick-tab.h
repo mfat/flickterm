@@ -3,6 +3,7 @@
 
 #include <adwaita.h>
 
+#include "flick-guest.h"
 #include "flick-pane.h"
 
 G_BEGIN_DECLS
@@ -17,7 +18,9 @@ typedef enum {
 } FlickSplit;
 
 /* A tab: panes in a binary tree of GtkPaned, the widget tree being the split
- * tree. A pane whose program exits is removed; the tab emits "empty" when
+ * tree. Plugins' widgets can be among them (FlickGuest). The active pane
+ * stays the active one while the keyboard is in a guest: it is what the
+ * terminal commands act on. "empty" can leave guests behind, to take out. A pane whose program exits is removed; the tab emits "empty" when
  * its last pane is gone, "typed" when the user types into any of them,
  * "active-changed" when another pane (or none) is the active one,
  * "panes-changed" when one has come or gone.
@@ -36,6 +39,19 @@ void        flick_tab_split            (FlickTab        *self,
 void        flick_tab_remove_pane      (FlickTab        *self,
                                         FlickPane       *pane);
 
+/* The same with a plugin's widget: next to the active pane, with the
+ * keyboard in it. */
+void        flick_tab_add_guest        (FlickTab        *self,
+                                        FlickGuest      *guest,
+                                        FlickSplit       split);
+void        flick_tab_remove_guest     (FlickTab        *self,
+                                        FlickGuest      *guest);
+GList      *flick_tab_get_guests       (FlickTab        *self);   /* (transfer container) */
+/* The guest that had the keyboard last, or NULL if a pane did. */
+FlickGuest *flick_tab_get_current_guest (FlickTab       *self);
+/* Panes and guests. */
+guint       flick_tab_count_parts      (FlickTab        *self);
+
 void        flick_tab_focus_direction  (FlickTab        *self,
                                         GtkDirectionType direction);
 void        flick_tab_resize           (FlickTab        *self,
@@ -46,6 +62,8 @@ void        flick_tab_toggle_zoom      (FlickTab        *self);
 /* Maximize @pane (making it active), or restore if one is maximized. */
 void        flick_tab_zoom_pane        (FlickTab        *self,
                                         FlickPane       *pane);
+void        flick_tab_zoom_guest       (FlickTab        *self,
+                                        FlickGuest      *guest);
 /* Take @pane out of the tree with its program still running, to put it
  * elsewhere. (transfer full) */
 FlickPane  *flick_tab_take_pane        (FlickTab        *self,

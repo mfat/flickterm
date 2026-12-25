@@ -24,4 +24,7 @@ FlicktermWindowAddin *flick_plugin_host_enter (FlicktermWindowAddin *addin);
 /* The addin that added @widget, or NULL; it is no longer its. */
 FlicktermWindowAddin *flick_plugin_host_forget (GtkWidget *widget);
 
+/* What closing @widget would stop, in its addin's words, or NULL. */
+const char *flick_plugin_host_get_busy (GtkWidget *widget);
+
 G_END_DECLS

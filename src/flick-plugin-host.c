@@ -229,6 +229,30 @@ host_add_tab (GtkWindow *window, FlicktermWindowAddin *owner, GtkWidget *widget,
   flick_window_add_widget_tab (FLICK_WINDOW (window), widget, title);
 }
 
+static void
+host_add_split (FlicktermWindowAddin *owner, GtkWidget *widget, const char *title, FlicktermPlace place)
+{
+  own (owner, widget);
+  flick_window_add_widget_split (owned_by (owner)->window, widget, title, place);
+}
+
+#define BUSY "flick-busy"
+
+static void
+host_set_busy (FlicktermWindowAddin *owner, GtkWidget *widget, const char *message)
+{
+  if (g_object_get_qdata (G_OBJECT (widget), owner_quark) == owner)
+    g_object_set_data_full (G_OBJECT (widget), BUSY, g_strdup (message), g_free);
+}
+
+/* Not once its addin has given it up, or is being unloaded. */
+const char *
+flick_plugin_host_get_busy (GtkWidget *widget)
+{
+  return owner_quark != 0 && g_object_get_qdata (G_OBJECT (widget), owner_quark) != NULL
+         ? g_object_get_data (G_OBJECT (widget), BUSY) : NULL;
+}
+
 static gboolean
 host_remove_tab (GtkWidget *widget)
 {
@@ -613,6 +637,8 @@ static const FlicktermPluginHost host = {
   .remove_panel = host_remove_panel,
   .show_panel = host_show_panel,
   .add_tab = host_add_tab,
+  .add_split = host_add_split,
+  .set_busy = host_set_busy,
   .remove_tab = host_remove_tab,
   .get_active_terminal = host_get_active_terminal,
   .list_terminals = host_list_terminals,

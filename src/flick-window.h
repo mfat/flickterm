@@ -4,6 +4,7 @@
 #include <adwaita.h>
 
 #include "flick-application.h"
+#include "flick-guest.h"
 #include "flick-pane.h"
 #include "flickterm-plugin.h"
 
@@ -83,6 +84,12 @@ FlickPane   *flick_window_open_pane      (FlickWindow            *self,
                                           const FlickProfile     *profile);
 /* Close the tab of a widget given to flick_window_add_widget_tab(), in
  * whichever window it is now. FALSE if it is in none. */
+/* The same beside or under the active terminal; a tab if there is none.
+ * flick_window_remove_widget_tab() is for both. */
+void         flick_window_add_widget_split  (FlickWindow         *self,
+                                             GtkWidget           *widget,
+                                             const char          *title,
+                                             FlicktermPlace       place);
 gboolean     flick_window_remove_widget_tab (GtkWidget           *widget);
 GList       *flick_window_get_panes      (FlickWindow            *self);   /* (transfer container) */
 /* Signals: "panes-changed" when a pane has come or gone, and with it or not
@@ -107,6 +114,10 @@ void         flick_window_set_slide       (FlickWindow           *self,
                                            double                 part);
 
 /* For a pane's own header buttons. */
+void         flick_window_close_guest (FlickWindow *self,
+                                       FlickGuest  *guest);
+void         flick_window_zoom_guest  (FlickWindow *self,
+                                       FlickGuest  *guest);
 void         flick_window_close_pane (FlickWindow *self,
                                       FlickPane   *pane);
 void         flick_window_zoom_pane  (FlickWindow *self,

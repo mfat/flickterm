@@ -327,6 +327,47 @@ flickterm_window_addin_add_tab (FlicktermWindowAddin *self, GtkWidget *widget, c
 }
 
 /**
+ * flickterm_window_addin_add_split:
+ * @self: a loaded addin
+ * @widget: what to show
+ * @title: its title
+ * @place: %FLICKTERM_PLACE_SPLIT_RIGHT or %FLICKTERM_PLACE_SPLIT_DOWN
+ *
+ * Shows @widget beside or under the active terminal, and gives it the
+ * keyboard; in a tab if there is no active terminal. If the last terminal
+ * beside it ends, it becomes a tab. In all else it is as a tab of the
+ * addin's: tab_closed tells when the user closes it, and
+ * flickterm_window_remove_tab() removes it.
+ */
+void
+flickterm_window_addin_add_split (FlicktermWindowAddin *self, GtkWidget *widget, const char *title,
+                                  FlicktermPlace place)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (GTK_IS_WIDGET (widget) && gtk_widget_get_parent (widget) == NULL);
+  g_return_if_fail (title != NULL);
+  host->add_split (self, widget, title, place);
+}
+
+/**
+ * flickterm_window_addin_set_busy:
+ * @self: a loaded addin
+ * @widget: a tab or split of the addin's
+ * @message: (nullable): what closing it now would stop, as a sentence for
+ *   the user; %NULL once it is done
+ *
+ * While there is a message, the user is asked before @widget closes, as
+ * with a terminal that runs a program.
+ */
+void
+flickterm_window_addin_set_busy (FlicktermWindowAddin *self, GtkWidget *widget, const char *message)
+{
+  g_return_if_fail (flickterm_window_addin_get_window (self) != NULL);
+  g_return_if_fail (GTK_IS_WIDGET (widget));
+  host->set_busy (self, widget, message);
+}
+
+/**
  * flickterm_window_addin_add_action:
  * @self: a loaded addin
  * @name: its name: letters, digits and "-", unique in the plugin

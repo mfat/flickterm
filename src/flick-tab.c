@@ -6,7 +6,8 @@ struct _FlickTab
   AdwBin parent_instance;
 
   FlickPane *active;   /* not a reference: the tree holds the panes */
-  FlickPane *zoomed;   /* shown alone, or NULL */
+  FlickGuest *guest;   /* had the keyboard last, or NULL: a pane did */
+  GtkWidget *zoomed;   /* the pane or guest shown alone, or NULL */
 };
 
 G_DEFINE_FINAL_TYPE (FlickTab, flick_tab, ADW_TYPE_BIN)
@@ -17,13 +18,17 @@ static GParamSpec *properties[N_PROPS];
 enum { SIGNAL_EMPTY, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, SIGNAL_ACTIVE, SIGNAL_PANES, N_SIGNALS };
 static guint signals[N_SIGNALS];
 
-/* Tree helpers. A node is a FlickPane (leaf) or a GtkPaned (split). */
+/* Tree helpers. A node is a FlickPane or FlickGuest (leaf) or a GtkPaned
+ * (split). */
 
 static FlickPane *
 first_pane (GtkWidget *node)
 {
-  while (GTK_IS_PANED (node))
-    node = gtk_paned_get_start_child (GTK_PANED (node));
+  if (GTK_IS_PANED (node))
+    {
+      FlickPane *pane = first_pane (gtk_paned_get_start_child (GTK_PANED (node)));
+      return pane != NULL ? pane : first_pane (gtk_paned_get_end_child (GTK_PANED (node)));
+    }
   return FLICK_IS_PANE (node) ? FLICK_PANE (node) : NULL;
 }
 
@@ -33,19 +38,19 @@ count_panes (GtkWidget *node)
   if (GTK_IS_PANED (node))
     return count_panes (gtk_paned_get_start_child (GTK_PANED (node)))
            + count_panes (gtk_paned_get_end_child (GTK_PANED (node)));
-  return FLICK_IS_PANE (node) ? 1 : 0;
+  return node != NULL ? 1 : 0;
 }
 
 static void
-collect_panes (GtkWidget *node, GList **panes)
+collect (GtkWidget *node, GType type, GList **found)
 {
   if (GTK_IS_PANED (node))
     {
-      collect_panes (gtk_paned_get_start_child (GTK_PANED (node)), panes);
-      collect_panes (gtk_paned_get_end_child (GTK_PANED (node)), panes);
+      collect (gtk_paned_get_start_child (GTK_PANED (node)), type, found);
+      collect (gtk_paned_get_end_child (GTK_PANED (node)), type, found);
     }
-  else if (FLICK_IS_PANE (node))
-    *panes = g_list_append (*panes, node);
+  else if (node != NULL && G_TYPE_CHECK_INSTANCE_TYPE (node, type))
+    *found = g_list_append (*found, node);
 }
 
 static void
@@ -73,16 +78,26 @@ replace_node (FlickTab *self, GtkWidget *old, GtkWidget *child)
     gtk_paned_set_end_child (GTK_PANED (parent), child);
 }
 
+/* What has the keyboard when the tab has it. */
+static GtkWidget *
+current_leaf (FlickTab *self)
+{
+  return self->guest != NULL ? GTK_WIDGET (self->guest) : GTK_WIDGET (self->active);
+}
+
 /* Headers while split, dimming for the inactive panes, the zoom icon. */
 static void
 update_panes (FlickTab *self)
 {
   g_autoptr (GList) panes = flick_tab_get_panes (self);
-  gboolean split = panes != NULL && panes->next != NULL;
+  g_autoptr (GList) guests = flick_tab_get_guests (self);
+  gboolean split = flick_tab_count_parts (self) > 1;
 
   for (GList *l = panes; l != NULL; l = l->next)
-    flick_pane_set_split_state (l->data, split, l->data == self->active,
+    flick_pane_set_split_state (l->data, split, l->data == current_leaf (self),
                                 self->zoomed != NULL && l->data == self->zoomed);
+  for (GList *l = guests; l != NULL; l = l->next)
+    flick_guest_set_state (l->data, l->data == self->guest, l->data == self->zoomed);
 }
 
 /* Widgets that hold the keyboard focus must not be moved between splits:
@@ -112,8 +127,22 @@ set_active (FlickTab *self, FlickPane *pane)
 /* Pane signals. */
 
 static void
+on_guest_focus (FlickGuest *guest, FlickTab *self)
+{
+  if (self->guest == guest)
+    return;
+  self->guest = guest;
+  update_panes (self);
+}
+
+static void
 on_pane_focus (FlickPane *pane, FlickTab *self)
 {
+  if (self->guest != NULL)
+    {
+      self->guest = NULL;
+      update_panes (self);
+    }
   set_active (self, pane);
 }
 
@@ -248,7 +277,7 @@ static gboolean
 flick_tab_grab_focus (GtkWidget *widget)
 {
   FlickTab *self = FLICK_TAB (widget);
-  return self->active != NULL && gtk_widget_grab_focus (GTK_WIDGET (self->active));
+  return current_leaf (self) != NULL && gtk_widget_grab_focus (current_leaf (self));
 }
 
 static void
@@ -314,8 +343,28 @@ GList *
 flick_tab_get_panes (FlickTab *self)
 {
   GList *panes = NULL;
-  collect_panes (adw_bin_get_child (ADW_BIN (self)), &panes);
+  collect (adw_bin_get_child (ADW_BIN (self)), FLICK_TYPE_PANE, &panes);
   return panes;
+}
+
+GList *
+flick_tab_get_guests (FlickTab *self)
+{
+  GList *guests = NULL;
+  collect (adw_bin_get_child (ADW_BIN (self)), FLICK_TYPE_GUEST, &guests);
+  return guests;
+}
+
+FlickGuest *
+flick_tab_get_current_guest (FlickTab *self)
+{
+  return self->guest;
+}
+
+guint
+flick_tab_count_parts (FlickTab *self)
+{
+  return count_panes (adw_bin_get_child (ADW_BIN (self)));
 }
 
 gboolean
@@ -335,12 +384,12 @@ flick_tab_toggle_zoom (FlickTab *self)
       if (root != NULL)
         show_all (root);
     }
-  else if (self->active != NULL && GTK_IS_PANED (root))
+  else if (current_leaf (self) != NULL && GTK_IS_PANED (root))
     {
       /* Hide the other side at every split above the pane: a GtkPaned with
        * one child hidden gives the other all the room. */
-      self->zoomed = self->active;
-      for (GtkWidget *node = GTK_WIDGET (self->active); node != root;)
+      self->zoomed = current_leaf (self);
+      for (GtkWidget *node = self->zoomed; node != root;)
         {
           GtkWidget *parent = gtk_widget_get_parent (node);
           GtkWidget *start = gtk_paned_get_start_child (GTK_PANED (parent));
@@ -349,8 +398,8 @@ flick_tab_toggle_zoom (FlickTab *self)
         }
     }
   update_panes (self);
-  if (self->active != NULL)
-    gtk_widget_grab_focus (GTK_WIDGET (self->active));
+  if (current_leaf (self) != NULL)
+    gtk_widget_grab_focus (current_leaf (self));
 }
 
 void
@@ -358,14 +407,25 @@ flick_tab_zoom_pane (FlickTab  *self,
                      FlickPane *pane)
 {
   if (self->zoomed == NULL)
-    set_active (self, pane);
+    {
+      self->guest = NULL;
+      set_active (self, pane);
+    }
   flick_tab_toggle_zoom (self);
 }
 
 void
-flick_tab_split (FlickTab   *self,
-                 FlickPane  *pane,
-                 FlickSplit  split)
+flick_tab_zoom_guest (FlickTab   *self,
+                      FlickGuest *guest)
+{
+  if (self->zoomed == NULL)
+    self->guest = guest;
+  flick_tab_toggle_zoom (self);
+}
+
+/* Put @leaf next to the active pane. */
+static void
+insert_leaf (FlickTab *self, GtkWidget *leaf, FlickSplit split)
 {
   GtkWidget *target = GTK_WIDGET (self->active);
   GtkOrientation orientation;
@@ -384,9 +444,31 @@ flick_tab_split (FlickTab   *self,
   g_object_ref (target);
   replace_node (self, target, paned);
   gtk_paned_set_start_child (GTK_PANED (paned), target);
-  gtk_paned_set_end_child (GTK_PANED (paned), GTK_WIDGET (pane));
+  gtk_paned_set_end_child (GTK_PANED (paned), leaf);
   g_object_unref (target);
+}
 
+void
+flick_tab_add_guest (FlickTab   *self,
+                     FlickGuest *guest,
+                     FlickSplit  split)
+{
+  g_return_if_fail (self->active != NULL);
+  insert_leaf (self, GTK_WIDGET (guest), split);
+  g_signal_connect (guest, "focus-entered", G_CALLBACK (on_guest_focus), self);
+  self->guest = guest;
+  update_panes (self);
+  gtk_widget_grab_focus (GTK_WIDGET (guest));
+}
+
+void
+flick_tab_split (FlickTab   *self,
+                 FlickPane  *pane,
+                 FlickSplit  split)
+{
+  g_return_if_fail (self->active != NULL);
+  insert_leaf (self, GTK_WIDGET (pane), split);
+  self->guest = NULL;
   adopt (self, pane);
   g_signal_emit (self, signals[SIGNAL_PANES], 0);
   set_active (self, pane);
@@ -394,19 +476,13 @@ flick_tab_split (FlickTab   *self,
   gtk_widget_grab_focus (GTK_WIDGET (pane));
 }
 
-void
-flick_tab_remove_pane (FlickTab  *self,
-                       FlickPane *pane)
+/* Take @node out of the tree. Returns a pane to go on with: from the other
+ * side of its split if there is one there. */
+static FlickPane *
+remove_leaf (FlickTab *self, GtkWidget *node)
 {
-  GtkWidget *node = GTK_WIDGET (pane);
   GtkWidget *parent = gtk_widget_get_parent (node);
   FlickPane *next = NULL;
-
-  g_return_if_fail (parent != NULL);
-  if (self->zoomed != NULL)
-    flick_tab_toggle_zoom (self);
-  g_signal_handlers_disconnect_by_data (pane, self);
-  g_signal_emit (self, signals[SIGNAL_PANES], 0);
 
   if (parent == GTK_WIDGET (self))
     adw_bin_set_child (ADW_BIN (self), NULL);
@@ -424,6 +500,37 @@ flick_tab_remove_pane (FlickTab  *self,
       next = first_pane (sibling);
       g_object_unref (sibling);
     }
+  return next != NULL ? next : first_pane (adw_bin_get_child (ADW_BIN (self)));
+}
+
+void
+flick_tab_remove_guest (FlickTab   *self,
+                        FlickGuest *guest)
+{
+  g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (guest)) != NULL);
+  if (self->zoomed != NULL)
+    flick_tab_toggle_zoom (self);
+  g_signal_handlers_disconnect_by_data (guest, self);
+  remove_leaf (self, GTK_WIDGET (guest));
+  if (self->guest == guest)
+    self->guest = NULL;
+  update_panes (self);
+  if (current_leaf (self) != NULL)
+    gtk_widget_grab_focus (current_leaf (self));
+}
+
+void
+flick_tab_remove_pane (FlickTab  *self,
+                       FlickPane *pane)
+{
+  FlickPane *next;
+
+  g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (pane)) != NULL);
+  if (self->zoomed != NULL)
+    flick_tab_toggle_zoom (self);
+  g_signal_handlers_disconnect_by_data (pane, self);
+  g_signal_emit (self, signals[SIGNAL_PANES], 0);
+  next = remove_leaf (self, GTK_WIDGET (pane));
 
   if (self->active == pane || self->active == NULL)
     set_active (self, next);
@@ -431,7 +538,7 @@ flick_tab_remove_pane (FlickTab  *self,
   if (self->active == NULL)
     g_signal_emit (self, signals[SIGNAL_EMPTY], 0);
   else
-    gtk_widget_grab_focus (GTK_WIDGET (self->active));
+    gtk_widget_grab_focus (current_leaf (self));
 }
 
 FlickPane *
@@ -472,11 +579,11 @@ layout (GtkWidget *node, graphene_rect_t area, GHashTable *rects)
       layout (gtk_paned_get_start_child (split), start, rects);
       layout (gtk_paned_get_end_child (split), end, rects);
     }
-  else if (FLICK_IS_PANE (node))
+  else if (node != NULL)
     g_hash_table_insert (rects, node, g_memdup2 (&area, sizeof area));
 }
 
-/* Directional focus: the nearest pane on that side that overlaps the active
+/* Directional focus: the nearest pane or guest on that side that overlaps the active
  * one across the other axis, measured between centres (as Kwi does). */
 void
 flick_tab_focus_direction (FlickTab        *self,
@@ -485,7 +592,7 @@ flick_tab_focus_direction (FlickTab        *self,
   g_autoptr (GHashTable) rects = g_hash_table_new_full (NULL, NULL, NULL, g_free);
   const float eps = 1e-4f;
   graphene_rect_t *from;
-  FlickPane *best = NULL;
+  GtkWidget *best = NULL;
   float best_distance = G_MAXFLOAT;
   GHashTableIter iter;
   gpointer key, value;
@@ -493,7 +600,7 @@ flick_tab_focus_direction (FlickTab        *self,
   if (self->active == NULL || self->zoomed != NULL)
     return;
   layout (adw_bin_get_child (ADW_BIN (self)), GRAPHENE_RECT_INIT (0, 0, 1, 1), rects);
-  from = g_hash_table_lookup (rects, self->active);
+  from = g_hash_table_lookup (rects, current_leaf (self));
   if (from == NULL)
     return;
 
@@ -504,7 +611,7 @@ flick_tab_focus_direction (FlickTab        *self,
       gboolean horizontal = direction == GTK_DIR_LEFT || direction == GTK_DIR_RIGHT;
       float along, across;
 
-      if (key == self->active)
+      if (key == current_leaf (self))
         continue;
       switch (direction)
         {
@@ -530,7 +637,7 @@ flick_tab_focus_direction (FlickTab        *self,
         }
     }
   if (best != NULL)
-    gtk_widget_grab_focus (GTK_WIDGET (best));
+    gtk_widget_grab_focus (best);
 }
 
 /* Move the divider of the nearest split across that direction. */
@@ -544,7 +651,7 @@ flick_tab_resize (FlickTab        *self,
 
   if (self->active == NULL || self->zoomed != NULL)
     return;
-  for (GtkWidget *node = gtk_widget_get_parent (GTK_WIDGET (self->active));
+  for (GtkWidget *node = gtk_widget_get_parent (current_leaf (self));
        node != NULL && node != GTK_WIDGET (self); node = gtk_widget_get_parent (node))
     {
       if (!GTK_IS_PANED (node) || gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) != orientation)
@@ -581,7 +688,8 @@ flick_tab_equalize (FlickTab *self)
 }
 
 /* Session restore. A node is a{sv}: a pane {"cwd": s}, or a split
- * {"orientation": "horizontal"|"vertical", "ratio": d, "start": v, "end": v}. */
+ * {"orientation": "horizontal"|"vertical", "ratio": d, "start": v, "end": v}.
+ * Guests are the plugins' and not saved: NULL. */
 
 static GVariant *
 save_node (GtkWidget *node)
@@ -593,10 +701,18 @@ save_node (GtkWidget *node)
     {
       GtkPaned *split = GTK_PANED (node);
       gboolean horizontal = gtk_orientable_get_orientation (GTK_ORIENTABLE (node)) == GTK_ORIENTATION_HORIZONTAL;
+      GVariant *start = save_node (gtk_paned_get_start_child (split));
+      GVariant *end = save_node (gtk_paned_get_end_child (split));
+
+      if (start == NULL || end == NULL)
+        {
+          g_variant_dict_clear (&dict);
+          return start != NULL ? start : end;
+        }
       g_variant_dict_insert (&dict, "orientation", "s", horizontal ? "horizontal" : "vertical");
       g_variant_dict_insert (&dict, "ratio", "d", get_ratio (node));
-      g_variant_dict_insert (&dict, "start", "v", save_node (gtk_paned_get_start_child (split)));
-      g_variant_dict_insert (&dict, "end", "v", save_node (gtk_paned_get_end_child (split)));
+      g_variant_dict_insert (&dict, "start", "v", start);
+      g_variant_dict_insert (&dict, "end", "v", end);
     }
   else if (FLICK_IS_PANE (node))
     {
@@ -605,6 +721,11 @@ save_node (GtkWidget *node)
       g_variant_dict_insert (&dict, "cwd", "s", cwd != NULL ? cwd : g_get_home_dir ());
       if (profile != NULL)
         g_variant_dict_insert (&dict, "profile", "s", profile);
+    }
+  else
+    {
+      g_variant_dict_clear (&dict);
+      return NULL;
     }
   return g_variant_dict_end (&dict);
 }

@@ -123,7 +123,6 @@ fill (Palette *self)
   GtkApplication *app = gtk_window_get_application (GTK_WINDOW (self->window));
   FlickPane *active = flick_window_get_active_pane (self->window);
   GtkWidget *tab = active != NULL ? gtk_widget_get_ancestor (GTK_WIDGET (active), FLICK_TYPE_TAB) : NULL;
-  g_autoptr (GList) panes = tab != NULL ? flick_tab_get_panes (FLICK_TAB (tab)) : NULL;
   AdwTabView *view = flick_window_get_tab_view (self->window);
   gboolean selection = active != NULL && gtk_ghostty_terminal_has_selection (flick_pane_get_terminal (active));
   gsize n = 0;
@@ -151,7 +150,7 @@ fill (Palette *self)
 
   for (gsize i = 0; i < n; i++)
     if (flick_shortcuts_is_used (i) && table[i].title != NULL && has_action (self->window, table[i].action)
-        && applies (table[i].action, g_list_length (panes), adw_tab_view_get_n_pages (view), selection))
+        && applies (table[i].action, tab != NULL ? flick_tab_count_parts (FLICK_TAB (tab)) : 0, adw_tab_view_get_n_pages (view), selection))
       add (self, _(table[i].title), table[i].action, NULL, NULL);
 
   g_auto (GStrv) actions = g_action_group_list_actions (G_ACTION_GROUP (self->window));

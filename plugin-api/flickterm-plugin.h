@@ -16,7 +16,7 @@ G_BEGIN_DECLS
  * there stays as it is within "Flickterm" 1. A plugin names the version it
  * needs in its .plugin file (X-Flickterm-Api).
  */
-#define FLICKTERM_PLUGIN_API_VERSION 6
+#define FLICKTERM_PLUGIN_API_VERSION 7
 
 #if defined(__GI_SCANNER__)
 # define FLICKTERM_PLUGIN_API extern
@@ -100,7 +100,7 @@ G_DECLARE_INTERFACE (FlicktermWindowAddin, flickterm_window_addin, FLICKTERM, WI
  * @terminal_added: a terminal opened in @window or was moved to it
  * @terminal_removed: a terminal of @window closed or was moved to another
  *   window
- * @tab_closed: the user closed a tab this addin had opened with @widget
+ * @tab_closed: the user closed a tab or split this addin had opened with @widget
  *
  * All are optional, and called on the main thread, never before load() or
  * after unload(). A moment after load() come the terminals that are there
@@ -265,6 +265,15 @@ FLICKTERM_PLUGIN_API
 void        flickterm_window_addin_add_tab       (FlicktermWindowAddin    *self,
                                                   GtkWidget               *widget,
                                                   const char              *title);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_add_split     (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *widget,
+                                                  const char              *title,
+                                                  FlicktermPlace           place);
+FLICKTERM_PLUGIN_API
+void        flickterm_window_addin_set_busy      (FlicktermWindowAddin    *self,
+                                                  GtkWidget               *widget,
+                                                  const char              *message);
 FLICKTERM_PLUGIN_API
 GSimpleAction *
             flickterm_window_addin_add_action    (FlicktermWindowAddin    *self,

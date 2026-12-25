@@ -7,6 +7,7 @@
 
 #include "flick-host.h"
 #include "flick-theme-preview.h"
+#include "flick-plugin-host.h"
 #include "flick-plugins.h"
 #include "flick-shortcuts.h"
 #include "flick-tab.h"
@@ -147,12 +148,28 @@ on_confirm_response (GObject *source, GAsyncResult *result, gpointer user_data)
   confirm_free (confirm);
 }
 
-/* Ask before closing @panes if programs run in any of them (and the user
- * has not turned that off); @func gets the answer, at once if there is
+/* The plugins' widgets on @page: the page itself, or guests among the
+ * terminals. (transfer container) */
+static GList *
+page_widgets (AdwTabPage *page)
+{
+  FlickTab *tab = tab_of (page);
+  GList *widgets = tab != NULL ? flick_tab_get_guests (tab) : NULL;
+
+  if (tab == NULL)
+    return g_list_prepend (NULL, adw_tab_page_get_child (page));
+  for (GList *l = widgets; l != NULL; l = l->next)
+    l->data = flick_guest_get_widget (l->data);
+  return widgets;
+}
+
+/* Ask before closing @panes if programs run in any of them, or @widgets if
+ * a plugin is at work there (and the user has not turned that off); @func gets the answer, at once if there is
  * nothing to ask. */
 static void
 confirm_close (FlickWindow   *self,
                GList         *panes,
+               GList         *widgets,
                const char    *title,
                const char    *where,
                ConfirmedFunc  func,
@@ -162,20 +179,25 @@ confirm_close (FlickWindow   *self,
   GSettings *settings = flick_application_get_settings (
     FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (self))));
   g_autofree char *program = NULL;
+  const char *work = NULL;   /* a plugin's words for what it is doing */
   guint busy = 0;
 
   if (settings == NULL || g_settings_get_boolean (settings, "confirm-close-running"))
-    for (GList *l = panes; l != NULL; l = l->next)
-      {
-        g_autofree char *name = NULL;
-        if (flick_pane_is_busy (l->data, &name))
-          {
-            if (busy++ == 0)
-              program = g_steal_pointer (&name);
-          }
-      }
+    {
+      for (GList *l = panes; l != NULL; l = l->next)
+        {
+          g_autofree char *name = NULL;
+          if (flick_pane_is_busy (l->data, &name))
+            {
+              if (busy++ == 0)
+                program = g_steal_pointer (&name);
+            }
+        }
+      for (GList *l = widgets; l != NULL && work == NULL; l = l->next)
+        work = flick_plugin_host_get_busy (l->data);
+    }
 
-  if (busy == 0)
+  if (busy == 0 && work == NULL)
     {
       func (self, TRUE, data);
       if (destroy != NULL)
@@ -184,7 +206,9 @@ confirm_close (FlickWindow   *self,
     }
 
   g_autofree char *body = NULL;
-  if (busy > 1)
+  if (busy == 0)
+    body = g_strdup (work);
+  else if (busy > 1)
     /* Translators: %u is a count of programs (2 or more), %s "this tab" or similar */
     body = g_strdup_printf (_("%u programs are still running in %s. Closing will stop them."), busy, where);
   else if (program != NULL)
@@ -192,6 +216,11 @@ confirm_close (FlickWindow   *self,
     body = g_strdup_printf (_("“%s” is still running in %s. Closing will stop it."), program, where);
   else
     body = g_strdup_printf (_("A program is still running in %s. Closing will stop it."), where);
+  if (busy > 0 && work != NULL)
+    {
+      g_autofree char *programs = g_steal_pointer (&body);
+      body = g_strconcat (programs, "\n\n", work, NULL);
+    }
 
   g_debug ("close: asking");
   AdwDialog *dialog = adw_alert_dialog_new (title, body);
@@ -229,29 +258,41 @@ close_pane_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
     flick_tab_remove_pane (FLICK_TAB (tab), pane);
 }
 
+static void
+close_guest_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
+{
+  FlickGuest *guest = data;
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (guest), FLICK_TYPE_TAB);
+
+  if (!confirmed || tab == NULL)
+    return;
+  g_autoptr (GtkWidget) widget = g_object_ref (flick_guest_get_widget (guest));
+  flick_tab_remove_guest (FLICK_TAB (tab), guest);
+  flick_plugins_tab_closed (widget);
+}
+
 /* Closing a tab: AdwTabView asks, we answer with close_page_finish(). */
 
 static void
 close_page_confirmed (FlickWindow *self, gboolean confirmed, gpointer data)
 {
+  GList *widgets = confirmed ? page_widgets (data) : NULL;
+
+  for (GList *l = widgets; l != NULL; l = l->next)
+    g_object_ref (l->data);
   adw_tab_view_close_page_finish (self->view, ADW_TAB_PAGE (data), confirmed);
+  for (GList *l = widgets; l != NULL; l = l->next)
+    flick_plugins_tab_closed (l->data);
+  g_list_free_full (widgets, g_object_unref);
 }
 
 static gboolean
 on_close_page (AdwTabView *view, AdwTabPage *page, FlickWindow *self)
 {
-  g_autoptr (GList) panes = NULL;
+  g_autoptr (GList) panes = tab_of (page) != NULL ? flick_tab_get_panes (tab_of (page)) : NULL;
+  g_autoptr (GList) widgets = page_widgets (page);
 
-  if (tab_of (page) == NULL)
-    {
-      /* A plugin's: nothing to ask (and it can close with its window). */
-      g_autoptr (GtkWidget) widget = g_object_ref (adw_tab_page_get_child (page));
-      adw_tab_view_close_page_finish (view, page, TRUE);
-      flick_plugins_tab_closed (widget);
-      return GDK_EVENT_STOP;
-    }
-  panes = flick_tab_get_panes (tab_of (page));
-  confirm_close (self, panes, _("Close Tab?"), _("this tab"),
+  confirm_close (self, panes, widgets, _("Close Tab?"), _("this tab"),
                  close_page_confirmed, g_object_ref (page), g_object_unref);
   return GDK_EVENT_STOP;
 }
@@ -260,8 +301,25 @@ static void
 on_tab_empty (FlickTab *tab, FlickWindow *self)
 {
   AdwTabPage *page = adw_tab_view_get_page (self->view, GTK_WIDGET (tab));
-  if (page != NULL)
-    adw_tab_view_close_page (self->view, page);
+  g_autoptr (GList) guests = flick_tab_get_guests (tab);
+
+  if (page == NULL)
+    return;
+  /* Plugins' widgets stay open, with what they are doing, as tabs. */
+  for (GList *l = guests; l != NULL; l = l->next)
+    {
+      g_autoptr (FlickGuest) guest = g_object_ref (l->data);
+      gboolean selected = adw_tab_view_get_selected_page (self->view) == page;
+
+      flick_tab_remove_guest (tab, guest);
+      g_autoptr (GtkWidget) widget = flick_guest_take_widget (guest);
+      AdwTabPage *own = adw_tab_view_add_page (self->view, widget, page);
+      adw_tab_page_set_title (own, flick_guest_get_title (guest));
+      if (selected)
+        adw_tab_view_set_selected_page (self->view, own);
+      g_debug ("plugin split became a tab");
+    }
+  adw_tab_view_close_page (self->view, page);
 }
 
 static void
@@ -293,10 +351,14 @@ flick_window_close_request (GtkWindow *window)
   if (!self->close_confirmed)
     {
       GList *panes = flick_window_get_panes (self);
+      GList *widgets = NULL;
+      for (int i = 0; i < adw_tab_view_get_n_pages (self->view); i++)
+        widgets = g_list_concat (widgets, page_widgets (adw_tab_view_get_nth_page (self->view, i)));
       /* The answer may come at once (nothing running): then close below. */
-      confirm_close (self, panes, _("Close Window?"), _("this window"),
+      confirm_close (self, panes, widgets, _("Close Window?"), _("this window"),
                      close_window_confirmed, NULL, NULL);
       g_list_free (panes);
+      g_list_free (widgets);
       if (!self->close_confirmed)
         return GDK_EVENT_STOP;
     }
@@ -843,7 +905,8 @@ is_plugin_widget (FlickWindow *self, GtkWidget *widget)
     if (gtk_widget_is_ancestor (widget, GTK_WIDGET (self->panels[i].stack)))
       return TRUE;
   return gtk_widget_is_ancestor (widget, GTK_WIDGET (self->view))
-         && gtk_widget_get_ancestor (widget, FLICK_TYPE_TAB) == NULL;
+         && (gtk_widget_get_ancestor (widget, FLICK_TYPE_TAB) == NULL
+             || gtk_widget_get_ancestor (widget, FLICK_TYPE_GUEST) != NULL);
 }
 
 /* For the tests: it takes keys now. */
@@ -1293,9 +1356,37 @@ flick_window_add_widget_tab (FlickWindow *self,
   g_debug ("plugin tab added: %s", title);
 }
 
+void
+flick_window_add_widget_split (FlickWindow   *self,
+                               GtkWidget     *widget,
+                               const char    *title,
+                               FlicktermPlace place)
+{
+  FlickTab *tab = selected_tab (self);
+
+  if ((place != FLICKTERM_PLACE_SPLIT_RIGHT && place != FLICKTERM_PLACE_SPLIT_DOWN)
+      || tab == NULL || flick_tab_get_active (tab) == NULL)
+    {
+      flick_window_add_widget_tab (self, widget, title);
+      return;
+    }
+  flick_tab_add_guest (tab, flick_guest_new (widget, title),
+                       place == FLICKTERM_PLACE_SPLIT_RIGHT ? FLICK_SPLIT_RIGHT : FLICK_SPLIT_DOWN);
+  g_debug ("plugin split added: %s", title);
+}
+
 gboolean
 flick_window_remove_widget_tab (GtkWidget *widget)
 {
+  FlickGuest *guest = flick_guest_of (widget);
+  GtkWidget *tab = guest != NULL ? gtk_widget_get_ancestor (GTK_WIDGET (guest), FLICK_TYPE_TAB) : NULL;
+  if (tab != NULL)
+    {
+      flick_tab_remove_guest (FLICK_TAB (tab), guest);
+      g_debug ("plugin split removed");
+      return TRUE;
+    }
+
   GtkWidget *view = gtk_widget_get_ancestor (widget, ADW_TYPE_TAB_VIEW);
   int n = view != NULL ? adw_tab_view_get_n_pages (ADW_TAB_VIEW (view)) : 0;
 
@@ -1356,8 +1447,28 @@ flick_window_close_pane (FlickWindow *self,
 {
   GList panes = { .data = pane };
 
-  confirm_close (self, &panes, _("Close Terminal?"), _("this terminal"),
+  confirm_close (self, &panes, NULL, _("Close Terminal?"), _("this terminal"),
                  close_pane_confirmed, g_object_ref (pane), g_object_unref);
+}
+
+void
+flick_window_close_guest (FlickWindow *self,
+                          FlickGuest  *guest)
+{
+  GList widgets = { .data = flick_guest_get_widget (guest) };
+  /* Translators: %s is the name of what a plugin shows beside a terminal */
+  g_autofree char *title = g_strdup_printf (_("Close “%s”?"), flick_guest_get_title (guest));
+
+  confirm_close (self, NULL, &widgets, title, "", close_guest_confirmed, g_object_ref (guest), g_object_unref);
+}
+
+void
+flick_window_zoom_guest (FlickWindow *self,
+                         FlickGuest  *guest)
+{
+  GtkWidget *tab = gtk_widget_get_ancestor (GTK_WIDGET (guest), FLICK_TYPE_TAB);
+  if (tab != NULL)
+    flick_tab_zoom_guest (FLICK_TAB (tab), guest);
 }
 
 void
@@ -1641,8 +1752,11 @@ close_pane_activated (GSimpleAction *action, GVariant *parameter, gpointer user_
 {
   FlickWindow *self = user_data;
   FlickPane *pane = active_pane (self);
+  FlickGuest *guest = pane != NULL ? flick_tab_get_current_guest (selected_tab (self)) : NULL;
 
-  if (pane != NULL)
+  if (guest != NULL)
+    flick_window_close_guest (self, guest);
+  else if (pane != NULL)
     flick_window_close_pane (self, pane);
 }
 

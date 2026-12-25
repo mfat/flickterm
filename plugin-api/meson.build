@@ -27,7 +27,7 @@ if get_option('plugin_sdk')
     libraries: ['-L${libdir}/flickterm', '-lflickterm-plugin-1'],
     subdirs: 'flickterm',
     requires: ['gtk4'],
-    variables: ['pluginsdir=${libdir}/flickterm/plugins', 'apiversion=5'],
+    variables: ['pluginsdir=${libdir}/flickterm/plugins', 'apiversion=7'],
   )
 endif
 

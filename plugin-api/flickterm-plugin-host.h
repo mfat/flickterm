@@ -18,6 +18,9 @@ typedef struct {
   void       (* show_panel)           (GtkWindow *window, GtkWidget *widget, gboolean show);
   void       (* add_tab)              (GtkWindow *window, FlicktermWindowAddin *owner, GtkWidget *widget,
                                        const char *title);
+  void       (* add_split)            (FlicktermWindowAddin *owner, GtkWidget *widget, const char *title,
+                                       FlicktermPlace place);
+  void       (* set_busy)             (FlicktermWindowAddin *owner, GtkWidget *widget, const char *message);
   gboolean   (* remove_tab)           (GtkWidget *widget);
   GtkWidget *(* get_active_terminal)  (GtkWindow *window);
   GList     *(* list_terminals)       (GtkWindow *window);

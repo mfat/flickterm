@@ -26,6 +26,8 @@ cleanup:
   - /lib/pkgconfig
   # The sandbox cannot identify the foreground process on the host.
   - /lib/flickterm/plugins/vimcontrols
+  # It would show the sandbox's files, not the user's.
+  - /lib/flickterm/plugins/filemanager
 
 modules:
   # libghostty-vt (Ghostty's terminal core), built offline from the release

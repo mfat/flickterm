@@ -5,6 +5,13 @@ foreach plugin : ['files', 'folders', 'pathbar', 'snippets', 'broadcast']
 endforeach
 
 if host_machine.system() == 'linux'
+  # With mfatfm and mfatsftp (scripts/update-mfatfm.py).
+  install_data('filemanager/filemanager.plugin', 'filemanager/filemanager.py', 'filemanager/VENDORED',
+    install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'filemanager')
+  install_subdir('filemanager/mfatfm', install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'filemanager',
+    exclude_directories: ['__pycache__'])
+  install_subdir('filemanager/mfatsftp', install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'filemanager',
+    exclude_directories: ['__pycache__'])
   install_data('vimcontrols/vimcontrols.plugin', 'vimcontrols/vimcontrols.py', 'vimcontrols/flickterm.vim',
     install_dir: get_option('libdir') / 'flickterm' / 'plugins' / 'vimcontrols')
 endif

@@ -118,7 +118,7 @@ are all optional; in Python their names start with `do_`:
 | `terminal_removed(window, terminal)` | A terminal closed, or was moved to another window (`terminal_get_window` tells which) |
 | `active_terminal_changed(window, terminal)` | Another terminal is the active one; `None` while a plugin's tab is selected |
 | `active_directory_changed(window, directory)` | The active terminal's folder is another one; `None` if there is none |
-| `tab_closed(window, widget)` | The user closed a tab the plugin had added |
+| `tab_closed(window, widget)` | The user closed a tab or split the plugin had added |
 
 A moment after `load`, the addin hears of the terminals that are there
 already, the active one and its folder, as if they were new. So a plugin turned
@@ -199,6 +199,17 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
 - `self.add_panel(widget, title, icon_name, position)` and
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.
+- `self.add_split(widget, title, place)` (7) shows `widget` beside
+  (`Flickterm.Place.SPLIT_RIGHT`) or under (`SPLIT_DOWN`) the active terminal,
+  with a header like a terminal's, and gives it the keyboard. The terminal
+  stays the active one. If no terminal is active it opens in a tab, and it
+  becomes a tab when the last terminal beside it ends. In all else it is like
+  a tab: `tab_closed` and `window_remove_tab` are for both. It is not
+  restored with the session.
+- `self.set_busy(widget, message)` (7): while there is a message, the user is
+  asked before that tab or split closes, unless they turned such questions
+  off. The message is a sentence that says what closing would stop. `None`
+  once it is done.
 - `self.add_action(name, title, accels, callback)`: a command. With a `title`
   it is in the command palette and, where the user can change its keys, in
   Preferences > Shortcuts. `accels` is written as `<Control><Alt>j`, or `None`.
@@ -287,7 +298,7 @@ other tab, or move it to another window.
 
 ### `Flickterm.window_remove_tab(window, widget)` (2)
 
-Closes the tab with `widget`, the one given to `window_add_tab`, in whichever
+Closes the tab or split with `widget`, the one it was added with, in whichever
 window it is now. Returns `False` if there is none, because the user closed it
 already. A window closes with its last tab.
 
@@ -602,7 +613,7 @@ closed.
 
 ## Versions
 
-The interface has a number, now 6, raised whenever something is added.
+The interface has a number, now 7, raised whenever something is added.
 Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
 goes on working, a C plugin without building it again. A change that breaks
 plugins would come as `Flickterm` 2, beside it.
