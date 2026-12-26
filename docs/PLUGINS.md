@@ -615,7 +615,7 @@ closed.
 
 ## Versions
 
-The interface has a number, now 7, raised whenever something is added.
+The interface has a number, now 8, raised whenever something is added.
 Nothing is taken away or changes its meaning within `Flickterm` 1: a plugin
 goes on working, a C plugin without building it again. A change that breaks
 plugins would come as `Flickterm` 2, beside it.
