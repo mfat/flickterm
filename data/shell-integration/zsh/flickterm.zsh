@@ -20,7 +20,9 @@ __flickterm_cd() {
     local dir="" hook
     [[ -s "$__flickterm_cd_file" ]] && dir="$(<"$__flickterm_cd_file")"
     : >| "$__flickterm_cd_file"
-    [[ -n "$dir" ]] && builtin cd -- "$dir" 2>/dev/null || return 0
+    # The user's own cd, if they have one, as a typed command would run it:
+    # not an alias, and without "--", which theirs may not take.
+    [[ -n "$dir" ]] && \cd "$dir" 2>/dev/null || return 0
     # What themes work out before a prompt.
     __flickterm_quiet=1
     for hook in precmd "${precmd_functions[@]}"; do

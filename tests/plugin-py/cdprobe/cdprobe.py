@@ -62,11 +62,20 @@ class CdProbeAddin(GObject.Object, Flickterm.WindowAddin):
         self.terminal = terminal = Flickterm.window_get_active_terminal(self.window)
         lines = self.lines
         where = lambda: Flickterm.terminal_get_directory(terminal)   # noqa: E731
+
+        def went():
+            try:
+                with open(os.path.join(home, "went")) as handle:
+                    return handle.read().split()
+            except OSError:
+                return []
         yield "the shell is at its prompt", lambda: lines() == ["~>"] and where() == home
 
         yield "it is told to go to a folder", lambda: Flickterm.terminal_change_directory(terminal, there)
         yield "it is there, and the prompt says so", lambda: where() == there and lines()[-1:] == ["~/there>"]
         yield "with no command on the screen", lambda: lines() == (["~/there>"] if IN_PLACE else ["~>", "~/there>"])
+
+        yield "the user's own cd took it there", lambda: went() == [there]
 
         Flickterm.terminal_send_text(terminal, "touch kept")
         yield "(something is typed)", lambda: lines()[-1:] == ["~/there> touch kept"]

@@ -147,7 +147,10 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
             : >| "$__flickterm_cd_file"
             __flickterm_cd_line="$READLINE_LINE" __flickterm_cd_point="$READLINE_POINT"
             READLINE_LINE="" READLINE_POINT=0
-            if [[ -n "$dir" ]]; then builtin cd -- "$dir" 2>/dev/null; fi
+            # The user's own cd, if they have one, as a typed command would run
+            # it: not an alias, which is no part of this script, and without
+            # "--", which theirs may not take.
+            if [[ -n "$dir" ]]; then \cd "$dir" 2>/dev/null; fi
         }
         __flickterm_cd_typed() {
             READLINE_LINE="$__flickterm_cd_line" READLINE_POINT="$__flickterm_cd_point"

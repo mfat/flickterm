@@ -29,7 +29,8 @@ function __flickterm_cd
     set -l dir
     test -s "$__flickterm_cd_file"; and read dir <$__flickterm_cd_file
     true >$__flickterm_cd_file
-    test -n "$dir"; and cd -- $dir 2>/dev/null; or return 0
+    # The user's own cd, if they have one: without "--", which theirs may not take.
+    test -n "$dir"; and cd $dir 2>/dev/null; or return 0
     printf '\e]7;file://%s%s\a' (prompt_hostname) (__flickterm_urlencode $PWD)
     commandline -f repaint
 end

@@ -18,13 +18,18 @@ import sys
 sys.dont_write_bytecode = True
 from plugin_driver import Driver, can_run   # noqa: E402
 
+# A cd of the user's own, which says where it went, as one that keeps a list
+# of folders would.
+CD = 'cd() { builtin cd "$@" && echo "$PWD" >> ~/went; }\n'
 # A prompt that says where the shell is.
 STARTUP_FILES = {
-    "bash": {".bashrc": "PS1='\\w> '\n", ".bash_profile": "PS1='\\w> '\n"},
+    "bash": {".bashrc": "PS1='\\w> '\n" + CD, ".bash_profile": "PS1='\\w> '\n" + CD},
     # Ubuntu's /etc/zsh/zshrc runs compinit, which can stop to ask.
-    "zsh": {".zshrc": "PROMPT='%~> '\n", ".zshenv": "skip_global_compinit=1\n"},
+    "zsh": {".zshrc": "PROMPT='%~> '\n" + CD, ".zshenv": "skip_global_compinit=1\n"},
     "fish": {".config/fish/config.fish": "function fish_prompt; echo -n (prompt_pwd)'> '; end\n"
-                                         "function fish_greeting; end\n"},
+                                         "function fish_greeting; end\n"
+                                         "functions -c cd fish_cd\n"
+                                         "function cd; fish_cd $argv; and echo $PWD >>~/went; end\n"},
 }
 
 
