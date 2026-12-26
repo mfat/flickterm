@@ -115,8 +115,9 @@ def install(d: Driver, catalog: str) -> None:
     d.wait_for(lambda: d.log().count("catalog listed: 3") > listed)
     d.setting("extra from the", "Extra")
     d.xdo("key", "Return")
-    d.check("an update is installed", d.wait_for(lambda: "2.0" in open(os.path.join(extra, "extra.py")).read())
-            and d.wait_for(lambda: d.log().count("plugin installed: extra") == 2))
+    # Not before it is done: the old files go first.
+    d.check("an update is installed", d.wait_for(lambda: d.log().count("plugin installed: extra") == 2)
+            and "2.0" in open(os.path.join(extra, "extra.py")).read())
     d.setting("extra", "Extra")
     ready = d.says.then("preferences dialog ready", lambda: d.xdo("key", "Tab", "Return"))
     d.check("its details open", ready and "plugin details: extra" in d.log())
