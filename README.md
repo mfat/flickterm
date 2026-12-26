@@ -1,5 +1,7 @@
 # Flickterm
 
+[![Builds Powered by GetMac](https://getmac.io/badge.svg)](https://getmac.io)
+
 Cross-platform terminal app powered by libghostty and GTK4, for Linux,
 Windows and macOS.
 
