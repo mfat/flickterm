@@ -21,6 +21,8 @@ flickterm_place_get_type (void)
     { FLICKTERM_PLACE_SPLIT_RIGHT, "FLICKTERM_PLACE_SPLIT_RIGHT", "split-right" },
     { FLICKTERM_PLACE_SPLIT_DOWN, "FLICKTERM_PLACE_SPLIT_DOWN", "split-down" },
     { FLICKTERM_PLACE_WINDOW, "FLICKTERM_PLACE_WINDOW", "window" },
+    { FLICKTERM_PLACE_SPLIT_LEFT, "FLICKTERM_PLACE_SPLIT_LEFT", "split-left" },
+    { FLICKTERM_PLACE_SPLIT_UP, "FLICKTERM_PLACE_SPLIT_UP", "split-up" },
     { 0, NULL, NULL }
   };
 
@@ -332,9 +334,9 @@ flickterm_window_addin_add_tab (FlicktermWindowAddin *self, GtkWidget *widget, c
  * @self: a loaded addin
  * @widget: what to show
  * @title: its title
- * @place: %FLICKTERM_PLACE_SPLIT_RIGHT or %FLICKTERM_PLACE_SPLIT_DOWN
+ * @place: one of the splits, such as %FLICKTERM_PLACE_SPLIT_RIGHT
  *
- * Shows @widget beside or under the active terminal, and gives it the
+ * Shows @widget on that side of the active terminal, and gives it the
  * keyboard; in a tab if there is no active terminal. If the last terminal
  * beside it ends, it becomes a tab. In all else it is as a tab of the
  * addin's: tab_closed tells when the user closes it, and

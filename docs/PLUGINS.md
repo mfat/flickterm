@@ -199,7 +199,8 @@ What is marked (2) needs `X-Flickterm-Api=2` or later. For (3), use
   `self.add_tab(widget, title)`: as the functions below, and gone with the
   plugin.
 - `self.add_split(widget, title, place)` (7) shows `widget` beside
-  (`Flickterm.Place.SPLIT_RIGHT`) or under (`SPLIT_DOWN`) the active terminal,
+  (`Flickterm.Place.SPLIT_RIGHT`, `SPLIT_LEFT` (8)), under (`SPLIT_DOWN`) or
+  above (`SPLIT_UP` (8)) the active terminal,
   with a header like a terminal's, and gives it the keyboard. The terminal
   stays the active one. If no terminal is active it opens in a tab, and it
   becomes a tab when the last terminal beside it ends. In all else it is like
@@ -331,8 +332,9 @@ Returns `False` if there is no active terminal, or its program has ended.
 
 Opens a terminal, makes it the active one and returns its widget.
 
-- `place`: `Flickterm.Place.TAB`, `SPLIT_RIGHT`, `SPLIT_DOWN` (beside or under
-  the active terminal; a tab if there is none) or `WINDOW`
+- `place`: `Flickterm.Place.TAB`, `SPLIT_RIGHT`, `SPLIT_DOWN`, `SPLIT_LEFT` (8),
+  `SPLIT_UP` (8) (that side of the active terminal; a tab if there is none) or
+  `WINDOW`
 - `command`: a list with the program and its arguments, or `None` for the
   user's shell
 - `directory`: where it starts, or `None` for the active terminal's folder

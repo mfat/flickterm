@@ -170,8 +170,9 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         labels = lambda: self.menu_labels(first.get_property("context-menu-model"))   # noqa: E731
         yield "its commands are in the menu", lambda: "Split Right (File Browser)" in labels()
         after = labels().index("Split Up") + 1
-        yield "after the splits", lambda: labels()[after - 4:after + 3] == [
-            "Split Right", "Split Down", "Split Left", "Split Up", "Split Right (File Browser)", "Split Down (File Browser)", "New Tab (File Browser)"]
+        yield "after the splits", lambda: labels()[after - 4:after + 5] == [
+            "Split Right", "Split Down", "Split Left", "Split Up", "Split Right (File Browser)", "Split Down (File Browser)",
+            "Split Left (File Browser)", "Split Up (File Browser)", "New Tab (File Browser)"]
         popover = [w for w in find(window, "PopoverMenu") if w.get_mapped()]
         for menu in popover:
             menu.popdown()
@@ -211,6 +212,23 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
             self.go("close-pane")
             yield f"{name}: the close command closes it, not the terminal", \
                 lambda: not self.views() and first.get_mapped() and focus() == first
+
+        # The other two sides: the same, with the terminal second.
+        for name, orientation, way in (("left", Gtk.Orientation.HORIZONTAL, "right"), ("above", Gtk.Orientation.VERTICAL, "down")):
+            self.go(fm + "open-" + name)
+            yield f"{name}: it opens in the terminal's tab", lambda: len(self.views()) == 1 and tabs.get_n_pages() == 1
+            view = self.views()[0]
+            yield f"{name}: on that side", lambda: self.split(view).get_orientation() == orientation \
+                and view.is_ancestor(self.split(view).get_start_child()) \
+                and first.is_ancestor(self.split(view).get_end_child())
+            yield f"{name}: with the terminal's folder and the keyboard", lambda: self.shows_folder(view) \
+                and focus() is not None and focus().is_ancestor(view)
+            self.go("focus", GLib.Variant("s", way))
+            yield f"{name}: the keyboard moves to the terminal", lambda: focus() == first
+            view.grab_focus()
+            yield f"{name}: (and back)", lambda: focus().is_ancestor(view)
+            self.go("close-pane")
+            yield f"{name}: it closes", lambda: not self.views() and focus() == first
 
         self.go(fm + "open-tab")
         yield "tab: it opens in one", lambda: len(self.views()) == 1 and tabs.get_n_pages() == 2

@@ -6,4 +6,4 @@ Description=Opens the current folder, here or on a server, beside the terminal o
 Authors=mFat
 Version=1.1
 Website=https://github.com/mfat/flickterm
-X-Flickterm-Api=7
+X-Flickterm-Api=8

@@ -1358,6 +1358,22 @@ flick_window_add_widget_tab (FlickWindow *self,
   g_debug ("plugin tab added: %s", title);
 }
 
+/* The side of a split; FLICK_SPLIT_AUTO if @place is none. */
+static FlickSplit
+split_of (FlicktermPlace place)
+{
+  switch (place)
+    {
+    case FLICKTERM_PLACE_SPLIT_RIGHT: return FLICK_SPLIT_RIGHT;
+    case FLICKTERM_PLACE_SPLIT_DOWN: return FLICK_SPLIT_DOWN;
+    case FLICKTERM_PLACE_SPLIT_LEFT: return FLICK_SPLIT_LEFT;
+    case FLICKTERM_PLACE_SPLIT_UP: return FLICK_SPLIT_UP;
+    case FLICKTERM_PLACE_TAB:
+    case FLICKTERM_PLACE_WINDOW:
+    default: return FLICK_SPLIT_AUTO;
+    }
+}
+
 void
 flick_window_add_widget_split (FlickWindow   *self,
                                GtkWidget     *widget,
@@ -1366,14 +1382,12 @@ flick_window_add_widget_split (FlickWindow   *self,
 {
   FlickTab *tab = selected_tab (self);
 
-  if ((place != FLICKTERM_PLACE_SPLIT_RIGHT && place != FLICKTERM_PLACE_SPLIT_DOWN)
-      || tab == NULL || flick_tab_get_active (tab) == NULL)
+  if (split_of (place) == FLICK_SPLIT_AUTO || tab == NULL || flick_tab_get_active (tab) == NULL)
     {
       flick_window_add_widget_tab (self, widget, title);
       return;
     }
-  flick_tab_add_guest (tab, flick_guest_new (widget, title),
-                       place == FLICKTERM_PLACE_SPLIT_RIGHT ? FLICK_SPLIT_RIGHT : FLICK_SPLIT_DOWN);
+  flick_tab_add_guest (tab, flick_guest_new (widget, title), split_of (place));
   g_debug ("plugin split added: %s", title);
 }
 
@@ -1743,7 +1757,7 @@ flick_window_open_pane (FlickWindow        *self,
       g_autoptr (FlickProfile) inherited = profile == NULL ? split_profile (self, tab) : NULL;
       pane = flick_pane_new_with_profile (command, (const char * const *) full_env, cwd != NULL ? cwd : near,
                                           profile != NULL ? profile : inherited);
-      flick_tab_split (tab, pane, place == FLICKTERM_PLACE_SPLIT_RIGHT ? FLICK_SPLIT_RIGHT : FLICK_SPLIT_DOWN);
+      flick_tab_split (tab, pane, split_of (place));
       return pane;
     }
   pane = flick_pane_new_with_profile (command, (const char * const *) full_env, cwd != NULL ? cwd : near, profile);

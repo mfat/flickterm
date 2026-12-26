@@ -16,7 +16,7 @@ G_BEGIN_DECLS
  * there stays as it is within "Flickterm" 1. A plugin names the version it
  * needs in its .plugin file (X-Flickterm-Api).
  */
-#define FLICKTERM_PLUGIN_API_VERSION 7
+#define FLICKTERM_PLUGIN_API_VERSION 8
 
 #if defined(__GI_SCANNER__)
 # define FLICKTERM_PLUGIN_API extern
@@ -54,6 +54,8 @@ GType flickterm_panel_position_get_type (void);
  * @FLICKTERM_PLACE_SPLIT_RIGHT: beside the active terminal
  * @FLICKTERM_PLACE_SPLIT_DOWN: under the active terminal
  * @FLICKTERM_PLACE_WINDOW: a new window
+ * @FLICKTERM_PLACE_SPLIT_LEFT: beside the active terminal, on its left
+ * @FLICKTERM_PLACE_SPLIT_UP: above the active terminal
  *
  * Where a terminal opens or moves to.
  */
@@ -62,6 +64,8 @@ typedef enum {
   FLICKTERM_PLACE_SPLIT_RIGHT,
   FLICKTERM_PLACE_SPLIT_DOWN,
   FLICKTERM_PLACE_WINDOW,
+  FLICKTERM_PLACE_SPLIT_LEFT,   /* since 8, so after the others */
+  FLICKTERM_PLACE_SPLIT_UP,
 } FlicktermPlace;
 
 FLICKTERM_PLUGIN_API
