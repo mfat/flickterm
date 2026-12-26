@@ -168,7 +168,10 @@ Plugins run inside Flickterm, on GTK's main thread:
   `Gio.Subprocess` or a thread, and touch widgets only from the main thread
   (`GLib.idle_add`).
 - A crash in a C plugin ends Flickterm. An exception in Python is printed,
-  and Flickterm goes on.
+  and Flickterm goes on. It also tells the user, once for a plugin: a line
+  above the terminals with the plugin's name and a button that turns it off.
+  That covers exceptions nothing catches, in callbacks, timers and threads;
+  one that the plugin catches itself is its own matter.
 - There is no sandbox. A plugin can do anything you can, so install only
   plugins you trust.
 

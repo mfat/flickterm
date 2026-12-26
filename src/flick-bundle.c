@@ -107,6 +107,12 @@ flick_bundle_setup_plugins (const char *typelibs)
 }
 
 void
+flick_bundle_setup_python (const char *modules)
+{
+  prepend_path ("PYTHONPATH", modules);
+}
+
+void
 flick_bundle_setup (void)
 {
 #ifdef __APPLE__

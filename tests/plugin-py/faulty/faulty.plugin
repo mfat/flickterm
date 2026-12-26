@@ -1,0 +1,6 @@
+[Plugin]
+Module=faulty
+Loader=python
+Name=Faulty & Sons
+Description=Fails when asked to.
+X-Flickterm-Api=3

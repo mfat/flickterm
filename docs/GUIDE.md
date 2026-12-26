@@ -256,6 +256,10 @@ Flickterm, then turn them on in Preferences > Plugins. Python plugins need
 Python and PyGObject. Plugins
 can do anything you can, so install only ones you trust.
 
+If a plugin runs into a problem, Flickterm says so above the terminals, with
+a button to turn that plugin off. Your terminals are not affected. It says it
+once for a plugin, and again only after the plugin was off.
+
 To make one, see [Writing plugins](PLUGINS.md).
 
 ### Program controls

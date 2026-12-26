@@ -48,4 +48,7 @@ if gir.found() and get_option('plugins').allowed()
     install_gir: get_option('plugin_sdk'),
     install_dir_typelib: private_libdir / 'girepository-1.0',
   )
+  # Loaded with that module: tells Flickterm of errors in a plugin's code.
+  install_data('python/gi/overrides/Flickterm.py',
+    install_dir: private_libdir / 'python' / 'gi' / 'overrides')
 endif

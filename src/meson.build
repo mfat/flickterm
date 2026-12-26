@@ -14,6 +14,7 @@ peas = dependency('libpeas-2', required: get_option('plugins'))
 config_h.set('HAVE_PLUGINS', peas.found())
 config_h.set_quoted('PLUGINS_DIR', prefix / get_option('libdir') / 'flickterm' / 'plugins')
 config_h.set_quoted('PRIVATE_TYPELIB_DIR', prefix / private_libdir / 'girepository-1.0')
+config_h.set_quoted('PRIVATE_PYTHON_DIR', prefix / private_libdir / 'python')
 x11 = dependency('gtk4-x11', required: false).found() ? dependency('x11', required: false) : dependency('', required: false)
 # The dropdown's slide: window shapes on X11, KWin's own on KDE (optional).
 xext = x11.found() ? dependency('xext', required: false) : dependency('', required: false)

@@ -23,6 +23,12 @@ gboolean   flick_plugins_set_enabled (FlickApplication *app,
                                       const char       *module,
                                       gboolean          enabled);
 
+/* An error in a Python plugin's code, which goes on: @files are those of the
+ * code that ran, the innermost first. The user is told once for a plugin,
+ * and can turn it off there; again only after it was off. */
+void       flick_plugins_failed   (FlickApplication   *app,
+                                   const char * const *files);
+
 /* The user closed a tab with a plugin's @widget. */
 void       flick_plugins_tab_closed (GtkWidget *widget);
 /* Look for plugins again: new ones appear in the list. (The code of one that

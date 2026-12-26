@@ -177,7 +177,11 @@ update this file when one is made.
   **No sandbox, no permission prompts**: plugins are trusted, and the catalog's
   are reviewed. What an addin adds is taken back when it is unloaded; its code,
   timers and threads are its own business. The interface only grows
-  (`X-Flickterm-Api`).
+  (`X-Flickterm-Api`). **An error in a Python plugin** is said in a banner
+  above the terminals, once for a plugin, with a button that turns it off: a
+  small module of Flickterm's own, loaded with the plugins' `Flickterm`
+  module, hears of exceptions that nothing catches and finds the plugin by
+  the folder of the failing code. A crash in a C plugin still ends Flickterm.
 - **Program controls** (plugin API 4) follow the foreground job in the
   active pane. The header menu and a scrollable bottom bar share actions
   with the palette. Users can hide either or both. Only the header menu shows

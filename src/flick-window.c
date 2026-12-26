@@ -23,6 +23,7 @@ struct _FlickWindow
   GtkWidget *focus_not_in, *focus_target;   /* weak: flick_window_keep_focus() */
   guint focus_id;
   AdwToolbarView *toolbar;
+  AdwBanner *banner;           /* above the terminals and the panels, when there is something to say */
   AdwTabBar *tab_bar;
   GtkWidget *program_header, *program_bar;
   gboolean program_options;
@@ -880,6 +881,13 @@ flick_window_add_controls (FlickWindow *self, GtkWidget *button, GtkWidget *bar,
 }
 
 /* First: one that is always there stays right below the tabs. */
+AdwBanner *
+flick_window_get_banner (FlickWindow *self)
+{
+  g_return_val_if_fail (FLICK_IS_WINDOW (self), NULL);
+  return self->banner;
+}
+
 void
 flick_window_add_bar (FlickWindow *self, GtkWidget *bar)
 {
@@ -2386,7 +2394,13 @@ flick_window_init (FlickWindow *self)
   adw_overlay_split_view_set_sidebar (self->left_split, left);
   adw_overlay_split_view_set_content (self->left_split, GTK_WIDGET (self->right_split));
   adw_overlay_split_view_set_show_sidebar (self->left_split, FALSE);
-  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), GTK_WIDGET (self->left_split));
+  GtkWidget *content = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  self->banner = ADW_BANNER (adw_banner_new (""));
+  adw_banner_set_use_markup (self->banner, FALSE);
+  gtk_box_append (GTK_BOX (content), GTK_WIDGET (self->banner));
+  gtk_widget_set_vexpand (GTK_WIDGET (self->left_split), TRUE);
+  gtk_box_append (GTK_BOX (content), GTK_WIDGET (self->left_split));
+  adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), content);
   adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
   self->shortcuts = flick_shortcuts_new_controller ();

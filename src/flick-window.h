@@ -53,6 +53,9 @@ void         flick_window_set_program_controls (FlickWindow *self, const char *t
 void         flick_window_add_controls   (FlickWindow *self, GtkWidget *button, GtkWidget *bar,
                                           const char *id, const char *title, gboolean start);
 void         flick_window_add_bar        (FlickWindow *self, GtkWidget *bar);
+/* A line above the terminals for something the user should know: hidden
+ * until there is. */
+AdwBanner   *flick_window_get_banner     (FlickWindow *self);
 void         flick_window_remove_control (FlickWindow *self, GtkWidget *widget);
 void         flick_window_show_control   (FlickWindow *self, GtkWidget *button, gboolean show);
 gboolean     flick_window_run_with_header (FlickWindow *self, const char *action);

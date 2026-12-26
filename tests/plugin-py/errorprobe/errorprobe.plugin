@@ -1,0 +1,6 @@
+[Plugin]
+Module=errorprobe
+Loader=python
+Name=Error Probe
+Description=Has another plugin fail, and looks at what is said.
+X-Flickterm-Api=3

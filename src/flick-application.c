@@ -518,6 +518,15 @@ diagnostics_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   flick_diagnostics_present (GTK_APPLICATION (app));
 }
 
+/* From plugin-api/python: the files of the code an error was in. */
+static void
+plugin_failed_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  g_autofree const char **files = g_variant_get_strv (parameter, NULL);
+
+  flick_plugins_failed (FLICK_APPLICATION (app), files);
+}
+
 /* Close every window, as if one by one, rather than stopping the main loop
  * under them: each program is hung up on and each waiting launch gets its
  * status. The application ends with its last window. */
@@ -736,6 +745,7 @@ static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
   { .name = "diagnostics", .activate = diagnostics_activated },
+  { .name = "plugin-failed", .parameter_type = "as", .activate = plugin_failed_activated },
   { .name = "preferences", .activate = preferences_activated },
   { .name = "toggle-dropdown", .activate = dropdown_activated },
   { .name = "show-terminal", .activate = show_terminal_activated, .parameter_type = "s" },

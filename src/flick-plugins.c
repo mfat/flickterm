@@ -9,10 +9,12 @@
 
 #ifdef HAVE_PLUGINS
 
+#include <glib/gi18n.h>
 #include <libpeas.h>
 
 static PeasEngine *engine;
 static PeasExtensionSet *app_addins;
+static GHashTable *failed;   /* module: the notice of an error in it */
 
 /* A window's addins, and what they were last told. Changes are reported a
  * moment after they happen: once however many steps they took, and when the
@@ -378,6 +380,153 @@ on_load_plugin (PeasEngine *e, PeasPluginInfo *info, gpointer data)
   g_signal_stop_emission_by_name (e, "load-plugin");
 }
 
+#define NOTICE_SECONDS 30
+
+/* What a window's banner says of a plugin, for a while: @module is the
+ * plugin it can turn off, or NULL. */
+typedef struct {
+  AdwBanner *banner;
+  guint serial;
+} Notice;
+
+static void
+notice_free (gpointer data)
+{
+  Notice *notice = data;
+
+  g_object_unref (notice->banner);
+  g_free (notice);
+}
+
+static gboolean
+notice_over (gpointer data)
+{
+  Notice *notice = data;
+
+  /* Unless it says something newer by now. */
+  if (GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (notice->banner), "flick-notice")) == notice->serial)
+    adw_banner_set_revealed (notice->banner, FALSE);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_turn_off (AdwBanner *banner, FlickApplication *app)
+{
+  g_autofree char *module = g_strdup (g_object_get_data (G_OBJECT (banner), "flick-module"));
+
+  /* Turned off, its notice goes: on_unload_plugin(). */
+  if (module != NULL && !flick_plugins_set_enabled (app, module, FALSE))
+    {
+      adw_banner_set_title (banner, _("This plugin could not be turned off"));
+      adw_banner_set_button_label (banner, NULL);
+      g_object_set_data (G_OBJECT (banner), "flick-module", NULL);
+    }
+}
+
+static void
+notice_show (FlickApplication *app, AdwBanner *banner, const char *module, const char *title)
+{
+  static guint serials;
+  Notice *notice = g_new0 (Notice, 1);
+
+  if (g_object_get_data (G_OBJECT (banner), "flick-notice") == NULL)
+    g_signal_connect_object (banner, "button-clicked", G_CALLBACK (on_turn_off), app, 0);
+  notice->banner = g_object_ref (banner);
+  notice->serial = ++serials;
+  g_object_set_data (G_OBJECT (banner), "flick-notice", GUINT_TO_POINTER (notice->serial));
+  g_object_set_data_full (G_OBJECT (banner), "flick-module", g_strdup (module), g_free);
+  adw_banner_set_title (banner, title);
+  adw_banner_set_button_label (banner, _("Turn Off"));
+  adw_banner_set_revealed (banner, TRUE);
+  g_timeout_add_seconds_full (G_PRIORITY_DEFAULT, NOTICE_SECONDS, notice_over, notice, notice_free);
+}
+
+/* Off: its notice goes, and a new error is told of when it is on again. */
+static void
+on_unload_plugin (PeasEngine *e, PeasPluginInfo *info, gpointer app)
+{
+  const char *module = peas_plugin_info_get_module_name (info);
+
+  if (failed == NULL || peas_plugin_info_is_loaded (info) || !g_hash_table_remove (failed, module))
+    return;
+  for (GList *l = gtk_application_get_windows (app); l != NULL; l = l->next)
+    if (FLICK_IS_WINDOW (l->data))
+      {
+        AdwBanner *banner = flick_window_get_banner (l->data);
+        if (g_strcmp0 (g_object_get_data (G_OBJECT (banner), "flick-module"), module) == 0)
+          adw_banner_set_revealed (banner, FALSE);
+      }
+}
+
+static FlickWindow *
+window_to_tell (GtkApplication *app)
+{
+  GtkWindow *active = gtk_application_get_active_window (app);
+
+  if (active != NULL && FLICK_IS_WINDOW (active))
+    return FLICK_WINDOW (active);
+  for (GList *l = gtk_application_get_windows (app); l != NULL; l = l->next)
+    if (FLICK_IS_WINDOW (l->data))
+      return l->data;
+  return NULL;
+}
+
+/* The plugin with code in @file: the one whose folder is nearest to it. */
+static PeasPluginInfo *
+plugin_of (const char *file)
+{
+  g_autofree char *path = g_canonicalize_filename (file, NULL);
+  PeasPluginInfo *found = NULL;
+  gsize longest = 0;
+
+  for (guint i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (engine)); i++)
+    {
+      g_autoptr (PeasPluginInfo) info = g_list_model_get_item (G_LIST_MODEL (engine), i);
+      g_autofree char *dir = g_canonicalize_filename (peas_plugin_info_get_module_dir (info), NULL);
+      gsize length = strlen (dir);
+
+      if (peas_plugin_info_is_loaded (info) && length > longest && g_str_has_prefix (path, dir)
+          && G_IS_DIR_SEPARATOR (path[length]))
+        {
+          found = info;   /* the engine keeps it */
+          longest = length;
+        }
+    }
+  return found;
+}
+
+void
+flick_plugins_failed (FlickApplication   *app,
+                      const char * const *files)
+{
+  PeasPluginInfo *info = NULL;
+  const char *module;
+  FlickWindow *window;
+  AdwBanner *banner;
+  g_autofree char *title = NULL;
+
+  if (engine == NULL)
+    return;
+  for (guint i = 0; info == NULL && files[i] != NULL; i++)
+    info = plugin_of (files[i]);
+  if (info == NULL)
+    return;
+  module = peas_plugin_info_get_module_name (info);
+  if (failed == NULL)
+    failed = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+  if (g_hash_table_contains (failed, module))
+    return;
+  g_message ("plugin %s: an error in its code", module);
+  window = window_to_tell (GTK_APPLICATION (app));
+  banner = window != NULL ? flick_window_get_banner (window) : NULL;
+  /* Without a window, or while it tells of another: at its next error. */
+  if (banner == NULL || adw_banner_get_revealed (banner))
+    return;
+  g_hash_table_add (failed, g_strdup (module));
+  title = g_strdup_printf (_("%s ran into a problem"), peas_plugin_info_get_name (info));
+  notice_show (app, banner, module, title);
+}
+
 void
 flick_plugins_start (FlickApplication *app,
                      gboolean          force)
@@ -390,6 +539,9 @@ flick_plugins_start (FlickApplication *app,
    * there, and its typelib, not what was once installed from it. */
   const char *tree = g_getenv ("FLICKTERM_PLUGINS_DIR");
   g_autofree char *plugins_dir = tree != NULL ? g_strdup (tree) : flick_bundle_installed_path (PLUGINS_DIR);
+  const char *python_tree = g_getenv ("FLICKTERM_PYTHON_DIR");
+  g_autofree char *python_dir = python_tree != NULL ? g_strdup (python_tree)
+                                                    : flick_bundle_installed_path (PRIVATE_PYTHON_DIR);
 
   g_autoptr (GVariant) chosen = settings ? g_settings_get_user_value (settings, "enabled-plugins") : NULL;
   g_autofree char *bundled = g_build_filename (plugins_dir, "snippets", "snippets.plugin", NULL);
@@ -405,6 +557,8 @@ flick_plugins_start (FlickApplication *app,
    * in the build tree (meson devenv sets it) or installed privately. */
   if (tree == NULL)
     flick_bundle_setup_plugins (typelib_dir);
+  /* And a module of flickterm's own, which tells of errors in their code. */
+  flick_bundle_setup_python (python_dir);
 
   engine = peas_engine_get_default ();
   peas_engine_enable_loader (engine, "python");
@@ -412,6 +566,7 @@ flick_plugins_start (FlickApplication *app,
   peas_engine_add_search_path (engine, user_dir, user_dir);
   peas_engine_add_search_path (engine, plugins_dir, plugins_dir);
   g_signal_connect (engine, "load-plugin", G_CALLBACK (on_load_plugin), NULL);
+  g_signal_connect_after (engine, "unload-plugin", G_CALLBACK (on_unload_plugin), app);
   app_addins = peas_extension_set_new (engine, FLICKTERM_TYPE_APP_ADDIN, NULL);
   g_signal_connect (app_addins, "extension-added", G_CALLBACK (app_addin_load), app);
   g_signal_connect (app_addins, "extension-removed", G_CALLBACK (app_addin_unload), app);
@@ -531,6 +686,7 @@ flick_plugins_rescan (void)
 void flick_plugins_start (FlickApplication *app, gboolean force) {}
 void flick_plugins_attach (FlickWindow *window) {}
 void flick_plugins_tab_closed (GtkWidget *widget) {}
+void flick_plugins_failed (FlickApplication *app, const char * const *files) {}
 GListModel *flick_plugins_get_list (FlickApplication *app) { return NULL; }
 gboolean flick_plugins_set_enabled (FlickApplication *app, const char *module, gboolean enabled) { return FALSE; }
 FlickPluginProblem flick_plugins_get_problem (const char *module, char **what) { return FLICK_PLUGIN_FINE; }

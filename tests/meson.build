@@ -191,6 +191,7 @@ if peas.found() and host_machine.system() == 'linux'
   configure_file(input: 'plugin-c/hello.plugin', output: 'hello.plugin', copy: true)
   plugins_env = env
   plugins_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'plugin-api')
+  plugins_env.set('FLICKTERM_PYTHON_DIR', meson.project_source_root() / 'plugin-api' / 'python')
   test('plugins', python,
     args: [files('plugins.py'), flickterm_exe, meson.project_build_root() / 'data',
            meson.project_source_root() / 'examples' / 'plugins' / 'everywhere', meson.current_build_dir()],
@@ -274,6 +275,15 @@ if peas.found() and host_machine.system() == 'linux'
     env: plugins_env,
     suite: 'gui',
     timeout: 150,
+    is_parallel: false,
+  )
+  # An error in a Python plugin's code is said, and the plugin can be turned off there.
+  test('plugin-errors', python,
+    args: [files('plugin_errors.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
     is_parallel: false,
   )
   # The path bar, with the Folders plugin and without.
