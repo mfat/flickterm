@@ -1,0 +1,6 @@
+[Plugin]
+Module=browseprobe
+Loader=python
+Name=Browse Probe
+Description=For tests/file_browser.py.
+X-Flickterm-Api=8

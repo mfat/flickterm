@@ -118,7 +118,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils libpeas
+        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils libpeas pygobject3 gobject-introspection
 
       - name: Cache libghostty-vt
         id: vt-cache

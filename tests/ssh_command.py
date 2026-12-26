@@ -4,10 +4,14 @@
 
     ssh_command.py path/to/plugins/filemanager
 """
+import os
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -52,6 +56,37 @@ class Parse(unittest.TestCase):
 
     def test_a_folder_is_quoted(self):
         self.assertEqual(sshcommand.shell_in("/a b/$(x)"), "cd '/a b/$(x)'; exec $SHELL -l")
+
+    def test_what_a_mac_gives(self):
+        data = struct.pack("i", 3) + b"/usr/bin/ssh\0\0\0\0ssh\0-p\x0022\0SSH_AUTH_SOCK=/a\0HOME=/b\0\0"
+        argv, program, environment = sshcommand.split_procargs(data)
+        self.assertEqual((argv, program), ([b"ssh", b"-p", b"22"], "/usr/bin/ssh"))
+        self.assertIn(b"SSH_AUTH_SOCK=/a", environment)
+
+    @unittest.skipUnless(shutil.which("ssh") and sys.platform in ("linux", "darwin"), "needs ssh, on Linux or a Mac")
+    def test_a_running_one(self):
+        # It waits for the proxy: no server, and nothing is sent.
+        with tempfile.TemporaryDirectory() as folder:
+            process = subprocess.Popen(["ssh", "-F", "/dev/null", "-p", "2222", "-o", "ProxyCommand=sleep 30", "me@host"],
+                                       cwd=folder, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.monotonic() + 10
+                while True:   # until it is ssh, not yet Python's fork
+                    try:
+                        c = sshcommand.read(process.pid)
+                        break
+                    except (OSError, sshcommand.UnknownCommand):
+                        if time.monotonic() > deadline:
+                            raise
+                        time.sleep(0.02)
+                self.assertEqual((c.destination, c.user, c.port), ("me@host", "", 2222))
+                self.assertEqual(os.path.realpath(c.folder), os.path.realpath(folder))
+                self.assertEqual(os.path.basename(c.program), "ssh")
+            finally:
+                process.kill()
+                process.wait()
+        with self.assertRaises(OSError):
+            sshcommand.read(process.pid)
 
     @unittest.skipUnless(shutil.which("ssh"), "needs ssh")
     def test_ssh_takes_the_commands(self):

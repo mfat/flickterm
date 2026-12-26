@@ -160,6 +160,23 @@ test('dropdown', python,
   is_parallel: false,
 )
 
+# The File Browser and this system's shortcuts, without a tool for keys.
+if peas.found() and host_machine.system() in ['linux', 'darwin']
+  browse_env = env
+  browse_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'plugin-api')
+  if host_machine.system() == 'darwin'
+    browse_env.prepend('DYLD_LIBRARY_PATH', meson.project_build_root() / 'plugin-api')
+  endif
+  test('file-browser', python,
+    args: [files('file_browser.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: browse_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
+endif
+
 # Linux, with libpeas: plugins in Python and C, with throwaway settings.
 if peas.found() and host_machine.system() == 'linux'
   hello_plugin = shared_module('hello', 'plugin-c/hello.c',

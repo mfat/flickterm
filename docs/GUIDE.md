@@ -175,7 +175,7 @@ one on or off in Preferences > Plugins.
 
 ## File browser
 
-On native Linux, five commands open the terminal's folder in a file browser.
+On Linux and macOS, five commands open the terminal's folder in a file browser.
 They come with the **File Browser** plugin, which is on by default for new
 users: turn it on or off in Preferences > Plugins. They are under Split in the
 right-click menu and the main menu, and in the command palette. You can give
@@ -194,6 +194,9 @@ it then opens that way until you change it back.
   move to it with Ctrl+Alt+Arrow, or let it fill the tab. Close it with the
   button in its header, or with Ctrl+Shift+W while it has the keyboard.
 - If the last terminal beside it ends, it stays open as a tab.
+- It works without the mouse: the arrow keys and Enter go through the folders,
+  Backspace goes up (Cmd+Up on a Mac), letters jump to a name, and Tab goes to
+  its toolbar and back.
 - Open in Terminal, in its right-click menu, opens a new tab in that folder.
 - Drag files to a terminal to type their paths there, in quotes where they need
   them. For files on a server it is the path there. This works with files from

@@ -4,6 +4,8 @@ again: for its files, and for a shell in one of its folders."""
 
 import os
 import shlex
+import struct
+import sys
 from dataclasses import dataclass, field
 
 # ssh's options (its getopt string), by what becomes of them.
@@ -113,20 +115,63 @@ def keep_value(command, letter, value):
     (command.shell if letter in SHELL_VALUE else command.login).extend(["-" + letter, value])
 
 
+def process_linux(pid):
+    """A process's arguments, program, folder and environment."""
+    with open(f"/proc/{pid}/cmdline", "rb") as file:
+        argv = file.read().split(b"\0")[:-1]
+    with open(f"/proc/{pid}/environ", "rb") as file:
+        environment = file.read().split(b"\0")
+    return argv, os.readlink(f"/proc/{pid}/exe"), os.readlink(f"/proc/{pid}/cwd"), environment
+
+
+def split_procargs(data):
+    """The same but for the folder, from what a Mac's kernel gives: how many
+    arguments, the program, zeros up to the next word, then the arguments and
+    the environment. Of Apple's own programs, such as its ssh, it can leave
+    the environment out."""
+    count, = struct.unpack_from("i", data)
+    program, _, rest = data[struct.calcsize("i"):].partition(b"\0")
+    words = rest.lstrip(b"\0").split(b"\0")
+    return words[:count], os.fsdecode(program), words[count:]
+
+
+def process_macos(pid):
+    import ctypes
+
+    system = ctypes.CDLL(None, use_errno=True)
+
+    def failed():
+        code = ctypes.get_errno()
+        # EINVAL is what it says of one that is gone.
+        return ProcessLookupError(code, "it has ended") if code in (3, 22) else OSError(code, os.strerror(code))
+    CTL_KERN, KERN_PROCARGS2 = 1, 49
+    name = (ctypes.c_int * 3)(CTL_KERN, KERN_PROCARGS2, pid)
+    size = ctypes.c_size_t(os.sysconf("SC_ARG_MAX"))
+    data = ctypes.create_string_buffer(size.value)
+    if system.sysctl(name, 3, data, ctypes.byref(size), None, 0) != 0:
+        raise failed()
+    argv, program, environment = split_procargs(data.raw[:size.value])
+    # struct proc_vnodepathinfo: for the folder and the root, a vnode_info of
+    # 152 bytes and a path of 1024.
+    PROC_PIDVNODEPATHINFO, INFO, PATH = 9, 152, 1024
+    paths = ctypes.create_string_buffer(2 * (INFO + PATH))
+    if system.proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, ctypes.c_uint64(0), paths, len(paths)) != len(paths):
+        raise failed()
+    return argv, program, os.fsdecode(paths.raw[INFO:INFO + PATH].split(b"\0", 1)[0]), environment
+
+
 def read(pid):
     """The SshCommand of a running ssh; OSError if it is gone."""
-    with open(f"/proc/{pid}/cmdline", "rb") as file:
-        argv = [os.fsdecode(word) for word in file.read().split(b"\0")[:-1]]
+    argv, program, folder, environment = (process_macos if sys.platform == "darwin" else process_linux)(pid)
+    argv = [os.fsdecode(word) for word in argv]
     if not argv or os.path.basename(argv[0]) != "ssh":
         raise UnknownCommand("not ssh")
     command = parse(argv)
-    command.folder = os.readlink(f"/proc/{pid}/cwd")
-    program = os.readlink(f"/proc/{pid}/exe")
+    command.folder = folder
     if os.path.basename(program) == "ssh" and os.access(program, os.X_OK):
         command.program = program
-    with open(f"/proc/{pid}/environ", "rb") as file:
-        for entry in file.read().split(b"\0"):
-            name, _, value = os.fsdecode(entry).partition("=")
-            if name in ENVIRONMENT:
-                command.environment[name] = value
+    for entry in environment:
+        name, _, value = os.fsdecode(entry).partition("=")
+        if name in ENVIRONMENT:
+            command.environment[name] = value
     return command
