@@ -15,6 +15,21 @@ typedef struct {
  * preferences page will list and rebind them. */
 const FlickShortcut *flick_shortcuts_get_defaults (gsize *n_shortcuts);
 
+/* The defaults alone, with the keys of systems other than a Mac. */
+const FlickShortcut *flick_shortcuts_table         (gsize      *n_shortcuts);
+
+/* A Mac's keys for @action, which has @accels elsewhere. On every system, for
+ * the tests. */
+char                *flick_shortcuts_for_macos      (const char *action,
+                                                     const char *accels);
+
+/* What Ctrl is for with the mouse and in the app's own windows. */
+#ifdef __APPLE__
+# define FLICK_PRIMARY_MASK GDK_META_MASK
+#else
+# define FLICK_PRIMARY_MASK GDK_CONTROL_MASK
+#endif
+
 /* A controller that runs the shortcuts in the capture phase, before the
  * terminal (which takes every key it is given) sees them. It follows the
  * user's changes ("shortcuts" setting). */

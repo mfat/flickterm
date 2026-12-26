@@ -7,6 +7,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-preferences.h"
+#include "flick-shortcuts.h"
 
 struct _FlickPreferences
 {
@@ -363,7 +364,7 @@ static void
 flick_preferences_class_init (FlickPreferencesClass *klass)
 {
   G_OBJECT_CLASS (klass)->dispose = flick_preferences_dispose;
-  gtk_widget_class_add_binding (GTK_WIDGET_CLASS (klass), GDK_KEY_f, GDK_CONTROL_MASK, on_find, NULL);
+  gtk_widget_class_add_binding (GTK_WIDGET_CLASS (klass), GDK_KEY_f, FLICK_PRIMARY_MASK, on_find, NULL);
   gtk_widget_class_add_binding_action (GTK_WIDGET_CLASS (klass), GDK_KEY_Escape, 0, "window.close", NULL);
 }
 

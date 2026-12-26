@@ -3,6 +3,7 @@
 
 import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from gi.repository import Adw, Flickterm, Gdk, GLib, GObject, Gtk, Pango
 
 STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/snippets/commands.json"
 WIDTH = 384
+CTRL = "Cmd" if sys.platform == "darwin" else "Ctrl"
 CSS = """
 .snippets-menu entry.search { min-height: 34px; border-radius: 9px; }
 .snippets-menu .snippets-heading { min-height: 30px; padding: 0 10px; }
@@ -217,7 +219,7 @@ class SnippetsMenu:
         self.new = button(icon_and_text("list-add-symbolic", "New Snippet…", 10), self.edit, ("flat", "snippets-new"))
         self.hints = Gtk.Box()
         self.hints.add_css_class("snippets-hints")
-        hints = ["Enter to insert", "Ctrl+Enter to run"] if self.insert is None else ["Enter to insert in the broadcast"]
+        hints = ["Enter to insert", f"{CTRL}+Enter to run"] if self.insert is None else ["Enter to insert in the broadcast"]
         for i, text in enumerate(hints):
             self.hints.append(label(text, ("caption", "dim-label"), hexpand=i == 0))
         for part in (self.search, scroll, self.notice, Gtk.Separator(), self.new, self.hints):

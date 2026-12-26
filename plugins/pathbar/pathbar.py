@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
 from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 
-from pathbar_menu import (SANDBOX, WINDOWS, FoldersMenu, clear, control_held, flat_button, in_background, is_favorite,
+from pathbar_menu import (CTRL, SANDBOX, WINDOWS, FoldersMenu, clear, control_held, flat_button, in_background, is_favorite,
                           is_within, kept, key, name_of, on_middle_click, paths, place_of, remember, set_favorite,
                           shown, title_of)
 
@@ -654,7 +654,7 @@ class PathBar(Gtk.Box):
         self.problem = Gtk.Label(xalign=0, margin_start=10, visible=False)
         self.problem.add_css_class("error")
         hints = Gtk.Box(spacing=16, margin_start=10, margin_end=10, margin_top=4, margin_bottom=4)
-        for text in ("Tab completes", "Enter goes there", "Ctrl+Enter new tab"):
+        for text in ("Tab completes", "Enter goes there", f"{CTRL}+Enter new tab"):
             if SANDBOX and text.startswith("Tab"):
                 continue
             hint = Gtk.Label(label=text, ellipsize=Pango.EllipsizeMode.END)

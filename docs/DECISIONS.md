@@ -65,7 +65,8 @@ update this file when one is made.
   four are in a Split submenu, which opens beside its menu as all submenus do,
   and left and up have no keys by default. Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
-  table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.
+  table is `src/flick-shortcuts-table.c`, with a Mac's own beside them: Command,
+  as in Ghostty and Terminal there. Design notes from Kwi: docs/notes/kwi.md.
   A split is moved by dragging its header's title, not by a handle over the
   terminal as in Ghostty (its users found that in the way), and by commands.
   Only within its tab: menus move one to a new tab or window.
@@ -176,7 +177,7 @@ update this file when one is made.
   share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders. Favorites are in the user's
   order, a new one last.
-- **File Browser** is a plugin, on by default, on native Linux: mfatfm in a
+- **File Browser** is a plugin, on by default, on native Linux and macOS: mfatfm in a
   tab, beside the terminal or under it, with one pane unless the user turns on
   two. mfatfm and mfatsftp are copied in from their commits
   (`scripts/update-mfatfm.py`), as no distribution has them. They are loaded
@@ -187,7 +188,7 @@ update this file when one is made.
   what is typed: a password is asked for again. An option it does not know
   brings up the connection dialog, not a guess.
 - There is no plain **Files** panel any more: File Browser took its place on
-  2026-12-26. The Flatpak, Windows and macOS have none for now.
+  2026-12-26. The Flatpak and Windows have none for now.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
   terminal stays the active one while the keyboard is in such a widget. When
   its last terminal ends the widget becomes a tab, so that `exit` does not

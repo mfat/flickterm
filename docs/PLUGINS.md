@@ -484,7 +484,7 @@ window.activate_action("win.select-tab", GLib.Variant("i", 2))
 window.activate_action("app.preferences", None)
 ```
 
-Their names are in `src/flick-shortcuts.c`. They are not part of the plugin
+Their names are in `src/flick-shortcuts-table.c`. They are not part of the plugin
 API and may change between versions.
 
 ### Keyboard

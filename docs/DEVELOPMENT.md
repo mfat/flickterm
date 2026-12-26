@@ -89,5 +89,5 @@ until then its link does not work.
 | `vendor/gtkghostty/` | [gtkghostty](https://github.com/mfat/gtkghostty), the terminal widget, linked statically; `VENDORED` names the commit |
 | `scripts/` | Fetching libghostty-vt, updating themes and fonts |
 
-Default shortcuts are in `src/flick-shortcuts.c`. Design decisions and the
+Default shortcuts are in `src/flick-shortcuts-table.c`. Design decisions and the
 reasons for them are in [DECISIONS.md](DECISIONS.md).

@@ -610,6 +610,15 @@ flick_pane_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
   flick_split_drag_snapshot (widget, snapshot);
 }
 
+#ifdef __APPLE__
+static void
+edit_menu_action (GtkWidget *widget, const char *name, GVariant *parameter)
+{
+  gtk_widget_activate_action (widget, g_str_equal (name, "clipboard.copy") ? "win.copy"
+                              : g_str_equal (name, "clipboard.paste") ? "win.paste" : "win.select-all", NULL);
+}
+#endif
+
 static void
 flick_pane_class_init (FlickPaneClass *klass)
 {
@@ -626,6 +635,14 @@ flick_pane_class_init (FlickPaneClass *klass)
   gtk_widget_class_install_action (widget_class, "pane.zoom", NULL, pane_action);
   gtk_widget_class_install_action (widget_class, "pane.to-tab", NULL, pane_action);
   gtk_widget_class_install_action (widget_class, "pane.to-window", NULL, pane_action);
+
+#ifdef __APPLE__
+  /* What the Mac's Edit menu calls them: it goes by the widget with the
+   * keyboard, and only offers what that has. */
+  gtk_widget_class_install_action (widget_class, "clipboard.copy", NULL, edit_menu_action);
+  gtk_widget_class_install_action (widget_class, "clipboard.paste", NULL, edit_menu_action);
+  gtk_widget_class_install_action (widget_class, "selection.select-all", NULL, edit_menu_action);
+#endif
 
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);

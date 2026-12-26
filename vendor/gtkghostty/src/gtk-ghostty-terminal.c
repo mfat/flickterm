@@ -1870,6 +1870,10 @@ mods_from_state (GdkModifierType state)
     mods |= GHOSTTY_MODS_ALT;
   if (state & GDK_SUPER_MASK)
     mods |= GHOSTTY_MODS_SUPER;
+#ifdef __APPLE__
+  if (state & GDK_META_MASK)   /* Command */
+    mods |= GHOSTTY_MODS_SUPER;
+#endif
   if (state & GDK_LOCK_MASK)
     mods |= GHOSTTY_MODS_CAPS_LOCK;
   return mods;
@@ -2004,6 +2008,14 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
     text = gdk_keyval_to_unicode (keyval);
   if (text < 0x20 || text == 0x7f)
     text = 0;  /* control characters are the encoder's job */
+#ifdef __APPLE__
+  /* Command and a letter is a shortcut, also one that nothing has: no text. */
+  if (state & GDK_META_MASK)
+    {
+      text = 0;
+      utf8 = NULL;
+    }
+#endif
 #ifdef G_OS_WIN32
   /* Windows reports AltGr as Ctrl+Alt: AltGr+Q on a German layout is "@",
    * which must reach the program as text, not as Ctrl+Alt+@. Elsewhere AltGr

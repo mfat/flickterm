@@ -1,75 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include <glib/gi18n.h>
-
 #include "flick-application.h"
 #include "flick-shortcuts.h"
 
-/* Splits follow Ghostty's defaults (same core, familiar keys); tabs follow
- * GNOME Terminal and Console. Ctrl+Shift for anything a shell could want
- * plain Ctrl for. */
-static const FlickShortcut defaults[] = {
-  { "win.copy",            "<Control><Shift>c",                         N_("Copy") },
-  { "win.paste",           "<Control><Shift>v",                         N_("Paste") },
-  { "win.select-all",      "<Control><Shift>a",                         N_("Select All") },
-  { "win.find",            "<Control><Shift>f",                         N_("Find") },
-  { "win.find-previous",   "",                                          N_("Find Previous") },
-  { "win.find-next",       "",                                          N_("Find Next") },
-  { "win.scroll-top",      "",                                          N_("Scroll to Top") },
-  { "win.scroll-bottom",   "",                                          N_("Scroll to Bottom") },
-  { "win.scroll-page-up",  "",                                          N_("Scroll Up One Page") },
-  { "win.scroll-page-down", "",                                         N_("Scroll Down One Page") },
-  { "win.clear",           "<Control><Shift>k",                         N_("Clear") },
-  { "win.reset",           "",                                          N_("Reset") },
-  { "win.context-menu",    "Menu|<Shift>F10",                           N_("Open Menu") },
-  { "win.prompt-previous", "<Control><Shift>Up",                        N_("Previous Prompt") },
-  { "win.prompt-next",     "<Control><Shift>Down",                      N_("Next Prompt") },
-  { "win.zoom-in",         "<Control>plus|<Control>equal|<Control>KP_Add", N_("Zoom In") },
-  { "win.zoom-out",        "<Control>minus|<Control>KP_Subtract",       N_("Zoom Out") },
-  { "win.zoom-reset",      "<Control>0|<Control>KP_0",                  N_("Reset Zoom") },
+static gsize
+n_defaults (void)
+{
+  gsize n;
+  flick_shortcuts_table (&n);
+  return n;
+}
 
-  { "win.new-tab",         "<Control><Shift>t",                         N_("New Tab") },
-  { "win.next-tab",        "<Control>Page_Down",                        N_("Next Tab") },
-  { "win.previous-tab",    "<Control>Page_Up",                          N_("Previous Tab") },
-  { "win.move-tab-right",  "<Control><Shift>Page_Down",                 N_("Move Tab Right") },
-  { "win.move-tab-left",   "<Control><Shift>Page_Up",                   N_("Move Tab Left") },
-  { "win.select-tab(1)",   "<Alt>1",                                    N_("Switch to Tab 1") },
-  { "win.select-tab(2)",   "<Alt>2",                                    N_("Switch to Tab 2") },
-  { "win.select-tab(3)",   "<Alt>3",                                    N_("Switch to Tab 3") },
-  { "win.select-tab(4)",   "<Alt>4",                                    N_("Switch to Tab 4") },
-  { "win.select-tab(5)",   "<Alt>5",                                    N_("Switch to Tab 5") },
-  { "win.select-tab(6)",   "<Alt>6",                                    N_("Switch to Tab 6") },
-  { "win.select-tab(7)",   "<Alt>7",                                    N_("Switch to Tab 7") },
-  { "win.select-tab(8)",   "<Alt>8",                                    N_("Switch to Tab 8") },
-  { "win.select-tab(0)",   "<Alt>9",                                    N_("Switch to Last Tab") },
-
-  { "win.split-left",      "",                                          N_("Split Left") },
-  { "win.split-right",     "<Control><Shift>o",                         N_("Split Right") },
-  { "win.split-up",        "",                                          N_("Split Up") },
-  { "win.split-down",      "<Control><Shift>e",                         N_("Split Down") },
-  { "win.close-pane",      "<Control><Shift>w",                         N_("Close Terminal") },
-  { "win.zoom-pane",       "<Control><Shift>Return",                    N_("Maximize Terminal") },
-  { "win.move-pane-to-tab", "<Control><Alt><Shift>t",                   N_("Move Terminal to New Tab") },
-  { "win.move-pane-to-window", "<Control><Alt><Shift>n",                N_("Move Terminal to New Window") },
-  { "win.equalize",        "<Control><Alt><Shift>equal",                N_("Equalize Splits") },
-  { "win.focus('left')",   "<Control><Alt>Left",                        N_("Focus Terminal on the Left") },
-  { "win.focus('right')",  "<Control><Alt>Right",                       N_("Focus Terminal on the Right") },
-  { "win.focus('up')",     "<Control><Alt>Up",                          N_("Focus Terminal Above") },
-  { "win.focus('down')",   "<Control><Alt>Down",                        N_("Focus Terminal Below") },
-  { "win.move-split('left')", "",                                       N_("Move Split Left") },
-  { "win.move-split('right')", "",                                      N_("Move Split Right") },
-  { "win.move-split('up')", "",                                         N_("Move Split Up") },
-  { "win.move-split('down')", "",                                       N_("Move Split Down") },
-  { "win.resize('left')",  "<Control><Alt><Shift>Left",                 N_("Move Divider Left") },
-  { "win.resize('right')", "<Control><Alt><Shift>Right",                N_("Move Divider Right") },
-  { "win.resize('up')",    "<Control><Alt><Shift>Up",                   N_("Move Divider Up") },
-  { "win.resize('down')",  "<Control><Alt><Shift>Down",                 N_("Move Divider Down") },
-
-  { "win.toggle-fullscreen", "F11",                                     N_("Fullscreen") },
-  { "win.command-palette", "<Control><Shift>p",                         N_("Command Palette") },
-  { "app.preferences",     "<Control>comma",                            N_("Preferences") },
-  { "app.new-window",      "<Control><Shift>n",                         N_("New Window") },
-  { "app.quit",            "<Control><Shift>q",                         N_("Quit") },
-};
+/* @accels as this system has them. Interned. */
+static const char *
+here (const char *action, const char *accels)
+{
+#ifdef __APPLE__
+  g_autofree char *mac = flick_shortcuts_for_macos (action, accels != NULL ? accels : "");
+  return g_intern_string (mac);
+#else
+  return g_intern_string (accels != NULL ? accels : "");
+#endif
+}
 
 /* The table with the plugins' actions after it. Those stay in place when
  * their plugin goes (@users is 0 then), so an index is good for as long as
@@ -83,11 +34,17 @@ shortcuts (void)
   if (table == NULL)
     {
       guint one = 1;
+      gsize n;
+      const FlickShortcut *defaults = flick_shortcuts_table (&n);
       table = g_array_new (FALSE, TRUE, sizeof (FlickShortcut));
       users = g_array_new (FALSE, TRUE, sizeof (guint));
-      g_array_append_vals (table, defaults, G_N_ELEMENTS (defaults));
-      for (gsize i = 0; i < G_N_ELEMENTS (defaults); i++)
-        g_array_append_val (users, one);
+      g_array_append_vals (table, defaults, n);
+      for (gsize i = 0; i < n; i++)
+        {
+          FlickShortcut *entry = &g_array_index (table, FlickShortcut, i);
+          entry->accels = here (entry->action, entry->accels);
+          g_array_append_val (users, one);
+        }
     }
   return table;
 }
@@ -117,18 +74,18 @@ flick_shortcuts_add (const char *action,
   FlickShortcut entry;
   guint one = 1;
 
-  for (gsize i = G_N_ELEMENTS (defaults); i < shortcuts ()->len; i++)
+  for (gsize i = n_defaults (); i < shortcuts ()->len; i++)
     if (g_str_equal (ENTRY (i)->action, action))
       {
         if (g_array_index (users, guint, i)++ > 0)
           return;
-        ENTRY (i)->accels = g_intern_string (accels != NULL ? accels : "");
+        ENTRY (i)->accels = here (action, accels);
         ENTRY (i)->title = g_intern_string (title);
         refill ();
         return;
       }
   entry.action = g_intern_string (action);
-  entry.accels = g_intern_string (accels != NULL ? accels : "");
+  entry.accels = here (action, accels);
   entry.title = g_intern_string (title);
   g_array_append_val (table, entry);
   g_array_append_val (users, one);
@@ -138,7 +95,7 @@ flick_shortcuts_add (const char *action,
 void
 flick_shortcuts_remove (const char *action)
 {
-  for (gsize i = G_N_ELEMENTS (defaults); i < shortcuts ()->len; i++)
+  for (gsize i = n_defaults (); i < shortcuts ()->len; i++)
     if (g_str_equal (ENTRY (i)->action, action) && g_array_index (users, guint, i) > 0)
       {
         if (--g_array_index (users, guint, i) == 0)
@@ -184,7 +141,7 @@ flick_shortcuts_get_accels (gsize index)
   if (map != NULL && g_variant_lookup (map, ENTRY (index)->action, "&s", &custom))
     return g_strdup (custom);
   /* What a plugin asks for does not take keys that are in use before it. */
-  for (gsize i = 0; index >= G_N_ELEMENTS (defaults) && *ENTRY (index)->accels != '\0' && i < index; i++)
+  for (gsize i = 0; index >= n_defaults () && *ENTRY (index)->accels != '\0' && i < index; i++)
     {
       g_autofree char *theirs = flick_shortcuts_is_used (i) ? flick_shortcuts_get_accels (i) : NULL;
       if (theirs != NULL && accels_overlap (theirs, ENTRY (index)->accels))

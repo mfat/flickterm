@@ -60,6 +60,10 @@ On macOS, choose Open Anyway in System Settings > Privacy & Security.
 | Find | Ctrl+Shift+F |
 | Preferences | Ctrl+, |
 
+On a Mac they use Command, as other apps there do: Cmd+C and Cmd+V, Cmd+T,
+Cmd+D and Shift+Cmd+D to split, Cmd+W, Shift+Cmd+P for the command palette.
+All are in Preferences > Shortcuts.
+
 All of them are listed, and can be changed, in Preferences > Shortcuts.
 
 ## Documentation

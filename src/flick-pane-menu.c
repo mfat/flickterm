@@ -148,7 +148,7 @@ on_leave (GtkEventControllerMotion *motion, Menu *menu)
   stop_hover (menu);
 }
 
-/* Ctrl+click opens a link (a plain click selects, as everywhere). */
+/* Ctrl+click (Command on a Mac) opens a link (a plain click selects, as everywhere). */
 static void
 on_click (GtkGestureClick *click, int n_press, double x, double y, Menu *menu)
 {
@@ -156,7 +156,7 @@ on_click (GtkGestureClick *click, int n_press, double x, double y, Menu *menu)
   guint start, end;
   g_autofree char *uri = NULL;
 
-  if (!(state & GDK_CONTROL_MASK) || n_press != 1)
+  if (!(state & FLICK_PRIMARY_MASK) || n_press != 1)
     return;
   uri = link_at (menu->terminal, x, y, &start, &end);
   if (uri == NULL)

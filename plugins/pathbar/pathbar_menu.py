@@ -11,6 +11,7 @@ import ntpath
 import os
 import posixpath
 import re
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -25,6 +26,7 @@ from gi.repository import Adw, Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 
 WINDOWS = os.name == "nt"
+CTRL = "Cmd" if sys.platform == "darwin" else "Ctrl"
 # The terminals run outside the sandbox: it does not see their folders.
 SANDBOX = os.path.exists("/.flatpak-info")
 STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/folders/folders.json"
@@ -447,7 +449,7 @@ class FoldersMenu:
         self.hints = Gtk.Box()
         self.hints.add_css_class("folders-hints")
         self.hints.append(label("Enter to go there", ("caption", "dim-label"), hexpand=True))
-        self.hints.append(label("Ctrl+Enter for a new tab", ("caption", "dim-label")))
+        self.hints.append(label(f"{CTRL}+Enter for a new tab", ("caption", "dim-label")))
         for part in (self.search, self.here, scroll, self.notice, Gtk.Separator(), self.choose_button, self.hints):
             self.box.append(part)
 

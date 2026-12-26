@@ -5,6 +5,39 @@
 #include "flick-path.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
+#include "flick-shortcuts.h"
+
+/* A Mac's shortcuts: each is one, none is there twice, and what is Ctrl+Shift
+ * elsewhere, as shells want plain Ctrl, is Command. */
+static void
+test_shortcuts_for_macos (void)
+{
+  g_autoptr (GHashTable) taken = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+  gsize n = 0;
+  const FlickShortcut *all = flick_shortcuts_table (&n);
+
+  for (gsize i = 0; i < n; i++)
+    {
+      g_autofree char *accels = flick_shortcuts_for_macos (all[i].action, all[i].accels);
+      g_auto (GStrv) each = g_strsplit (accels, "|", -1);
+      for (char **accel = each; *accel != NULL && **accel != '\0'; accel++)
+        {
+          guint key = 0;
+          GdkModifierType mods = 0;
+          g_assert_true (gtk_accelerator_parse (*accel, &key, &mods));
+          g_assert_cmpuint (key, !=, 0);
+          if ((mods & GDK_CONTROL_MASK) && !(mods & GDK_META_MASK) && key != GDK_KEY_Tab && key != GDK_KEY_ISO_Left_Tab
+              && key != GDK_KEY_Page_Up && key != GDK_KEY_Page_Down)
+            g_error ("%s has %s on a Mac", all[i].action, *accel);
+          g_autofree char *name = gtk_accelerator_name (gdk_keyval_to_lower (key), mods);
+          if (g_hash_table_contains (taken, name))
+            g_error ("%s is there twice, also for %s", name, all[i].action);
+          g_hash_table_add (taken, g_steal_pointer (&name));
+        }
+    }
+  g_autofree char *plugin = flick_shortcuts_for_macos ("win.plugin.x.y", "<Control><Shift>l|F9");
+  g_assert_cmpstr (plugin, ==, "<Meta><Shift>l|F9");
+}
 
 static void
 test_profile_round_trip (void)
@@ -191,6 +224,7 @@ main (int argc, char *argv[])
 {
   /* The scripts go to a throwaway cache. */
   g_test_init (&argc, &argv, G_TEST_OPTION_ISOLATE_DIRS, NULL);
+  g_test_add_func ("/shortcuts/macos", test_shortcuts_for_macos);
   g_test_add_func ("/profile/round-trip", test_profile_round_trip);
   g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);
   g_test_add_func ("/profile/argv", test_profile_argv);
