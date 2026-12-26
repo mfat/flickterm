@@ -14,6 +14,8 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         self.window = window
         self.rows = {}
         self.busy = set()   # left out because a program ran there, not by the user
+        self.included = {}  # busy, but selected by the user: the program that ran there then
+        self.typed = False
         self.toggle = Gtk.ToggleButton(icon_name="flickterm-radio-wave-symbolic", tooltip_text="Broadcast Command")
         self.bar = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6, margin_start=8, margin_end=8, visible=False)
         self.targets = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -23,7 +25,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         self.bar.append(self.select)
         self.entry = Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.CHAR, accepts_tab=False,
                                   top_margin=6, bottom_margin=6, left_margin=6, right_margin=6)
-        self.entry.get_buffer().connect("changed", self.update)
+        self.entry.get_buffer().connect("changed", self.edited)
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
@@ -39,6 +41,9 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         self.snippets = Gtk.MenuButton(icon_name="flickterm-modifier-key-symbolic", tooltip_text="Snippets",
                                        popover=self.picker)
         self.bar.append(self.snippets)
+        self.skipped = Gtk.Label(visible=False, valign=Gtk.Align.CENTER)
+        self.skipped.add_css_class("dim-label")
+        self.bar.append(self.skipped)
         self.send = Gtk.Button()
         self.send.add_css_class("suggested-action")
         self.send.connect("clicked", self.run)
@@ -65,7 +70,9 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
     def toggled(self, toggle):
         active = toggle.get_active()
         self.bar.set_visible(active)
+        self.skipped.set_visible(False)
         if active:
+            self.included.clear()
             self.leave_out_busy()
             self.entry.grab_focus()
         else:
@@ -83,11 +90,31 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
     def leave_out_busy(self):
         for terminal, (check, _) in self.rows.items():
             if self.is_busy(terminal):
-                if check.get_active():
-                    check.set_active(False)
-                    self.busy.add(terminal)
-            elif terminal in self.busy:
-                check.set_active(True)
+                if check.get_active() and not self.is_included(terminal):
+                    self.leave_out(terminal)
+            else:
+                self.included.pop(terminal, None)
+                if terminal in self.busy:
+                    check.set_active(True)
+
+    def leave_out(self, terminal):
+        self.rows[terminal][0].set_active(False)
+        self.busy.add(terminal)
+        self.update()
+
+    def is_included(self, terminal):
+        """The user chose it with the program that is running there now."""
+        return terminal in self.included and self.included[terminal] == Flickterm.terminal_get_program(terminal)
+
+    def edited(self, buffer):
+        # A new command: programs may have started or ended since the last.
+        typed = bool(buffer.props.text)
+        if typed:
+            self.skipped.set_visible(False)
+            if not self.typed:
+                self.leave_out_busy()
+        self.typed = typed
+        self.update()
 
     def pick(self, popover):
         picker = getattr(self.window, "flickterm_snippet_picker", None)
@@ -117,6 +144,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
 
     def do_terminal_removed(self, window, terminal):
         self.busy.discard(terminal)
+        self.included.pop(terminal, None)
         row = self.rows.pop(terminal, None)
         if row:
             check, handlers = row
@@ -125,8 +153,11 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
             self.targets.remove(check)
             self.update()
 
-    def chosen(self, _check, terminal):
+    def chosen(self, check, terminal):
         self.busy.discard(terminal)
+        self.included.pop(terminal, None)
+        if check.get_active() and self.is_busy(terminal):
+            self.included[terminal] = Flickterm.terminal_get_program(terminal)
         self.update()
 
     def selected(self):
@@ -136,7 +167,7 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
         count = len(self.selected())
         self.select.set_label(f"Terminals ({count}/{len(self.rows)})")
         self.send.set_label(f"Send to {count}")
-        self.send.set_sensitive(bool(count and self.entry.get_buffer().props.text.strip()))
+        self.send.set_sensitive(bool((count or self.busy) and self.entry.get_buffer().props.text.strip()))
 
     def on_key(self, controller, key, code, state):
         enter = key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not state & Gdk.ModifierType.SHIFT_MASK
@@ -154,7 +185,21 @@ class BroadcastAddin(GObject.Object, Flickterm.WindowAddin):
     def run(self, *_):
         command = self.entry.get_buffer().props.text
         targets = self.selected()
-        if not command.strip() or not targets:
+        if not command.strip():
+            return
+        if not targets:
+            # Select those that are free by now. Sending is for the next time:
+            # never to more terminals than the button said.
+            self.leave_out_busy()
+            return
+        # A program may have started since they were selected.
+        skipped = [term for term in targets if self.is_busy(term) and not self.is_included(term)]
+        for terminal in skipped:
+            self.leave_out(terminal)
+        self.skipped.set_label(f"Skipped {len(skipped)} busy terminal{'s' if len(skipped) > 1 else ''}")
+        self.skipped.set_visible(bool(skipped))
+        targets = [term for term in targets if term not in skipped]
+        if not targets:
             return
         failed = [term for term in targets if Flickterm.terminal_get_window(term) != self.window
                   or not Flickterm.terminal_run_command(term, command)]

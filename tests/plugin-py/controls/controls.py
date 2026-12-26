@@ -802,3 +802,39 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         keys("key", "Return")
         yield "and then sends", lambda: buffer.props.text == "" and "echo A" in text(first)
         yield "only where selected", lambda: "echo A" not in text(second)
+
+        # A program that starts while the bar is open does not get the command.
+        broadcast.rows[second][0].set_active(True)
+        got = os.path.join(Flickterm.get_config_dir("controls"), "got")
+        received = lambda: open(got).read() if os.path.exists(got) else None   # noqa: E731
+        yield "both are selected again", lambda: set(broadcast.selected()) == {first, second}
+        yield "(the keys are up)", keys("type", "--delay", "30", "echo $((40+2))")
+        yield "a command is typed", lambda: buffer.props.text == "echo $((40+2))"
+        Flickterm.terminal_run_command(second, f"cat >'{got}'")
+        yield "a program starts meanwhile", lambda: Flickterm.terminal_get_program(second) == "cat" and received() == ""
+        yield "(Enter is pressed)", keys("key", "Return")
+        yield "the shell gets the command", lambda: buffer.props.text == "" and "\n42" in text(first)
+        Flickterm.terminal_run_command(second, "end")
+        yield "the program does not", lambda: received() == "end\n"
+        yield "it is left out, and the bar says so", lambda: broadcast.selected() == [first] \
+            and broadcast.skipped.get_mapped() and broadcast.skipped.get_label() == "Skipped 1 busy terminal"
+        broadcast.rows[second][0].set_active(True)
+        yield "(the keys are up again)", keys("type", "--delay", "30", "wanted")
+        yield "one the user adds stays", lambda: buffer.props.text == "wanted" and set(broadcast.selected()) == {first, second} \
+            and not broadcast.skipped.get_visible()
+        yield "(Enter is pressed again)", keys("key", "Return")
+        yield "and gets the command", lambda: received() == "end\nwanted\n"
+        # With nothing but busy terminals, the command is kept.
+        broadcast.toggle.set_active(False)
+        broadcast.toggle.set_active(True)
+        yield "opened again, it is left out", lambda: broadcast.selected() == [first]
+        broadcast.rows[first][0].set_active(False)
+        buffer.set_text("echo $((50+3))")
+        Flickterm.terminal_send_input(second, GLib.Bytes.new(b"\x03"))
+        yield "the program ends", lambda: not Flickterm.terminal_is_busy(second)
+        yield "it can be looked at again", broadcast.send.get_sensitive
+        broadcast.send.emit("clicked")
+        yield "which selects it, and sends nothing yet", lambda: broadcast.selected() == [second] \
+            and buffer.props.text == "echo $((50+3))"
+        broadcast.send.emit("clicked")
+        yield "then it is sent", lambda: buffer.props.text == "" and "\n53" in text(second)

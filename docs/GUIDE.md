@@ -185,7 +185,9 @@ one on or off in Preferences > Plugins.
 - **Broadcast Command** opens a bar below the tabs. Check the list of
   terminals before sending. All terminals in this window start selected,
   except those running a program other than ssh when you open the bar.
-  Terminals opened later are selected too. Type a command
+  Terminals opened later are selected too. A terminal where a program has
+  started since is skipped when you send, and the bar says so: select it
+  yourself to send there anyway. Type a command
   or pick a snippet. Shift+Enter adds a line, Enter sends, and Escape closes
   the bar. Input goes to whichever program is running in each terminal.
 
