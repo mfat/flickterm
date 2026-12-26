@@ -161,11 +161,13 @@ test('dropdown', python,
 )
 
 # The File Browser and this system's shortcuts, without a tool for keys.
-if peas.found() and host_machine.system() in ['linux', 'darwin']
+if peas.found() and gir.found()
   browse_env = env
   browse_env.set('GI_TYPELIB_PATH', meson.project_build_root() / 'plugin-api')
   if host_machine.system() == 'darwin'
     browse_env.prepend('DYLD_LIBRARY_PATH', meson.project_build_root() / 'plugin-api')
+  elif host_machine.system() == 'windows'
+    browse_env.prepend('PATH', meson.project_build_root() / 'plugin-api')
   endif
   test('file-browser', python,
     args: [files('file_browser.py'), flickterm_exe, meson.project_build_root() / 'data',

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The File Browser plugin and the shortcuts of this system, on Linux and on a
-Mac: with no tool for keys or the mouse (plugin-py/browseprobe says what it
+"""The File Browser plugin and the shortcuts of this system, on Linux, a Mac and
+Windows: with no tool for keys or the mouse (plugin-py/browseprobe says what it
 tries). file_manager.py has the rest, on Linux.
 
     file_browser.py path/to/flickterm path/to/compiled/schemas path/to/source
 """
 from __future__ import annotations
 
+import glob
 import os
 import shutil
 import subprocess
@@ -36,6 +37,15 @@ def main() -> int:
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh", HOME=home,
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
                XDG_DATA_HOME=os.path.join(home, "data"), G_MESSAGES_DEBUG="flickterm", BROWSE_FOLDER=folder)
+    if sys.platform == "darwin":
+        # Homebrew's libpeas looks for its loaders where they are not. In the
+        # app they are found as here (packaging/macos/build-app.sh).
+        peas = subprocess.run(["brew", "--prefix", "libpeas"], capture_output=True, text=True, check=True).stdout.strip()
+        loader, = glob.glob(os.path.join(peas, "lib", "libpeas-2", "loaders", "libpythonloader.*"))
+        loaders = os.path.join(home, "loaders")
+        os.makedirs(os.path.join(loaders, "python"))
+        os.symlink(loader, os.path.join(loaders, "python", os.path.basename(loader)))
+        env["PEAS_PLUGIN_LOADERS_DIR"] = loaders
     path = os.path.join(home, "log")
     with open(path, "w") as out:
         process = subprocess.Popen([flickterm, f"--gapplication-app-id=io.github.mfat.flickterm.Browse{os.getpid()}"],

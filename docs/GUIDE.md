@@ -175,7 +175,7 @@ one on or off in Preferences > Plugins.
 
 ## File browser
 
-On Linux and macOS, five commands open the terminal's folder in a file browser.
+Five commands open the terminal's folder in a file browser.
 They come with the **File Browser** plugin, which is on by default for new
 users: turn it on or off in Preferences > Plugins. They are under Split in the
 right-click menu and the main menu, and in the command palette. You can give
@@ -219,8 +219,16 @@ In a terminal connected with ssh:
 - It knows the first server only, if you go on from there to another. With ssh
   inside tmux or a script it opens the folder on this computer.
 
+On Windows it shows the files on this computer only, also in a terminal
+connected with ssh.
+
+In the Flatpak it sees only the folders you share with it. For any other it
+offers **Choose Folder…**: choose that folder, or one above it such as your
+home folder, and it stays shared. Deleting there is permanent. In a terminal connected with ssh it shows the
+files on this computer; Ctrl+K connects to a server, without your ssh settings
+and keys.
+
 It is [mfatfm](https://github.com/mfat/mfatfm), which comes with the plugin.
-The Flatpak does not have it.
 
 ## Plugins
 

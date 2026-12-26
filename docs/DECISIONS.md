@@ -177,7 +177,7 @@ update this file when one is made.
   share any, over the same file. It types nothing into a running program: a
   folder opens in a new tab then, as in Folders. Favorites are in the user's
   order, a new one last.
-- **File Browser** is a plugin, on by default, on native Linux and macOS: mfatfm in a
+- **File Browser** is a plugin, on by default, everywhere: mfatfm in a
   tab, beside the terminal or under it, with one pane unless the user turns on
   two. mfatfm and mfatsftp are copied in from their commits
   (`scripts/update-mfatfm.py`), as no distribution has them. They are loaded
@@ -188,7 +188,18 @@ update this file when one is made.
   what is typed: a password is asked for again. An option it does not know
   brings up the connection dialog, not a guess.
 - There is no plain **Files** panel any more: File Browser took its place on
-  2026-12-26. The Flatpak and Windows have none for now.
+  2026-12-26.
+- **File Browser in the Flatpak** goes through portals, with no `--filesystem`:
+  the folder chooser gives a folder, kept in `shared-folders.json` with its
+  real path, which is what the pane shows. A folder that was not given offers
+  to be chosen. It does not follow ssh: the host's processes, keys and
+  settings are not the sandbox's.
+- **File Browser on Windows** has local files only. Its ssh could be followed
+  as on Linux (the command line and folder of a process can be read), but it
+  needs a password helper that is a real .exe: OpenSSH there runs a script
+  through cmd.exe, where a server's prompt could run commands.
+- A Windows terminal's folder, when its shell does not report it, is read from
+  the shell's process: right for cmd.exe, the starting folder for PowerShell.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the
   terminal stays the active one while the keyboard is in such a widget. When
   its last terminal ends the widget becomes a tab, so that `exit` does not

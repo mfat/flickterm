@@ -57,10 +57,51 @@ flick_process_is_busy (GtkGhosttyPty *pty,
   return busy;
 }
 
+/* Windows has no call for another process's directory, but cmd.exe, which
+ * does not report it, can be read: the process's block (PEB) has its
+ * parameters at 0x20, and those the directory at 0x38. So on every 64-bit
+ * Windows since Vista. PowerShell's stays where it was started. */
 char *
 flick_process_get_cwd (GtkGhosttyPty *pty)
 {
-  return NULL;  /* another process's directory is not readable on Windows */
+#ifdef _WIN64
+  typedef LONG (WINAPI *QueryProcess) (HANDLE, int, void *, ULONG, ULONG *);
+  struct { void *status; char *peb; void *more[4]; } info = { 0 };   /* PROCESS_BASIC_INFORMATION */
+  struct { USHORT length, size; char *text; } directory = { 0 };     /* UNICODE_STRING, in bytes */
+  HMODULE ntdll = GetModuleHandleW (L"ntdll.dll");
+  QueryProcess query = ntdll != NULL ? (QueryProcess) (void *) GetProcAddress (ntdll, "NtQueryInformationProcess") : NULL;
+  DWORD pid = (DWORD) gtk_ghostty_pty_get_pid (pty);
+  g_autofree gunichar2 *text = NULL;
+  char *parameters = NULL, *path = NULL;
+  SIZE_T got = 0;
+  HANDLE process;
+
+  if (query == NULL || pid == 0 || !gtk_ghostty_pty_is_running (pty))
+    return NULL;
+  process = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+  if (process == NULL)
+    return NULL;
+  if (query (process, 0, &info, sizeof info, NULL) == 0 && info.peb != NULL
+      && ReadProcessMemory (process, info.peb + 0x20, &parameters, sizeof parameters, &got) && parameters != NULL
+      && ReadProcessMemory (process, parameters + 0x38, &directory, sizeof directory, &got)
+      && directory.length > 0 && directory.length % 2 == 0)
+    {
+      text = g_malloc0 (directory.length + 2);
+      if (ReadProcessMemory (process, directory.text, text, directory.length, &got) && got == directory.length)
+        path = g_utf16_to_utf8 (text, -1, NULL, NULL, NULL);
+    }
+  CloseHandle (process);
+
+  /* It ends in a backslash; only a drive's own ("C:\\") keeps it. */
+  gsize length = path != NULL ? strlen (path) : 0;
+  if (length > 3 && path[length - 1] == '\\')
+    path[length - 1] = '\0';
+  if (path != NULL && !g_file_test (path, G_FILE_TEST_IS_DIR))
+    g_clear_pointer (&path, g_free);
+  return path;
+#else
+  return NULL;
+#endif
 }
 
 #else /* POSIX */

@@ -201,6 +201,7 @@ jobs:
           update: true
           pacboy: >-
             gcc:p meson:p ninja:p pkgconf:p gtk4:p libadwaita:p python:p libpeas2:p
+            gobject-introspection:p python-gobject:p
 
       - name: Build
         run: |

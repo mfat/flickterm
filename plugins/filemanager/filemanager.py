@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """mfatfm (https://github.com/mfat/mfatfm) at the active terminal's folder:
 in a tab, beside the terminal or under it. In a terminal that runs ssh, at the
-server, over a connection of its own that is started as that ssh was. mfatfm and mfatsftp are copies, in
-this folder (scripts/update-mfatfm.py)."""
+server, over a connection of its own that is started as that ssh was: not on
+Windows, nor in a Flatpak, which sees only the folders the user chooses. mfatfm
+and mfatsftp are copies, in this folder (scripts/update-mfatfm.py)."""
 
 import os
 import re
@@ -18,6 +19,8 @@ from gi.repository import Flickterm, GLib, GObject  # noqa: E402
 
 TITLE = "File Browser"
 ASK = "Flickterm could not tell how this terminal is connected."
+HERE = "These are the files on this computer, not the server's."
+FOLLOWS_SSH = os.name != "nt" and not os.path.exists("/.flatpak-info")
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
     # As Split Left and the others, which they come after under Split in the menus.
@@ -159,7 +162,8 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window, self.views = window, []
         self.ssh, self.waiting = (None, 0), 0
-        self.watch_program(["ssh"], "SSH", self.ssh_changed)
+        if FOLLOWS_SSH:
+            self.watch_program(["ssh"], "SSH", self.ssh_changed)
         for name, title, place in PLACES:
             self.add_action(name, title, None, lambda *_, place=place: self.open(place))
             self.add_menu_item(Flickterm.Menu.SPLIT, title, name)
@@ -187,8 +191,17 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
         # terminal was opened with, such as a profile's.
         if terminal is not None and self.ssh[0] == terminal:
             self.show_server(place, terminal)
-        elif terminal is None or Flickterm.terminal_get_program(terminal) != "ssh":
+        elif terminal is None or (Flickterm.terminal_get_program(terminal) or "").lower() != "ssh":
             self.show(place, terminal)
+        elif not FOLLOWS_SSH:
+            view = self.show(place, terminal)
+
+            def shown(_view, side, _uri):
+                if side == "left":   # not the hidden one
+                    view.disconnect(handler)
+                    view.left_pane.show_toast(HERE)
+
+            handler = view.connect("location-changed", shown)
         elif not self.waiting:
             # Just started: Flickterm tells of it in a moment.
             tries = iter(range(20))

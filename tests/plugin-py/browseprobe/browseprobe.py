@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """For tests/file_browser.py: the File Browser from inside flickterm, with no
-tool for keys or the mouse, so on a Mac too."""
+tool for keys or the mouse, so on a Mac and Windows too."""
 
 import gc
 import os
@@ -86,7 +86,7 @@ class BrowseProbeAddin(GObject.Object, Flickterm.WindowAddin):
             view.grab_focus()
             yield f"{name}: it takes the keyboard", lambda: window.get_focus().is_ancestor(pane._list_view)
             pane._navigate_to_entry(0)
-            yield f"{name}: a folder opens", lambda: pane.current_path.endswith("/inner") and not pane._entries
+            yield f"{name}: a folder opens", lambda: os.path.basename(pane.current_path) == "inner" and not pane._entries
             pane._shortcut_navigate("up")
             yield f"{name}: and is left", lambda: len(pane._entries) == 3 and pane._get_selected_indices() == [0]
             Flickterm.window_remove_tab(window, view)
