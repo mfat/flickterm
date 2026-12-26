@@ -89,6 +89,16 @@ settings.
 To hide the tab bar while there is only one tab, turn off Preferences >
 Appearance > Always Show Tab Bar.
 
+## Splits
+
+Split a terminal to any side from **Split** in its right-click menu or in the
+main menu. Drag the line between two splits to resize them.
+
+To move a split, drag it by its title to a side of another one in the same
+tab: the half where it will be is marked. What runs in it goes on. Move Split
+Left, Right, Up and Down in the command palette do the same, and you can give
+them keys in Preferences > Shortcuts.
+
 ## Header buttons
 
 The buttons for themes, snippets and broadcast are at the right of the header,

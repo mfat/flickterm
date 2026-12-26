@@ -66,6 +66,9 @@ update this file when one is made.
   and left and up have no keys by default. Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
   table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.
+  A split is moved by dragging its header's title, not by a handle over the
+  terminal as in Ghostty (its users found that in the way), and by commands.
+  Only within its tab: menus move one to a new tab or window.
 - Full screen as in Ptyxis (F11): the header and tab bar hide, the
   terminal reaches the top edge, the bars slide in while the pointer is at
   the top, for 1.5 s after entering full screen or switching tabs (typing

@@ -1831,6 +1831,15 @@ focus_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 }
 
 static void
+move_split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+  FlickTab *tab = selected_tab (user_data);
+  GtkDirectionType direction;
+  if (tab != NULL && parse_direction (parameter, &direction))
+    flick_tab_move_direction (tab, direction);
+}
+
+static void
 resize_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
   FlickTab *tab = selected_tab (user_data);
@@ -1967,6 +1976,7 @@ static const GActionEntry window_actions[] = {
   { .name = "move-pane-to-window", .activate = move_pane_activated },
   { .name = "equalize", .activate = equalize_activated },
   { .name = "focus", .activate = focus_activated, .parameter_type = "s" },
+  { .name = "move-split", .activate = move_split_activated, .parameter_type = "s" },
   { .name = "resize", .activate = resize_activated, .parameter_type = "s" },
   { .name = "next-tab", .activate = next_tab_activated },
   { .name = "previous-tab", .activate = previous_tab_activated },

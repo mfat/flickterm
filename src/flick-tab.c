@@ -446,16 +446,11 @@ flick_tab_zoom_guest (FlickTab   *self,
   flick_tab_toggle_zoom (self);
 }
 
-/* Put @leaf next to the active pane. */
+/* Put @leaf next to @target, on that side. */
 static void
-insert_leaf (FlickTab *self, GtkWidget *leaf, FlickSplit split)
+insert_beside (FlickTab *self, GtkWidget *target, GtkWidget *leaf, FlickSplit split)
 {
-  GtkWidget *target = GTK_WIDGET (self->active);
   GtkOrientation orientation;
-
-  g_return_if_fail (target != NULL);
-  if (self->zoomed != NULL)
-    flick_tab_toggle_zoom (self);
 
   if (split == FLICK_SPLIT_AUTO)
     split = gtk_widget_get_width (target) >= gtk_widget_get_height (target) ? FLICK_SPLIT_RIGHT
@@ -471,6 +466,16 @@ insert_leaf (FlickTab *self, GtkWidget *leaf, FlickSplit split)
   gtk_paned_set_start_child (GTK_PANED (paned), before ? leaf : target);
   gtk_paned_set_end_child (GTK_PANED (paned), before ? target : leaf);
   g_object_unref (target);
+}
+
+/* The same next to the active pane. */
+static void
+insert_leaf (FlickTab *self, GtkWidget *leaf, FlickSplit split)
+{
+  g_return_if_fail (self->active != NULL);
+  if (self->zoomed != NULL)
+    flick_tab_toggle_zoom (self);
+  insert_beside (self, GTK_WIDGET (self->active), leaf, split);
 }
 
 void
@@ -576,6 +581,46 @@ flick_tab_take_pane (FlickTab  *self,
   return pane;
 }
 
+/* @leaf is on that side of @target already, with nothing else in their split. */
+static gboolean
+is_beside (GtkWidget *target, GtkWidget *leaf, FlickSplit side)
+{
+  GtkWidget *split = gtk_widget_get_parent (target);
+  gboolean before = side == FLICK_SPLIT_LEFT || side == FLICK_SPLIT_UP;
+
+  return GTK_IS_PANED (split) && gtk_widget_get_parent (leaf) == split
+         && (gtk_orientable_get_orientation (GTK_ORIENTABLE (split)) == GTK_ORIENTATION_HORIZONTAL)
+            == (side == FLICK_SPLIT_LEFT || side == FLICK_SPLIT_RIGHT)
+         && (gtk_paned_get_start_child (GTK_PANED (split)) == leaf) == before;
+}
+
+void
+flick_tab_move_split (FlickTab  *self,
+                      GtkWidget *leaf,
+                      GtkWidget *target,
+                      FlickSplit side)
+{
+  g_return_if_fail (gtk_widget_is_ancestor (leaf, GTK_WIDGET (self)));
+  g_return_if_fail (gtk_widget_is_ancestor (target, GTK_WIDGET (self)));
+  if (leaf == target)
+    return;
+  if (self->zoomed != NULL)
+    flick_tab_toggle_zoom (self);
+  if (!is_beside (target, leaf, side))
+    {
+      g_object_ref (leaf);
+      remove_leaf (self, leaf);
+      insert_beside (self, target, leaf, side);
+      g_object_unref (leaf);
+    }
+  self->guest = FLICK_IS_GUEST (leaf) ? FLICK_GUEST (leaf) : NULL;
+  if (FLICK_IS_PANE (leaf))
+    set_active (self, FLICK_PANE (leaf));
+  update_panes (self);
+  gtk_widget_grab_focus (leaf);
+  g_debug ("split moved");
+}
+
 /* Each pane's place in the tab as a rectangle within the unit square,
  * worked out from the split tree (orientations and ratios), not from
  * allocations: those lag behind a change (and stop while the window is
@@ -608,11 +653,11 @@ layout (GtkWidget *node, graphene_rect_t area, GHashTable *rects)
     g_hash_table_insert (rects, node, g_memdup2 (&area, sizeof area));
 }
 
-/* Directional focus: the nearest pane or guest on that side that overlaps the active
- * one across the other axis, measured between centres (as Kwi does). */
-void
-flick_tab_focus_direction (FlickTab        *self,
-                           GtkDirectionType direction)
+/* The nearest pane or guest on that side that overlaps the active one across
+ * the other axis, measured between centres (as Kwi does), or NULL. */
+static GtkWidget *
+neighbour (FlickTab        *self,
+           GtkDirectionType direction)
 {
   g_autoptr (GHashTable) rects = g_hash_table_new_full (NULL, NULL, NULL, g_free);
   const float eps = 1e-4f;
@@ -623,11 +668,11 @@ flick_tab_focus_direction (FlickTab        *self,
   gpointer key, value;
 
   if (self->active == NULL || self->zoomed != NULL)
-    return;
+    return NULL;
   layout (adw_bin_get_child (ADW_BIN (self)), GRAPHENE_RECT_INIT (0, 0, 1, 1), rects);
   from = g_hash_table_lookup (rects, current_leaf (self));
   if (from == NULL)
-    return;
+    return NULL;
 
   g_hash_table_iter_init (&iter, rects);
   while (g_hash_table_iter_next (&iter, &key, &value))
@@ -644,7 +689,7 @@ flick_tab_focus_direction (FlickTab        *self,
         case GTK_DIR_RIGHT: if (to->origin.x < from->origin.x + from->size.width - eps) continue; break;
         case GTK_DIR_UP:    if (to->origin.y + to->size.height > from->origin.y + eps) continue; break;
         case GTK_DIR_DOWN:  if (to->origin.y < from->origin.y + from->size.height - eps) continue; break;
-        default: return;
+        default: return NULL;
         }
       if (horizontal ? (to->origin.y >= from->origin.y + from->size.height - eps
                         || to->origin.y + to->size.height <= from->origin.y + eps)
@@ -661,8 +706,29 @@ flick_tab_focus_direction (FlickTab        *self,
           best = key;
         }
     }
-  if (best != NULL)
-    gtk_widget_grab_focus (best);
+  return best;
+}
+
+void
+flick_tab_focus_direction (FlickTab        *self,
+                           GtkDirectionType direction)
+{
+  GtkWidget *next = neighbour (self, direction);
+
+  if (next != NULL)
+    gtk_widget_grab_focus (next);
+}
+
+void
+flick_tab_move_direction (FlickTab        *self,
+                          GtkDirectionType direction)
+{
+  GtkWidget *next = neighbour (self, direction);
+
+  if (next != NULL)
+    flick_tab_move_split (self, current_leaf (self), next,
+                          direction == GTK_DIR_LEFT ? FLICK_SPLIT_LEFT : direction == GTK_DIR_RIGHT ? FLICK_SPLIT_RIGHT
+                          : direction == GTK_DIR_UP ? FLICK_SPLIT_UP : FLICK_SPLIT_DOWN);
 }
 
 /* Move the divider of the nearest split across that direction. */

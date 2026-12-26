@@ -20,6 +20,7 @@
 #include "flick-process.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
+#include "flick-split-drag.h"
 #include "flick-window.h"
 
 struct _FlickPane
@@ -603,6 +604,13 @@ flick_pane_grab_focus (GtkWidget *widget)
 }
 
 static void
+flick_pane_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
+{
+  GTK_WIDGET_CLASS (flick_pane_parent_class)->snapshot (widget, snapshot);
+  flick_split_drag_snapshot (widget, snapshot);
+}
+
+static void
 flick_pane_class_init (FlickPaneClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
@@ -612,6 +620,7 @@ flick_pane_class_init (FlickPaneClass *klass)
   object_class->finalize = flick_pane_finalize;
   object_class->get_property = flick_pane_get_property;
   widget_class->grab_focus = flick_pane_grab_focus;
+  widget_class->snapshot = flick_pane_snapshot;
 
   gtk_widget_class_install_action (widget_class, "pane.close", NULL, pane_action);
   gtk_widget_class_install_action (widget_class, "pane.zoom", NULL, pane_action);
@@ -873,6 +882,7 @@ flick_pane_init (FlickPane *self)
   gtk_box_append (GTK_BOX (box), self->header);
   gtk_box_append (GTK_BOX (box), overlay);
   adw_bin_set_child (ADW_BIN (self), box);
+  flick_split_drag_setup (GTK_WIDGET (self), self->title_label);
 }
 
 static GSettings *

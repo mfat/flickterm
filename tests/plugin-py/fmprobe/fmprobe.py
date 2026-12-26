@@ -223,6 +223,12 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
                 and first.is_ancestor(self.split(view).get_end_child())
             yield f"{name}: with the terminal's folder and the keyboard", lambda: self.shows_folder(view) \
                 and focus() is not None and focus().is_ancestor(view)
+            self.go("move-split", GLib.Variant("s", way))
+            yield f"{name}: it can be moved past the terminal", lambda: view.is_ancestor(self.split(view).get_end_child()) \
+                and first.is_ancestor(self.split(view).get_start_child())
+            yield f"{name}: with its folder, and the keyboard", lambda: self.shows_folder(view) and focus().is_ancestor(view)
+            self.go("move-split", GLib.Variant("s", "left" if way == "right" else "up"))
+            yield f"{name}: and back", lambda: view.is_ancestor(self.split(view).get_start_child()) and focus().is_ancestor(view)
             self.go("focus", GLib.Variant("s", way))
             yield f"{name}: the keyboard moves to the terminal", lambda: focus() == first
             view.grab_focus()

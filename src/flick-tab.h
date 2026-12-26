@@ -56,6 +56,15 @@ guint       flick_tab_count_parts      (FlickTab        *self);
 
 void        flick_tab_focus_direction  (FlickTab        *self,
                                         GtkDirectionType direction);
+/* Move a pane or guest to a side of another, in the same tab. What runs in it
+ * goes on, and for plugins no terminal has come or gone. */
+void        flick_tab_move_split       (FlickTab        *self,
+                                        GtkWidget       *leaf,
+                                        GtkWidget       *target,
+                                        FlickSplit       side);
+/* The one with the keyboard, past its neighbour on that side. */
+void        flick_tab_move_direction   (FlickTab        *self,
+                                        GtkDirectionType direction);
 void        flick_tab_resize           (FlickTab        *self,
                                         GtkDirectionType direction);
 void        flick_tab_equalize         (FlickTab        *self);

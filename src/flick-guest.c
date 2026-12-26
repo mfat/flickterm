@@ -4,6 +4,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-guest.h"
+#include "flick-split-drag.h"
 #include "flick-window.h"
 
 struct _FlickGuest
@@ -50,11 +51,19 @@ flick_guest_grab_focus (GtkWidget *widget)
 }
 
 static void
+flick_guest_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
+{
+  GTK_WIDGET_CLASS (flick_guest_parent_class)->snapshot (widget, snapshot);
+  flick_split_drag_snapshot (widget, snapshot);
+}
+
+static void
 flick_guest_class_init (FlickGuestClass *klass)
 {
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
   widget_class->grab_focus = flick_guest_grab_focus;
+  widget_class->snapshot = flick_guest_snapshot;
   signals[SIGNAL_FOCUS_ENTERED] = g_signal_new ("focus-entered", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                                 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
   gtk_widget_class_install_action (widget_class, "guest.close", NULL, guest_action);
@@ -95,6 +104,7 @@ flick_guest_init (FlickGuest *self)
   gtk_widget_add_css_class (close, "circular");
   gtk_box_append (GTK_BOX (self->box), self->header);
   adw_bin_set_child (ADW_BIN (self), self->box);
+  flick_split_drag_setup (GTK_WIDGET (self), self->title);
 
   g_signal_connect (focus, "enter", G_CALLBACK (on_focus_enter), self);
   gtk_widget_add_controller (GTK_WIDGET (self), focus);

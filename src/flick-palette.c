@@ -94,7 +94,8 @@ add (Palette *self, const char *title, const char *action, const char *keys, Fli
 static gboolean
 applies (const char *action, guint n_panes, int n_tabs, gboolean selection)
 {
-  static const char * const splits[] = { "win.focus(", "win.resize(", "win.equalize", "win.zoom-pane", "win.move-pane-" };
+  static const char * const splits[] = { "win.focus(", "win.resize(", "win.equalize", "win.zoom-pane", "win.move-pane-",
+                                        "win.move-split(" };
   static const char * const tabs[] = { "win.next-tab", "win.previous-tab", "win.move-tab-" };
 
   /* The palette itself; and tabs by number: the terminals are listed by name. */

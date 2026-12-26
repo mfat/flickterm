@@ -188,6 +188,8 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             Flickterm.terminal_close(new)
             yield "(closed)", self.in_terminal
 
+        yield from self.run_moves(first)
+
         # Submenus open beside their menu, which stays.
         def item(root, text):
             return next((w for w in walk(root) if w.get_css_name() == "modelbutton" and w.get_property("text") == text
@@ -208,6 +210,96 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             yield "the new terminal has the keyboard", lambda: window.get_focus() == new
             Flickterm.terminal_close(new)
             yield "(closed again)", self.in_terminal
+
+    def do_terminal_removed(self, window, terminal):
+        self.gone = getattr(self, "gone", 0) + 1
+
+    def run_moves(self, first):
+        """Splits moved by command and with a real drag."""
+        window = self.window
+        listed = lambda: Flickterm.window_list_terminals(window)   # noqa: E731
+        at = lambda w: w.compute_point(window, Graphene.Point())[1]   # noqa: E731
+        left_of = lambda a, b: a.get_mapped() and at(a).x + a.get_width() <= at(b).x + 1 and at(a).y == at(b).y   # noqa: E731
+        above = lambda a, b: a.get_mapped() and at(a).y + a.get_height() <= at(b).y + 1 and at(a).x == at(b).x   # noqa: E731
+        move = lambda side: window.activate_action("win.move-split", GLib.Variant("s", side))   # noqa: E731
+        window.activate_action("win.split-right", None)
+        yield "(a second one)", lambda: len(listed()) == 2
+        second = next(t for t in listed() if t != first)
+        yield "(on the right, ready)", lambda: left_of(first, second) and window.get_focus() == second \
+            and "$" in Flickterm.terminal_get_text(second)
+        Flickterm.terminal_run_command(second, "echo kept-$((40 + 4)); cat")
+        yield "(a program runs in it)", lambda: "kept-44" in Flickterm.terminal_get_text(second) \
+            and Flickterm.terminal_is_busy(second)
+        gone = getattr(self, "gone", 0)
+        move("left")
+        yield "a command moves it to the left", lambda: left_of(second, first) and window.get_focus() == second
+        yield "half of the room each", lambda: abs(first.get_width() - second.get_width()) < 4
+        move("left")
+        yield "at the side it stays", lambda: left_of(second, first)
+        move("right")
+        yield "and back to the right", lambda: left_of(first, second)
+        window.activate_action("win.split-down", None)
+        yield "(a third, below it)", lambda: len(listed()) == 3
+        third = next(t for t in listed() if t not in (first, second))
+        yield "(there, ready)", lambda: above(second, third) and "$" in Flickterm.terminal_get_text(third)
+        move("up")
+        yield "one can go up", lambda: above(third, second) and window.get_focus() == third
+
+        # With the mouse: by the title of the third, to the left of the first.
+        def title_of(terminal):
+            pane = terminal
+            while pane.__gtype__.name != "FlickPane":
+                pane = pane.get_parent()
+            return next(w for w in walk(pane) if isinstance(w, Gtk.Label) and w.get_mapped()), pane
+
+        def pointer(widget, x, y):
+            _ok, spot = widget.compute_point(window, Graphene.Point().init(widget.get_width() * x, widget.get_height() * y))
+            dx, dy = window.get_surface_transform()
+            return ["mousemove", "--window", str(window.get_surface().get_xid()), str(int(spot.x + dx)), str(int(spot.y + dy))]
+        log = lambda: open(os.path.join(os.environ["XDG_CONFIG_HOME"], "..", "log"), errors="replace").read()   # noqa: E731
+        moves = [lambda: True]
+
+        def moving(widget, x, y, there):
+            """Keeps the pointer on the move, as a hand does, until @there."""
+            if moves[-1]() and there():
+                return True
+            if moves[-1]():
+                moves.append(keys(*pointer(widget, x + (.02 if len(moves) % 2 else 0), y)))
+            return False
+        for name, dragged, target, spot, there in (
+                ("to the left of another", third, first, (.1, .5), lambda: left_of(third, first)),
+                ("below another", third, second, (.5, .9), lambda: above(second, third) and left_of(first, second)),
+                ("above another", second, first, (.5, .15), lambda: above(second, first))):
+            begun, moved = log().count("split drag begins"), log().count("split moved")
+            title, _pane = title_of(dragged)
+            yield "(the pointer is on its title)", keys(*pointer(title, .3, .5))
+            yield "(pressed)", keys("mousedown", "1")
+            yield "its title starts a drag", lambda: moving(title, .45, .5, lambda: log().count("split drag begins") > begun)
+            _title, pane = title_of(target)
+            before = len(moves)
+            yield "(over the other)", lambda: moving(pane, *spot, lambda: len(moves) > before + 4)
+            yield "(dropped)", keys("mouseup", "1")
+            yield f"dragged {name}, it goes there", lambda: log().count("split moved") > moved and there()
+            yield "with the keyboard", lambda: window.get_focus() == dragged
+        for name, target, spot in (("on itself", third, (.8, .5)), ("on the tab bar", find(window, Adw.TabBar), (.5, .5))):
+            begun, ended = log().count("split drag begins"), log().count("split drag ends")
+            title, _pane = title_of(third)
+            yield "(on a title once more)", keys(*pointer(title, .3, .5))
+            yield "(pressed again)", keys("mousedown", "1")
+            yield "(dragged)", lambda: moving(title, .45, .5, lambda: log().count("split drag begins") > begun)
+            moved, before = log().count("split moved"), len(moves)
+            yield f"({name})", lambda: moving(target, *spot, lambda: len(moves) > before + 4)
+            yield "(let go)", keys("mouseup", "1")
+            yield f"dropped {name}, nothing moves", lambda: log().count("split drag ends") > ended \
+                and log().count("split moved") == moved and above(second, first)
+
+        yield "what ran goes on", lambda: Flickterm.terminal_is_busy(second) and "kept-44" in Flickterm.terminal_get_text(second)
+        yield "for plugins no terminal has gone", lambda: getattr(self, "gone", 0) == gone and len(listed()) == 3
+        Flickterm.terminal_send_input(second, GLib.Bytes.new(b"\x03"))
+        yield "(it ends)", lambda: not Flickterm.terminal_is_busy(second)
+        Flickterm.terminal_close(second)
+        Flickterm.terminal_close(third)
+        yield "(both closed)", lambda: listed() == [first] and self.in_terminal()
 
     def run_folders(self, first):
         window, folders, text = self.window, sys.modules["folders_menu"], Flickterm.terminal_get_text
