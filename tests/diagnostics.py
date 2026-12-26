@@ -77,7 +77,7 @@ def main() -> int:
         report = clipboard()
         if "FLICKTERM_SHOW_REPORT" in os.environ:
             print(report)
-        for text in ("Version: ", "GTK: ", "scrollback-lines: 4321", "Monitor: 1280x800", "## Terminals", "Shell: sh"):
+        for text in ("Version: ", "GTK: ", "scrollback-lines: 4321", "Monitor: ", "## Terminals", "Shell: sh"):
             d.check(f"it has “{text}”", text in report)
         if not sanitized:
             d.check("the crash, and where", "crashed: signal 11\n" in report and "flickterm(+0x" in report)

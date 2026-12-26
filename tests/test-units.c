@@ -102,6 +102,13 @@ busy (gpointer data)
   return G_SOURCE_CONTINUE;
 }
 
+static gboolean
+stand_still (gpointer data)
+{
+  g_usleep (1500 * 1000);
+  return G_SOURCE_REMOVE;
+}
+
 /* What the record says once it says @text: the watcher is a thread. */
 static char *
 events_with (const char *text)
@@ -132,6 +139,12 @@ test_diagnostics_freeze (void)
   g_autofree char *frozen = events_with ("well again");
   g_assert_nonnull (strstr (frozen, "not responding"));
   g_assert_null (strstr (frozen, "too busy"));
+
+  /* Again, before the drawing that follows a beat. */
+  g_timeout_add_full (GDK_PRIORITY_REDRAW - 1, 250, stand_still, NULL, NULL);
+  run_for (2500);
+  g_autofree char *again = flick_diagnostics_events (G_MAXSIZE);
+  g_assert_null (strstr (again, "too busy"));
 
   /* It runs, but nothing is drawn: as with a program that prints for ever. */
   guint source = g_idle_add_full (G_PRIORITY_DEFAULT, busy, NULL, NULL);

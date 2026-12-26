@@ -364,7 +364,10 @@ watch (gpointer data)
       if (frozen_since == 0 && now - oldest > frozen_ms * G_GINT64_CONSTANT (1000))
         {
           frozen_since = oldest;
-          put_line (now - beat > frozen_ms * G_GINT64_CONSTANT (1000) ? "not responding" : "responding, but too busy to draw");
+          /* By whether it still says so, not by which is older: it can stop
+           * between the two. */
+          put_line (now - beat > 2 * beat_ms * G_GINT64_CONSTANT (1000) ? "not responding"
+                                                                       : "responding, but too busy to draw");
           put_main_thread ();
         }
       else if (frozen_since != 0 && now - oldest <= frozen_ms * G_GINT64_CONSTANT (1000))
