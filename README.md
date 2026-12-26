@@ -3,6 +3,8 @@
 Cross-platform terminal app powered by libghostty and GTK4, for Linux,
 Windows and macOS.
 
+![Three terminals and the file browser in one tab](docs/screenshots/workspace.webp)
+
 - Tabs and splits
 - Command palette
 - Dropdown terminal on a hotkey
@@ -11,6 +13,13 @@ Windows and macOS.
 - Notifications when a long command finishes (bash, zsh, fish)
 - Search, clickable links, and images in the terminal
 - Plugins in Python or C
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Favorite and recent folders, opened from the path bar](docs/screenshots/folders.webp) Favorite and recent folders | ![Saved commands in the Snippets list](docs/screenshots/snippets.webp) Snippets |
+| ![One command for three terminals](docs/screenshots/broadcast.webp) One command, several terminals | ![The theme chooser with previews](docs/screenshots/theme.webp) Themes |
 
 ## Download
 
