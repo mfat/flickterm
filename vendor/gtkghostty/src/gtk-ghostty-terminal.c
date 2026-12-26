@@ -107,7 +107,7 @@ struct _GtkGhosttyTerminal
   GPtrArray *row_cache;   /* Row *, per viewport row */
 
   GByteArray *pending_reply;
-  gboolean pending_bell, pending_title, pending_pwd, pending_progress;
+  gboolean pending_bell, pending_title, pending_pwd, pending_progress, pending_pointer_reset;
   GtkGhosttyProgressState progress_state;   /* OSC 9;4 */
   int progress;                   /* 0 to 100, -1 if the program gave none */
   GhosttyMouseShape pointer_shape;   /* OSC 22 */
@@ -425,6 +425,16 @@ on_progress_report (GhosttyTerminal terminal, void *userdata, const GhosttyTermi
   self->pending_progress = TRUE;
 }
 
+/* A program's full reset (RIS) leaves the pointer it chose, which Ghostty
+ * takes back with the rest. */
+static void
+on_program_reset (GhosttyTerminal terminal, void *userdata)
+{
+  GTK_GHOSTTY_TERMINAL (userdata)->pending_pointer_reset = TRUE;
+}
+
+static const guint8 text_pointer[] = "\x1b]22;text\x1b\\";
+
 /* The CSS names of GhosttyMouseShape's values, in their order. */
 static const char * const pointer_shapes[] = {
   "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text",
@@ -589,6 +599,11 @@ flush_effects (GtkGhosttyTerminal *self)
       g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PROGRESS]);
     }
   /* The pointer a program asks for (OSC 22) has no callback: looked up. */
+  if (self->pending_pointer_reset)
+    {
+      self->pending_pointer_reset = FALSE;
+      ghostty_terminal_vt_write (self->terminal, text_pointer, sizeof text_pointer - 1);
+    }
   {
     GhosttyMouseShape shape = GHOSTTY_MOUSE_SHAPE_TEXT;
     if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &shape) == GHOSTTY_SUCCESS
@@ -4342,8 +4357,6 @@ void
 gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
 {
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
-  static const guint8 text_pointer[] = "\x1b]22;text\x1b\\";
-
   release_output (self);
   ghostty_terminal_reset (self->terminal);
   /* What that leaves as the program set it: its progress and its pointer. */
@@ -5638,6 +5651,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
                         (const void *) on_desktop_notification);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, (const void *) on_progress_report);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_RESET, (const void *) on_program_reset);
   /* The byte limit defaults to one page (~10 KB): let the line limit decide. */
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &max_bytes);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &max_lines);

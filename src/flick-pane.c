@@ -522,7 +522,8 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
  * the terminal, as in Ghostty, and "working" for the tab. A program that
  * ends without taking its report back would leave it there: it goes with
  * the command, where the shell says when that ends, and after a while
- * without news. */
+ * without news: 15 seconds, as in Ghostty (its GTK surface's
+ * progress_bar_timeout_seconds). */
 #define PROGRESS_STALE_MS 15000
 
 static gboolean
@@ -544,16 +545,16 @@ show_progress (FlickPane *self, GtkGhosttyProgressState state, int percent)
   switch (state)
     {
     case GTK_GHOSTTY_PROGRESS_STATE_NORMAL:
-      gtk_progress_bar_set_fraction (self->progress, MAX (percent, 0) / 100.0);
+      gtk_progress_bar_set_fraction (self->progress, MAX (percent, 0) / 100.0);   /* 0 if not said */
+      break;
+    case GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE:
+      gtk_progress_bar_pulse (self->progress);
+      self->progress_pulse_id = g_timeout_add (120, on_progress_pulse, self);
       break;
     case GTK_GHOSTTY_PROGRESS_STATE_ERROR:
     case GTK_GHOSTTY_PROGRESS_STATE_PAUSED:
       gtk_widget_add_css_class (bar, state == GTK_GHOSTTY_PROGRESS_STATE_ERROR ? "error" : "paused");
       gtk_progress_bar_set_fraction (self->progress, percent < 0 ? 1.0 : percent / 100.0);   /* all of it, if not said */
-      break;
-    case GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE:
-      gtk_progress_bar_pulse (self->progress);
-      self->progress_pulse_id = g_timeout_add (120, on_progress_pulse, self);
       break;
     default:
       break;
