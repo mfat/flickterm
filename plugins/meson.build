@@ -3,6 +3,9 @@ foreach plugin : ['folders', 'pathbar', 'snippets', 'broadcast']
   install_data(plugin / (plugin + '.plugin'), plugin / (plugin + '.py'),
     install_dir: get_option('libdir') / 'flickterm' / 'plugins' / plugin)
 endforeach
+foreach plugin : ['folders', 'pathbar']
+  install_data(plugin / (plugin + '_menu.py'), install_dir: get_option('libdir') / 'flickterm' / 'plugins' / plugin)
+endforeach
 
 if host_machine.system() == 'linux'
   # With mfatfm and mfatsftp (scripts/update-mfatfm.py).

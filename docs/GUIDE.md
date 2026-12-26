@@ -98,11 +98,21 @@ still work from the command palette, and themes from Preferences.
 
 ## Folders
 
-The folder button next to New Tab lists the folders you visited and your
-favorites. Click one to go there in the current tab. Middle-click it, or click
-the button beside it, to open it in a new tab. While a program runs in the current tab, it opens in a
-new one. The star adds a folder to your favorites or takes it off. Add Current
-Folder adds the one you are in, Choose Folder any other.
+The folder button next to New Tab lists your favorites and the folders you
+visited, below the one you are in.
+
+- Click a folder to go there in the current tab. Middle-click it, hold Ctrl, or
+  click the button beside it, to open it in a new tab. While a program runs in
+  the current tab, it opens in a new one.
+- Type to search. The arrow keys choose a folder, Enter goes there and
+  Ctrl+Enter opens a new tab.
+- Add makes the current folder a favorite, Choose Folder any other. The star
+  of a folder adds it or takes it off.
+- Drag a favorite to move it, or right-click it for Move Up and Move Down. The
+  same menu opens a folder in a split and copies its path.
+- A folder that is not there anymore says Not found, with a button to remove
+  it.
+- Undo brings back what you removed or cleared, until the list closes.
 
 With plugin support it is on by default, unless you already chose your
 plugins: then turn it on in Preferences > Plugins. On Windows, visited folders
@@ -126,8 +136,7 @@ or off in Preferences > Plugins.
   without a slash looks through the folders you visited.
 - Right-click a folder to copy its path.
 - The star adds the current folder to your favorites. The arrow beside it
-  lists your favorites and the folders you visited, and Choose Folder adds any
-  other.
+  opens the same list as [Folders](#folders).
 - Hidden folders are listed once you type a dot.
 
 It does not need Folders. With both on, they show the same favorites and

@@ -199,13 +199,13 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield from self.run_broadcast(first, broadcast)
 
     def run_folders(self, first):
-        window, folders, text = self.window, sys.modules["folders"], Flickterm.terminal_get_text
+        window, folders, text = self.window, sys.modules["folders_menu"], Flickterm.terminal_get_text
         menu = find(window, Gtk.MenuButton, tooltip_text="Folders")
         new_tab = find(window, Gtk.Button, tooltip_text="New Tab")
         left = lambda w: w.compute_point(window, Graphene.Point())[1].x   # noqa: E731
         yield "Folders is right after New Tab", lambda: 0 < left(menu) - left(new_tab) < 80
-        rows = lambda: [w.get_tooltip_text() for w in walk(menu.get_popover()) if isinstance(w, Gtk.Button)   # noqa: E731
-                        and not w.get_label() and (w.get_tooltip_text() or "").startswith("/")]
+        listed = lambda: [w for w in walk(menu.get_popover()) if isinstance(w, folders.Row)]   # noqa: E731
+        rows = lambda: [row.path for row in listed()]   # noqa: E731
         there = os.path.join(Flickterm.get_config_dir("controls"), "a folder")
         os.mkdir(there)
         Flickterm.terminal_run_command(first, "cd /usr/share")
@@ -215,14 +215,25 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         Flickterm.terminal_run_command(first, "cd /usr/share")
         yield "each once", lambda: folders.read_folders()["recent"][:2] == ["/usr/share", there]
         menu.popup()
-        yield "they are listed", lambda: rows()[:2] == ["/usr/share", there]
-        find(menu.get_popover().get_child().get_first_child().get_child().get_child().get_last_child(), Gtk.Button,
-             tooltip_text="Add to Favorites").emit("clicked")
-        yield "a favorite is kept", lambda: len(folders.read_folders()["favorites"]) == 1
-        favorite = folders.read_folders()["favorites"][0]
-        yield "and listed first, once", lambda: rows()[0] == favorite and rows().count(favorite) == 1
-        find(menu.get_popover(), Gtk.Button, label="Clear").emit("clicked")
-        yield "the recent ones can be cleared", lambda: folders.read_folders() == {"favorites": [favorite], "recent": []}
+        yield "they are listed, but for the current one", lambda: rows()[:1] == [there]
+        yield "that is above them", lambda: find(menu.get_popover(), Gtk.Label, label="/usr/share").get_mapped()
+        find(listed()[0], Gtk.Button, tooltip_text="Add to Favorites").emit("clicked")
+        yield "a favorite is kept", lambda: folders.read_folders()["favorites"] == [there]
+        yield "and listed first, once", lambda: rows()[0] == there and rows().count(there) == 1
+        clear = lambda: find(menu.get_popover(), Gtk.Label, label="Clear")   # noqa: E731
+        folders.change_folders(lambda kept: kept.update(recent=["/usr"]))
+        menu.popdown()
+        yield "(closed, to list it)", lambda: not menu.get_popover().get_visible()
+        menu.popup()
+        yield "(one more is listed)", lambda: rows() == [there, "/usr"]
+        clear().get_parent().emit("clicked")
+        yield "the recent ones can be cleared", lambda: folders.read_folders() == {"favorites": [there], "recent": []}
+        find(menu.get_popover(), Gtk.Label, label="Undo").get_parent().emit("clicked")
+        yield "and be had back", lambda: "/usr" in folders.read_folders()["recent"] and rows() == [there, "/usr"]
+        clear().get_parent().emit("clicked")
+        yield "(cleared)", lambda: rows() == [there]
+        favorite = there
+        yield from self.run_folder_list(folders, menu, listed, rows)
         folders.set_favorite(favorite, False)
         folders.set_favorite(there, True)
         folders.set_favorite(there + "/", True)
@@ -235,7 +246,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         before = set(Flickterm.window_list_terminals(window))
         Flickterm.terminal_send_text(first, "touch typed-before ")
         yield "(typed)", lambda: "touch typed-before" in Flickterm.terminal_get_text(first)
-        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
+        listed()[0].go.emit("clicked")
         yield "a click goes there", lambda: Flickterm.terminal_get_directory(first) == there
         yield "in the same tab", lambda: set(Flickterm.window_list_terminals(window)) == before and self.in_terminal()
         Flickterm.terminal_run_command(first, "echo here-$((40 + 2)); ls /usr/share/cd typed-before 2>&1 | wc -l")
@@ -244,18 +255,17 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             and not os.path.exists(os.path.join(there, "typed-before")) and not os.path.exists("/usr/share/typed-before") \
             and not os.path.exists(os.path.join(there, "cd"))
         menu.popup()
-        yield "the current folder is a favorite already", lambda: not find(menu.get_popover(), Gtk.Button,
-                                                                          label="Add Current Folder").get_sensitive()
+        here = lambda title: find(menu.get_popover(), Gtk.Label, label=title)   # noqa: E731
+        yield "the current folder is a favorite already", lambda: here("Added") and here("Added").get_mapped()
         menu.popdown()
         yield "(closed once more)", self.in_terminal
         Flickterm.terminal_run_command(first, "cd ~")
         home = GLib.get_home_dir()
         yield "(home)", lambda: Flickterm.terminal_get_directory(first) == home
         menu.popup()
-        yield "it can be added, home too", lambda: (add := find(menu.get_popover(), Gtk.Button,
-                                                                label="Add Current Folder")) and add.get_sensitive()
-        find(menu.get_popover(), Gtk.Button, label="Add Current Folder").emit("clicked")
-        yield "then it is one", lambda: set(folders.read_folders()["favorites"]) == {there, home}
+        yield "it can be added, home too", lambda: here("Add") and here("Add").get_mapped()
+        here("Add").get_ancestor(Gtk.Button).emit("clicked")
+        yield "then it is the last one", lambda: folders.read_folders()["favorites"] == [there, home] and here("Added")
         folders.set_favorite(home, False)
         menu.popdown()
         yield "(closed, after home)", self.in_terminal
@@ -283,7 +293,8 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(closed, the new tab)", self.in_terminal
         menu.popup()
         yield "(listed for a middle click)", lambda: rows()[:1] == [there]
-        row = find(menu.get_popover(), Gtk.Button, tooltip_text=there)
+        yield "(drawn)", lambda: listed()[0].go.get_width() > 0
+        row = listed()[0].go
         next(c for c in row.observe_controllers() if isinstance(c, Gtk.GestureClick)
              and c.get_button() == Gdk.BUTTON_MIDDLE).emit("released", 1, 5, 5)
         yield "so does a middle click", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
@@ -293,7 +304,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "(a program runs)", lambda: Flickterm.terminal_is_busy(first)
         menu.popup()
         yield "(listed for a busy one)", lambda: rows()[:1] == [there]
-        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
+        listed()[0].go.emit("clicked")
         yield "while a program runs, a click opens a new tab", lambda: len(Flickterm.window_list_terminals(window)) == len(before) + 1
         opened = next(t for t in Flickterm.window_list_terminals(window) if t not in before)
         yield "there", lambda: Flickterm.terminal_get_directory(opened) == there
@@ -306,9 +317,14 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         os.rmdir(there)
         menu.popup()
         yield "(listed again)", lambda: rows()[:1] == [there]
-        find(menu.get_popover(), Gtk.Button, tooltip_text=there).emit("clicked")
-        yield "one that is gone says so", lambda: find(menu.get_popover(), Gtk.Label,
-                                                       label="This folder is not there anymore.") is not None
+        yield "one that is gone says so", lambda: listed()[0].missing \
+            and find(listed()[0], Gtk.Label, label="Not found").get_mapped()
+        listed()[0].go.emit("clicked")
+        yield "a click on it does nothing", lambda: menu.get_popover().get_visible() \
+            and len(Flickterm.window_list_terminals(window)) == len(before)
+        find(listed()[0], Gtk.Button, label="Remove").emit("clicked")
+        yield "it can be removed, for good", lambda: there not in rows() \
+            and there not in sum(folders.read_folders().values(), [])
         menu.popdown()
         yield "(closed again)", self.in_terminal
 
@@ -327,13 +343,124 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             folders.get_host_paths, os.getxattr = ask, getxattr
         yield "the system's folders, too", lambda: real("/run/host/usr/share", True) == "/usr/share"
         yield "outside a sandbox they are what they are", lambda: real("/run/host/x", False) == "/run/host/x"
-        shown = folders.title_and_place
+        shown = lambda *args: (folders.name_of(args[0], args[2]), folders.place_of(*args))   # noqa: E731
         yield "the home folder is ~", lambda: shown("/home/me/a/b", "/home/me", False) == ("b", "~/a/b") \
             and shown("/home/me2", "/home/me", False) == ("me2", "/home/me2") and shown("/", "/home/me", False) == ("/", "/")
         yield "Windows' folders are shown as there", lambda: \
             shown("C:\\Users\\me\\Work", "C:\\Users\\me", True) == ("Work", "C:\\Users\\me\\Work") \
             and shown("C:\\", "C:\\Users\\me", True) == ("C:\\", "C:\\")
         yield "whatever their case and slashes", lambda: folders.key("c:/users/ME/", True) == folders.key("C:\\Users\\me", True)
+
+    def run_folder_list(self, folders, menu, listed, rows):
+        """The menu's search, order and menus, with real keys and a real drag."""
+        window, popover = self.window, menu.get_popover()
+        there, *_ = kept = folders.read_folders()["favorites"]
+        some = ["/usr/share", "/usr/lib", "/usr/bin", "/etc"]
+        folders.change_folders(lambda now: now.update(favorites=list(some), recent=["/var/lib", "/usr", "/nowhere/at all"]))
+        favorites = lambda: folders.read_folders()["favorites"]   # noqa: E731
+        menu.popdown()
+        yield "(closed, to list others)", lambda: not popover.get_visible()
+        menu.popup()
+        yield "(others are listed)", lambda: rows() == [*some, "/var/lib", "/usr", "/nowhere/at all"]
+        yield "the one that is gone is marked", lambda: [r.path for r in listed() if r.missing] == ["/nowhere/at all"]
+        search = find(popover, Gtk.SearchEntry)
+        yield "the search has the keyboard", lambda: self.focus_in(Gtk.SearchEntry, popover) and popover.get_mapped()
+        active = lambda: [r.path for r in listed() if r.active]   # noqa: E731
+        keys("type", "--delay", "20", "LIB")
+        yield "it finds names first", lambda: search.get_text() == "LIB" and rows() == ["/usr/lib", "/var/lib"]
+        yield "the first is chosen", lambda: active() == ["/usr/lib"]
+        yield "what fits is bold", lambda: listed()[0].name.get_label() == "<b>lib</b>"
+        keys("key", "Down")
+        yield "the arrows choose another", lambda: active() == ["/var/lib"]
+        keys("type", "--delay", "20", "xyz")
+        yield "nothing found is said", lambda: search.get_text() == "LIBxyz" and rows() == [] and find(popover, Gtk.Label, label="No matches")
+        keys("key", "Escape")
+        yield "Escape clears the search", lambda: len(rows()) == 7 and popover.get_visible()
+        keys("key", "Escape")
+        yield "then closes the menu", lambda: not popover.get_visible() and self.in_terminal()
+        first, before = Flickterm.window_get_active_terminal(window), len(Flickterm.window_list_terminals(window))
+        menu.popup()
+        yield "(listed for the keys)", lambda: self.focus_in(Gtk.SearchEntry, popover)
+        keys("type", "--delay", "20", "bin")
+        yield "(found)", lambda: search.get_text() == "bin" and rows() == ["/usr/bin"]
+        keys("key", "ctrl+Return")
+        yield "Ctrl+Enter opens a new tab", lambda: len(Flickterm.window_list_terminals(window)) == before + 1 \
+            and Flickterm.terminal_get_directory(Flickterm.window_get_active_terminal(window)) == "/usr/bin"
+        Flickterm.terminal_close(Flickterm.window_get_active_terminal(window))
+        yield "(closed, that tab)", lambda: Flickterm.window_get_active_terminal(window) == first and self.in_terminal()
+
+        # The order.
+        menu.popup()
+        yield "(listed for a drag)", lambda: rows()[:4] == some and listed()[3].get_height() > 0 and popover.get_mapped()
+
+        def on_screen(widget, down=0):
+            _ok, at = widget.compute_point(window, Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2))
+            x, y = window.get_surface_transform()
+            return ["mousemove", "--window", str(window.get_surface().get_xid()), str(int(at.x + x)), str(int(at.y + y + down))]
+        yield "(the pointer is on one)", keys(*on_screen(listed()[3]))
+        yield "the pointer shows what can be done with it", lambda: active() == ["/etc"] and listed()[3].actions.get_mapped()
+        keys("mousedown", "1")
+        yield "(pressed)", lambda: listed()[3].go.get_state_flags() & Gtk.StateFlags.ACTIVE
+        source, target, moves = listed()[3], listed()[1], [lambda: True]
+
+        def moving(widget, there):
+            """Keeps the pointer on the move, as a hand does, until @there:
+            GTK can take a few moves for one."""
+            if there():
+                return True
+            if moves[-1]():
+                moves.append(keys(*on_screen(widget, -14 if len(moves) % 2 else -10)))
+            return False
+        yield "it is dragged", lambda: moving(source, lambda: source.has_css_class("dragged"))
+        yield "a line shows where it goes", lambda: moving(target, lambda: target.has_css_class("drop-above"))
+        yield "(the last move is made)", lambda: moves[-1]()
+        yield "(dropped)", keys("mouseup", "1")
+        yield "a favorite can be dragged to another place", lambda: favorites() == ["/usr/share", "/etc", "/usr/lib", "/usr/bin"]
+        yield "and is listed there", lambda: rows()[:4] == favorites() and popover.get_visible()
+        theirs = next(o for o in gc.get_objects() if isinstance(o, folders.FoldersMenu) and o.button == menu)
+        theirs.search.get_delegate().grab_focus_without_selecting()
+
+        # The menu of a right click, by its key.
+        presses = [lambda: True]
+
+        def pressing(there):
+            """An arrow at a time until @there: the drag had the keyboard, and
+            can still be giving it back."""
+            if presses[-1]() and there():
+                return True
+            if presses[-1]():
+                low = active() and rows().index(active()[0]) > 1
+                presses.append(keys("key", "Up" if low else "Down"))
+            return False
+        yield "the arrows work after a drag", lambda: pressing(lambda: active() == ["/etc"])
+        keys("key", "shift+F10")
+        labels = lambda: [w.get_property("text") for w in walk(theirs.menu) if w.get_css_name() == "modelbutton"]   # noqa: E731
+        yield "a row has a menu", lambda: theirs.menu and theirs.menu.get_mapped() and labels() == [
+            "Open in New Tab", "Open in Split", "Move Up", "Move Down", "Copy Path", "Remove from Favorites"]
+        item = lambda title: next(w for w in walk(theirs.menu) if w.get_css_name() == "modelbutton"   # noqa: E731
+                                  and w.get_property("text") == title)
+        yield "for the chosen one", lambda: active() == ["/etc"]
+        item("Move Down").activate()
+        yield "that moves it", lambda: favorites() == ["/usr/share", "/usr/lib", "/etc", "/usr/bin"] and theirs.menu is None
+        yield "and leaves the list open", lambda: popover.get_visible() and self.focus_in(Gtk.SearchEntry, popover)
+        theirs.show_menu(listed()[2], 5, 5)
+        yield "(its menu)", lambda: theirs.menu.get_mapped()
+        item("Remove from Favorites").activate()
+        yield "it takes one off", lambda: "/etc" not in favorites() and rows()[3] == "/etc"
+        find(popover, Gtk.Label, label="Undo").get_parent().emit("clicked")
+        yield "which goes back to its place", lambda: favorites() == ["/usr/share", "/usr/lib", "/etc", "/usr/bin"] \
+            and "/etc" not in folders.read_folders()["recent"]
+        theirs.show_menu(listed()[1], 5, 5)
+        yield "(its menu, once more)", lambda: theirs.menu.get_mapped()
+        item("Open in Split").activate()
+        yield "it opens beside the terminal", lambda: len(Flickterm.window_list_terminals(window)) == before + 1 \
+            and Flickterm.terminal_get_directory(Flickterm.window_get_active_terminal(window)) == "/usr/lib"
+        Flickterm.terminal_close(Flickterm.window_get_active_terminal(window))
+        yield "(closed, that split)", self.in_terminal
+        folders.change_folders(lambda now: now.update(favorites=[], recent=[]))
+        menu.popup()
+        yield "none at all is said, too", lambda: find(popover, Gtk.Label, label="No folders yet")
+        folders.change_folders(lambda now: now.update(favorites=kept, recent=[]))
 
     def run_fullscreen(self, snippets, buttons):
         window = self.window

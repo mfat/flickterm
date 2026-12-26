@@ -85,6 +85,7 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         first = self.active()
         module = sys.modules["pathbar"]
         bar = window.flickterm_path_bar
+        store = sys.modules["pathbar_menu"]
         with_folders = "folders" in sys.modules
         yield "the bar is there", bar.get_mapped
         yield from self.run_paths(module)
@@ -208,18 +209,20 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the path is copied", lambda: bar.note.get_label() == "Path copied" and copied == [top]
 
         # Favorite and recent folders.
-        kept = module.read_folders
+        kept = store.read_folders
         one, two, more = (os.path.join(top, name) for name in ("one", "two words", "more7"))
         yield "visited folders are kept, the last one first", lambda: kept()["recent"] == [more, one, top, two, deep]
         bar.star.emit("clicked")
         yield "the star makes this one a favorite", lambda: kept()["favorites"] == [one]
         yield "and shows it", lambda: bar.star.get_icon_name() == "starred-symbolic"
         window.activate_action("win.plugin.pathbar.show", None)
-        menu = bar.favorites_menu.get_popover()
+        menu = bar.favorites_menu.popover
         yield "a command lists them, favorites first", lambda: menu.get_mapped() and names(menu) \
             == ["one", "more7", "top", "two words", "deep"]
-        yield "and marks this one", lambda: [r.get_parent().has_css_class("on-path") for r in rows(menu)][:2] == [True, False]
-        stars = lambda title: [w for w in walk(menu) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == title]   # noqa: E731
+        yield "with this one above", lambda: find(menu, Gtk.Label, label="Added").get_mapped() \
+            and find(menu, Gtk.Label, label="~/top/one").get_mapped()
+        stars = lambda title: [w for w in walk(menu) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == title   # noqa: E731
+                               and w.has_css_class("folder-act")]
         stars("Add to Favorites")[2].emit("clicked")
         yield "a recent one can be starred there", lambda: kept()["favorites"] == [one, two] \
             and names(menu) == ["one", "two words", "more7", "top", "deep"]
@@ -230,11 +233,11 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         yield "the recent ones can be cleared", lambda: kept() == {"favorites": [two], "recent": []} and names(menu) == ["two words"]
         keys("key", "Escape")
         yield "Escape closes them", lambda: not menu.get_visible() and self.in_terminal()
-        bar.favorites_menu.popup()
+        bar.favorites_button.popup()
         yield "(listed once more)", lambda: names(menu) == ["two words"]
         rows(menu)[0].emit("clicked")
         yield "a click goes there", lambda: here(two) and self.in_terminal()
-        bar.favorites_menu.popup()
+        bar.favorites_button.popup()
         yield "(and again)", lambda: rows(menu)
         find(menu, Gtk.Button, tooltip_text="Open in New Tab").emit("clicked")
         yield "its button opens a new tab", lambda: len(self.terminals()) == 2 and here(two)
@@ -243,27 +246,27 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
 
         class Dialog:   # the desktop's, answered
             select_folder_finish = staticmethod(lambda _result: Gio.File.new_for_path(more))
-        bar.chosen(Dialog, None)
-        yield "a chosen folder is a favorite, and listed", lambda: kept()["favorites"] == [more, two] \
-            and menu.get_mapped() and names(menu) == ["more7", "two words"]
+        bar.favorites_menu.chosen(Dialog, None)
+        yield "a chosen folder is a favorite, and listed", lambda: kept()["favorites"] == [two, more] \
+            and menu.get_mapped() and names(menu) == ["two words", "more7"]
         menu.popdown()
         yield "(closed, the favorites)", self.in_terminal
         if with_folders:
-            theirs = sys.modules["folders"]
-            yield "Folders has the same", lambda: theirs.read_folders() == kept() and theirs.STORE == module.STORE
+            theirs = sys.modules["folders_menu"]
+            yield "Folders has the same", lambda: theirs.read_folders() == kept() and theirs.STORE == store.STORE
             theirs.set_favorite(two, False)
             yield "a change there shows here", lambda: bar.star.get_icon_name() == "non-starred-symbolic"
             bar.star.emit("clicked")
             yield "and one here, there", lambda: two in theirs.read_folders()["favorites"]
-        module.STORE.write_text("not folders")
-        bar.favorites_menu.popup()
+        store.STORE.write_text("not folders")
+        bar.favorites_button.popup()
         yield "what cannot be read is said", lambda: find(menu, Gtk.Label, label="Could not read your folders.") is not None
         menu.popdown()
         yield "(closed, unread)", self.in_terminal
         bar.star.emit("clicked")
-        yield "and not overwritten", lambda: module.STORE.read_text() == "not folders" \
+        yield "and not overwritten", lambda: store.STORE.read_text() == "not folders" \
             and bar.note.get_label() == "Could not save your folders."
-        module.STORE.unlink()
+        store.STORE.unlink()
         Flickterm.terminal_run_command(first, "cd ../one")
         yield "(back in the first folder)", lambda: here(one)
 

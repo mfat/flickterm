@@ -164,9 +164,11 @@ update this file when one is made.
   other editors.
 - **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), on by
   default, beside Folders. It does all that
-  Folders does and does not need it: a copy of its code, as plugins cannot
+  Folders does and does not need it: a copy of its menu (`folders_menu.py`,
+  `pathbar_menu.py`; a test keeps them the same), as plugins cannot
   share any, over the same file. It types nothing into a running program: a
-  folder opens in a new tab then, as in Folders.
+  folder opens in a new tab then, as in Folders. Favorites are in the user's
+  order, a new one last.
 - **File Browser** is a plugin, off by default, on native Linux: mfatfm in a
   tab, beside the terminal or under it, with one pane unless the user turns on
   two. mfatfm and mfatsftp are copied in from their commits
