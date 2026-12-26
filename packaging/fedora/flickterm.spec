@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.10
+Version:        0.1.11
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,15 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.11-1
+- Help > Share Diagnostic Info: what helps to find a problem, to copy,
+  save or report
+- Programs' progress shows as a bar on the terminal and on its tab
+- Programs can choose the mouse pointer
+- Going to a folder from the Path Bar or Folders no longer shows a command
+  in the terminal
+- Path Bar: the star opens the list of favorite and recent folders
+
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.10-1
 - The window no longer freezes while a program prints without a pause
 - Flickterm no longer hangs when a shell ends while something it started

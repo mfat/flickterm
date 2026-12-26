@@ -1,3 +1,15 @@
+flickterm (0.1.11) unstable; urgency=medium
+
+  * Help > Share Diagnostic Info: what helps to find a problem, to copy,
+    save or report.
+  * Programs' progress shows as a bar on the terminal and on its tab.
+  * Programs can choose the mouse pointer.
+  * Going to a folder from the Path Bar or Folders no longer shows a
+    command in the terminal.
+  * Path Bar: the star opens the list of favorite and recent folders.
+
+ -- Mehdi <mah.fat@gmail.com>  Sat, 26 Dec 2026 23:55:49 +0330
+
 flickterm (0.1.10) unstable; urgency=medium
 
   * The window no longer freezes while a program prints without a pause.
