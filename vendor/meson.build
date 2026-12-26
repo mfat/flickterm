@@ -4,7 +4,7 @@
 # (gtkghostty's own meson.build always builds a shared library, which would
 # also need its own RUNPATH to find libghostty-vt.)
 gtkghostty_src = 'gtkghostty' / 'src'
-gtkghostty_version = '0.11.0'   # with one commit more: gtkghostty/VENDORED
+gtkghostty_version = '0.12.0'
 
 # As its own meson.build makes it.
 gtkghostty_numbers = gtkghostty_version.split('.')
