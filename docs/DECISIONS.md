@@ -212,6 +212,12 @@ update this file when one is made.
   sums, read over HTTPS only when the user presses Browse Plugins. Through
   `curl`: GIO has HTTPS only where gvfs is installed, and libsoup would be
   loaded at every start.
+- **Diagnostic info** (`src/flick-diagnostics*.c`): a record of starts, ends,
+  crashes (with a backtrace), warnings and freezes, written as they happen, as
+  an app that has to be killed can tell nothing afterwards. A thread watches
+  that the main loop runs and that drawing gets its turn. The user sees all of
+  it and shares it by hand; nothing is ever sent. Commands, titles, folders and
+  profiles stay out. The system's own crash reports still come.
 
 ## v0.1 scope
 

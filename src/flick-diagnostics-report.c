@@ -445,6 +445,19 @@ dialog_button (const char *label, GCallback callback, Shown *shown)
   return button;
 }
 
+/* For the tests. */
+static void
+on_ready (GtkEventControllerFocus *controller, gpointer data)
+{
+  g_debug ("diagnostics ready");
+}
+
+static void
+on_closed (AdwDialog *dialog, gpointer data)
+{
+  g_debug ("diagnostics gone");
+}
+
 void
 flick_diagnostics_present (GtkApplication *app)
 {
@@ -492,6 +505,7 @@ flick_diagnostics_present (GtkApplication *app)
   gtk_box_append (GTK_BOX (box), note);
   gtk_box_append (GTK_BOX (box), scrolled);
   gtk_box_append (GTK_BOX (box), buttons);
+  gtk_widget_set_margin_top (box, 6);
   gtk_widget_set_margin_start (box, 18);
   gtk_widget_set_margin_end (box, 18);
   gtk_widget_set_margin_bottom (box, 18);
@@ -504,7 +518,10 @@ flick_diagnostics_present (GtkApplication *app)
   adw_dialog_set_content_height (dialog, 560);
   adw_dialog_set_child (dialog, view);
   adw_dialog_set_focus (dialog, copy_button);
+  GtkEventController *focus = gtk_event_controller_focus_new ();
+  g_signal_connect (focus, "enter", G_CALLBACK (on_ready), NULL);
+  gtk_widget_add_controller (copy_button, focus);
+  g_signal_connect (dialog, "closed", G_CALLBACK (on_closed), NULL);
   g_object_set_data_full (G_OBJECT (dialog), "flick-shown", shown, shown_free);
   adw_dialog_present (dialog, GTK_WIDGET (gtk_application_get_active_window (app)));
-  g_debug ("diagnostics ready");
 }

@@ -271,3 +271,19 @@ takes the `vim-gtk3` package, not plain `vim`.
 This needs local Vim with channels, timers and plugins enabled,
 and a private `XDG_RUNTIME_DIR`. It does not cover Neovim, remote sessions,
 multiplexers or the Flatpak build.
+
+## Reporting a problem
+
+**Help > Share Diagnostic Info** in the main menu shows what helps to find a
+problem: versions, system, displays, the size of your terminals, settings you
+changed, and recent crashes, freezes and warnings. Copy it, save it, or choose
+**Report a Problem**, which copies it and opens a new report on GitHub to paste
+it into. Nothing is sent until you do.
+
+It has nothing of what your terminals show or run, and your home folder is left
+out. Your name and the computer's are left out of the crashes and warnings.
+Reports on GitHub are public, so look through it first.
+
+After Flickterm crashed or had to be killed, start it again and share the info
+then: what happened is kept in `~/.local/state/flickterm`
+(`%LOCALAPPDATA%\flickterm` on Windows), on your computer only.

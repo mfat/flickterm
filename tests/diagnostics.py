@@ -72,6 +72,8 @@ def main() -> int:
         d.xdo("key", "space")
         d.check("Copy copies it", d.wait_for(lambda: "## Events" in clipboard()))
         report = clipboard()
+        if "FLICKTERM_SHOW_REPORT" in os.environ:
+            print(report)
         for text in ("Version: ", "GTK: ", "scrollback-lines: 4321", "Monitor: 1280x800", "## Terminals", "Shell: sh"):
             d.check(f"it has “{text}”", text in report)
         if not sanitized:   # that build reports crashes itself
@@ -80,11 +82,13 @@ def main() -> int:
         d.check("no command", SECRET not in report and "echo" not in report)
         d.check("no home folder", d.env["HOME"] not in report)
         d.check("it fits in a GitHub issue", len(report) < 60000)
-        d.xdo("key", "Escape")
+        # The first Escape can be for the "Copied" note.
+        escape = lambda: d.xdo("key", "Escape")   # noqa: E731
+        d.check("Escape closes it", d.says.then("diagnostics gone", escape, 2) or d.says.then("diagnostics gone", escape))
         d.says.input_done()
         d.xdo("type", "--delay", "15", "exit")
         d.xdo("key", "Return")
-        d.check("the last terminal ends it", d.wait_for(lambda: d.proc.poll() is not None or False) or d.proc.poll() == 0)
+        d.check("the last terminal ends it", d.proc.wait(20) == 0)
         d.check("and that is on record", record().rstrip().endswith(f" {d.proc.pid} closed"))
     failures += driver.failures
     return 1 if failures else 0
