@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.6
+Version:        0.1.7
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,17 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.7-1
+- Path Bar: the current folder below the tabs, with favorite and recent
+  folders
+- File Browser: the terminal's folder, or its ssh server's, in a tab or a
+  split
+- Snippets and Broadcast: saved commands, and one command to many terminals
+- Theme button in the header. The tab bar shows with one tab, too
+- Vim Controls and Folders, to turn on in Preferences
+- Files dropped on a terminal type their paths
+- The dropdown terminal slides, and has the keyboard on GNOME
+
 * Tue Dec 22 2026 Mehdi <mah.fat@gmail.com> - 0.1.6-1
 - Plugins can open and read terminals, add commands, shortcuts and menu
   items, and have their own settings; Preferences lists, installs and

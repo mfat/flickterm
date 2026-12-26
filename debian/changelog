@@ -1,3 +1,17 @@
+flickterm (0.1.7) unstable; urgency=medium
+
+  * Path Bar: the current folder below the tabs, with favorite and recent
+    folders.
+  * File Browser: the terminal's folder, or its ssh server's, in a tab or a
+    split.
+  * Snippets and Broadcast: saved commands, and one command to many terminals.
+  * Theme button in the header. The tab bar shows with one tab, too.
+  * Vim Controls and Folders, to turn on in Preferences.
+  * Files dropped on a terminal type their paths.
+  * The dropdown terminal slides, and has the keyboard on GNOME.
+
+ -- Mehdi <mah.fat@gmail.com>  Sat, 26 Dec 2026 12:28:11 +0330
+
 flickterm (0.1.6) unstable; urgency=medium
 
   * Plugins can open and read terminals, add commands, shortcuts and menu
