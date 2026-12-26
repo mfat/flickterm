@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.9
+Version:        0.1.10
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,11 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.10-1
+- The window no longer freezes while a program prints without a pause
+- Flickterm no longer hangs when a shell ends while something it started
+  still prints
+
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.9-1
 - File Browser: also on Windows, macOS and in the Flatpak, there with the
   folders you share with it
