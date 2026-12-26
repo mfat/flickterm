@@ -206,8 +206,12 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
                 view.grab_focus()
             self.go("focus", GLib.Variant("s", "left" if name == "beside" else "up"))
             yield f"{name}: the keyboard moves to the terminal", lambda: focus() == first
+            dimmed = lambda w: next(p for p in find(w.get_ancestor(Gtk.Overlay).get_parent(), "DrawingArea")   # noqa: E731
+                                    if p.has_css_class("pane-dim")).get_visible()
+            yield f"{name}: it is dimmed then, not the terminal", lambda: dimmed(view) and not dimmed(first)
             self.go("focus", GLib.Variant("s", "right" if name == "beside" else "down"))
             yield f"{name}: and back", lambda: focus().is_ancestor(view)
+            yield f"{name}: now the terminal is", lambda: dimmed(first) and not dimmed(view)
             self.go("zoom-pane")
             yield f"{name}: it can fill the tab", lambda: view.get_mapped() and not first.get_mapped()
             self.go("zoom-pane")

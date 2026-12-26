@@ -15,7 +15,9 @@ struct _FlickGuest
   GtkWidget *header;
   GtkWidget *title;
   GtkWidget *zoom_button;
-  GtkWidget *widget;   /* the plugin's; the box holds it */
+  GtkWidget *overlay;  /* holds the plugin's widget */
+  GtkWidget *dim;      /* over it while inactive, as over a terminal */
+  GtkWidget *widget;   /* the plugin's */
 };
 
 G_DEFINE_FINAL_TYPE (FlickGuest, flick_guest, ADW_TYPE_BIN)
@@ -103,6 +105,13 @@ flick_guest_init (FlickGuest *self)
   gtk_widget_set_tooltip_text (close, _("Close"));
   gtk_widget_add_css_class (close, "circular");
   gtk_box_append (GTK_BOX (self->box), self->header);
+  self->dim = gtk_drawing_area_new ();
+  gtk_widget_add_css_class (self->dim, "pane-dim");
+  gtk_widget_set_can_target (self->dim, FALSE);
+  gtk_widget_set_can_focus (self->dim, FALSE);
+  self->overlay = gtk_overlay_new ();
+  gtk_overlay_add_overlay (GTK_OVERLAY (self->overlay), self->dim);
+  gtk_box_append (GTK_BOX (self->box), self->overlay);
   adw_bin_set_child (ADW_BIN (self), self->box);
   flick_split_drag_setup (GTK_WIDGET (self), self->title);
 
@@ -119,7 +128,7 @@ flick_guest_new (GtkWidget  *widget,
   self->widget = widget;
   gtk_label_set_label (GTK_LABEL (self->title), title);
   gtk_widget_set_vexpand (widget, TRUE);
-  gtk_box_append (GTK_BOX (self->box), widget);
+  gtk_overlay_set_child (GTK_OVERLAY (self->overlay), widget);
   flick_guest_set_state (self, FALSE, FALSE);
   return self;
 }
@@ -142,7 +151,7 @@ flick_guest_take_widget (FlickGuest *self)
   GtkWidget *widget = g_object_ref (self->widget);
 
   self->widget = NULL;
-  gtk_box_remove (GTK_BOX (self->box), widget);
+  gtk_overlay_set_child (GTK_OVERLAY (self->overlay), NULL);
   return widget;
 }
 
@@ -158,6 +167,7 @@ flick_guest_set_state (FlickGuest *self,
                        gboolean    active,
                        gboolean    zoomed)
 {
+  gtk_widget_set_visible (self->dim, !active && !zoomed);
   if (active)
     gtk_widget_add_css_class (self->header, "active");
   else
