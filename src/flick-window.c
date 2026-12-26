@@ -2151,9 +2151,10 @@ build_menu_button (FlickWindow *self)
 
   GtkWidget *button = gtk_menu_button_new ();
   gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "open-menu-symbolic");
-  gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (menu));
-  gtk_popover_menu_add_child (GTK_POPOVER_MENU (gtk_menu_button_get_popover (GTK_MENU_BUTTON (button))),
-                              build_style_switcher (), "style-switcher");
+  /* Submenus open beside it, as in the terminal's menu. */
+  GtkWidget *popover = gtk_popover_menu_new_from_model_full (G_MENU_MODEL (menu), GTK_POPOVER_MENU_NESTED);
+  gtk_popover_menu_add_child (GTK_POPOVER_MENU (popover), build_style_switcher (), "style-switcher");
+  gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
   watch_menu (self, button);
   gtk_menu_button_set_primary (GTK_MENU_BUTTON (button), TRUE);
   gtk_widget_set_tooltip_text (button, _("Main Menu"));

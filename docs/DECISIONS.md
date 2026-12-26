@@ -62,7 +62,8 @@ update this file when one is made.
   While it shows, the header has no title: the tabs have it.
 - Icons that icon themes lack are compiled in, under names of our own.
 - **Tabs and splits** (a split to any side, inside a tab). As in Ghostty the
-  four are in a Split submenu, and left and up have no keys by default. Split
+  four are in a Split submenu, which opens beside its menu as all submenus do,
+  and left and up have no keys by default. Split
   shortcuts follow Ghostty's defaults, tab shortcuts GNOME Terminal's; the
   table is `src/flick-shortcuts.c`. Design notes from Kwi: docs/notes/kwi.md.
 - Full screen as in Ptyxis (F11): the header and tab bar hide, the

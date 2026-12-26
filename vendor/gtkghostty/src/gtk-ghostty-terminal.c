@@ -2848,7 +2848,8 @@ popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
   g_signal_emit (self, signals[SIGNAL_SETUP_CONTEXT_MENU], 0, x, y);
   if (self->context_menu == NULL)
     {
-      self->context_menu = gtk_popover_menu_new_from_model (self->context_menu_model);
+      /* Submenus open beside it, as in Ghostty, not in its place. */
+      self->context_menu = gtk_popover_menu_new_from_model_full (self->context_menu_model, GTK_POPOVER_MENU_NESTED);
       gtk_widget_set_parent (self->context_menu, GTK_WIDGET (self));
       gtk_popover_set_has_arrow (GTK_POPOVER (self->context_menu), FALSE);
       gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);

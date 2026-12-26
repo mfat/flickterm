@@ -188,6 +188,27 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             Flickterm.terminal_close(new)
             yield "(closed)", self.in_terminal
 
+        # Submenus open beside their menu, which stays.
+        def item(root, text):
+            return next((w for w in walk(root) if w.get_css_name() == "modelbutton" and w.get_property("text") == text
+                         and w.get_mapped()), None)
+        main = find(window, Gtk.MenuButton, icon_name="open-menu-symbolic")
+        for name, root, other, show in (("main menu", main, "Equalize Splits", main.popup),
+                                        ("terminal's menu", first, "Maximize Terminal",
+                                         lambda: window.activate_action("win.context-menu", None))):
+            show()
+            yield f"the {name} opens", lambda: item(root, "Split") and item(root, "Split").get_width() > 0
+            item(root, "Split").activate()
+            yield f"its Split opens beside the {name}", lambda: item(root, "Split Left") and item(root, other) \
+                and item(root, "Split Left").get_width() > 0
+            item(root, "Split Left").activate()
+            yield "an item there works", lambda: len(Flickterm.window_list_terminals(window)) == 2
+            yield "and closes both", lambda: item(root, "Split Left") is None and item(root, other) is None
+            new = next(t for t in Flickterm.window_list_terminals(window) if t != first)
+            yield "the new terminal has the keyboard", lambda: window.get_focus() == new
+            Flickterm.terminal_close(new)
+            yield "(closed again)", self.in_terminal
+
     def run_folders(self, first):
         window, folders, text = self.window, sys.modules["folders_menu"], Flickterm.terminal_get_text
         menu = find(window, Gtk.MenuButton, tooltip_text="Folders")
