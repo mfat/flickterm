@@ -1,3 +1,3 @@
 https://github.com/mfat/gtkghostty
-468d673146cec61d1e1284fa3ded898f9a993114
-v0.11.0 + touchpad-scroll-speed, cascading submenus and Command on macOS (not released yet). CI builds libghostty-vt with v0.9.0's build script, which is the same.
+bc4d062af5207ed80e6a6b527295f2ce7c4afdaa
+v0.11.0 + touchpad-scroll-speed, cascading submenus, Command on macOS and endless output (not released yet). CI builds libghostty-vt with v0.9.0's build script, which is the same.

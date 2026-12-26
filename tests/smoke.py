@@ -118,6 +118,11 @@ def main() -> int:
     # Without the single-instance machinery.
     results.append(expect("new process, environment reaches the program",
                           launch(flickterm, "--new-process", "-e", *command(check_env=True)), 0, True))
+    if not WINDOWS:
+        # Read for as long as there was more, this could hang the application.
+        left_behind = "trap '' HUP; yes 'left behind and printing' & sleep 0.5; exit 5"
+        results.append(expect("the program ends while a job it left behind goes on printing",
+                              launch(flickterm, "--new-process", "-e", "sh", "-c", left_behind), 5, True))
     results.append(expect("new process, exit status comes back",
                           launch(flickterm, "--new-process", "-e", *command(3)), 3, True))
 
