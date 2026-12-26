@@ -22,29 +22,52 @@ SUPPORTED = (bool(os.getenv("XDG_RUNTIME_DIR")) and hasattr(socket, "SO_PEERCRED
 
 class VimSetup(GObject.Object, Flickterm.AppAddin):
     """Vim's end of the connection is there while the plugin is on."""
-    target = Path.home() / ".vim/plugin/flickterm.vim"
 
-    def ours(self):
+    @staticmethod
+    def targets():
+        """Where it belongs, then where it does not: Vim looks for plugins in
+        ~/.vim, but beside its settings where those are in ~/.config/vim and
+        not in the home folder (":help xdg-vimrc")."""
+        home = Path.home()
+        usual, moved = home / ".vim", Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "vim"
+        folders = (usual, moved)
+        if (moved / "vimrc").is_file() and not (home / ".vimrc").is_file() and not (usual / "vimrc").is_file():
+            folders = (moved, usual)
+        return [folder / "plugin/flickterm.vim" for folder in folders]
+
+    @staticmethod
+    def ours(target):
         """What is there, if it is ours. None if nothing is."""
-        if not os.path.lexists(self.target):
+        if not os.path.lexists(target):
             return None
-        data = self.target.read_bytes()
+        data = target.read_bytes()
         if MARK not in data:
-            raise FileExistsError(f"{self.target} is not Flickterm's")
+            raise FileExistsError(f"{target} is not Flickterm's")
         return data
+
+    def remove(self, target):
+        try:
+            if self.ours(target) is not None:
+                target.unlink()
+        except FileExistsError:
+            pass   # someone else's
+        except OSError as error:
+            print("Vim Controls: not removed:", error, flush=True)
 
     def do_load(self, app):
         if not SUPPORTED:
             return
+        target, other = self.targets()
         try:
             data = Path(__file__).with_name("flickterm.vim").read_bytes()
-            found = self.ours()
+            found = self.ours(target)
             if found != data:
-                self.target.parent.mkdir(parents=True, exist_ok=True)
-                with self.target.open("xb" if found is None else "wb") as output:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb" if found is None else "wb") as output:
                     output.write(data)
         except OSError as error:
             print("Vim Controls: not set up:", error, flush=True)
+        self.remove(other)   # the settings have moved since
 
     def do_unload(self, app):
         # Also when Flickterm quits. The setting changes only after this.
@@ -53,11 +76,8 @@ class VimSetup(GObject.Object, Flickterm.AppAddin):
 
     def remove_if_off(self):
         if "vimcontrols" not in Gio.Settings.new("io.github.mfat.flickterm").get_strv("enabled-plugins"):
-            try:
-                if self.ours() is not None:
-                    self.target.unlink()
-            except OSError as error:
-                print("Vim Controls: not removed:", error, flush=True)
+            for target in self.targets():
+                self.remove(target)
         return GLib.SOURCE_REMOVE
 
 

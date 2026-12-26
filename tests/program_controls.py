@@ -20,6 +20,10 @@ def main():
         driver.add_plugin(os.path.join(source, folder))
     if shutil.which("vim") and "+channel" in subprocess.check_output(["vim", "--version"], text=True):
         driver.env["TEST_VIM"] = "1"
+        # From this patch on, Vim can have its settings in ~/.config/vim.
+        if subprocess.run(["vim", "-es", "-u", "NONE", "-i", "NONE", "-c",
+                           'execute has("patch-9.1.0327") ? "qall!" : "cquit"'], stdin=subprocess.DEVNULL).returncode == 0:
+            driver.env["TEST_VIM_XDG"] = "1"
     with driver as d:
         d.focus()
         d.probe()

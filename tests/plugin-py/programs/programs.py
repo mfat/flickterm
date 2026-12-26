@@ -257,6 +257,25 @@ call timer_start(50, 'Seen', {'repeat': -1})
         done = []
         GLib.idle_add(lambda: done.append(True), priority=GLib.PRIORITY_LOW)
         yield "kept when only quitting", lambda: done and companion.is_file()
+        # Vim's settings among the others': Vim then looks for plugins there, not in ~/.vim.
+        config = Path(os.environ["XDG_CONFIG_HOME"]) / "vim"
+        moved = config / "plugin/flickterm.vim"
+        config.mkdir(parents=True)
+        (config / "vimrc").write_text("set hlsearch\n")
+        VimSetup().do_load(app)
+        yield "set up where Vim's settings are", lambda: moved.is_file() and moved.read_bytes() == current and (
+            not companion.exists())
+        if os.environ.get("TEST_VIM_XDG"):
+            Flickterm.terminal_run_command(shell, 'vim -N -i NONE "$HOME/there"')
+            yield "Vim finds it there", lambda: self.menu("Vim") and len(self.buttons()) == 4
+            send(b":q!\r")
+            yield "shell after that Vim", lambda: not self.menu("Vim") and not self.buttons()
+        else:
+            print("this Vim has its settings in one place only", flush=True)
+        (config / "vimrc").unlink()
+        VimSetup().do_load(app)
+        yield "and in Vim's own folder again", lambda: companion.is_file() and companion.read_bytes() == current and (
+            not moved.exists())
         # A clipboard of our own, where Vim can have one without a display's.
         (Path(os.environ["HOME"]) / ".vimrc").write_text('''
 if has('clipboard_provider')

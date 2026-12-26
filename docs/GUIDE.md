@@ -270,7 +270,8 @@ palette (Ctrl+Shift+P). The controls follow the focused split.
 On native Linux, enable **Vim Controls** in Preferences → Plugins, then
 reopen Vim if it is running. While the plugin is on, Flickterm keeps
 `~/.vim/plugin/flickterm.vim` there and up to date, and removes it when you
-turn the plugin off. If you have a file of your own with that name, Flickterm
+turn the plugin off. Where Vim's settings are in `~/.config/vim` and not in the
+home folder, the file is `~/.config/vim/plugin/flickterm.vim`. If you have a file of your own with that name, Flickterm
 leaves it alone and the controls do not show.
 
 The menu has Vim's own names for what it does: Write, Write and Quit, Quit,
