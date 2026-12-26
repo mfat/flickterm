@@ -2122,6 +2122,7 @@ build_menu_button (FlickWindow *self)
   g_autoptr (GMenu) menu = g_menu_new ();
   g_autoptr (GMenu) windows = g_menu_new ();
   g_autoptr (GMenu) splits = g_menu_new ();
+  g_autoptr (GMenu) split = g_menu_new ();
   g_autoptr (GMenu) directions = g_menu_new ();
   g_autoptr (GMenu) about = g_menu_new ();
   g_autoptr (GMenu) style = g_menu_new ();
@@ -2140,11 +2141,13 @@ build_menu_button (FlickWindow *self)
   g_autoptr (GMenuItem) leave = g_menu_item_new (_("Leave _Fullscreen"), "win.unfullscreen");
   g_menu_item_set_attribute (leave, "hidden-when", "s", "action-disabled");
   g_menu_append_item (windows, leave);
-  g_menu_append (directions, _("Split Right"), "win.split-right");
-  g_menu_append (directions, _("Split Down"), "win.split-down");
   g_menu_append (directions, _("Split Left"), "win.split-left");
+  g_menu_append (directions, _("Split Right"), "win.split-right");
   g_menu_append (directions, _("Split Up"), "win.split-up");
-  g_menu_append_submenu (splits, _("Split"), G_MENU_MODEL (directions));
+  g_menu_append (directions, _("Split Down"), "win.split-down");
+  g_menu_append_section (split, NULL, G_MENU_MODEL (directions));
+  g_menu_append_section (split, NULL, G_MENU_MODEL (self->plugin_menus[FLICKTERM_MENU_SPLIT]));
+  g_menu_append_submenu (splits, _("Split"), G_MENU_MODEL (split));
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");

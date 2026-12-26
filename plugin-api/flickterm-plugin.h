@@ -76,7 +76,7 @@ GType flickterm_place_get_type (void);
  * FlicktermMenu:
  * @FLICKTERM_MENU_MAIN: the window's main menu
  * @FLICKTERM_MENU_TERMINAL: the menu of a right click on a terminal
- * @FLICKTERM_MENU_SPLIT: Split in the same menu, after the directions: for
+ * @FLICKTERM_MENU_SPLIT: Split in both menus, after the directions: for
  *   what opens next to a terminal
  *
  * Menus that take a plugin's items.

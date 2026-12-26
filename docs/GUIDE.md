@@ -178,13 +178,13 @@ one on or off in Preferences > Plugins.
 On native Linux, five commands open the terminal's folder in a file browser.
 They come with the **File Browser** plugin, which is on by default for new
 users: turn it on or off in Preferences > Plugins. They are under Split in the
-right-click menu of a terminal and in the command palette, and you can give
+right-click menu and the main menu, and in the command palette. You can give
 them keys in Preferences > Shortcuts:
 
-- **Split Right (File Browser)**
-- **Split Down (File Browser)**
 - **Split Left (File Browser)**
+- **Split Right (File Browser)**
 - **Split Up (File Browser)**
+- **Split Down (File Browser)**
 - **New Tab (File Browser)**
 
 It shows one pane. Press F3, or choose Two Panes from its view menu, for two:
