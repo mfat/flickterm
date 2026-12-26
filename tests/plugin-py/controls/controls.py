@@ -163,15 +163,28 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "without names, but for the tooltips", lambda: tiles and all(t.get_tooltip_text() for t in tiles) \
             and find(grid, Gtk.Label) is None
         # A real click: see let_go().
-        popup = theme.get_popover()
-        spot = lambda: tiles[0].compute_point(popup, Graphene.Point().init(40, 40))[1]   # noqa: E731
-        yield "(they are in place)", lambda: tiles[0].get_mapped() and spot().x > 0 and popup.get_surface().get_mapped()
+        popup, view = theme.get_popover(), grid.get_parent()
+        middle = lambda w, of: w.compute_point(of, Graphene.Point().init(w.get_width() / 2, w.get_height() / 2))[1]   # noqa: E731
+        shown = lambda: [t for t in tiles if t.get_mapped() and t.get_width() and   # noqa: E731
+                         t.get_height() / 2 < middle(t, view).y < view.get_height() - t.get_height() / 2
+                         and t.get_tooltip_text() != settings.get_string("theme-light")]
+        yield "(one is in view)", lambda: popup.get_surface().get_mapped() and shown()
+        tile = shown()[0]
+        name, spot = tile.get_tooltip_text(), lambda: middle(tile, popup)
         dx, dy = popup.get_surface_transform()
         yield "(the pointer is on one)", keys("mousemove", "--window", str(popup.get_surface().get_xid()),
                                               str(int(spot().x + dx)), str(int(spot().y + dy)))
         yield "(clicked)", keys("click", "1")
+        yield "a click chooses a theme", lambda: name in (settings.get_string("theme-light"), settings.get_string("theme-dark"))
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal
+        pressed = []
+        gesture = Gtk.GestureClick(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        gesture.connect("pressed", lambda *_: pressed.append(True))
+        window.add_controller(gesture)
+        yield from self.let_go(first)
+        yield "the next click is not lost", lambda: pressed
+        window.remove_controller(gesture)
 
         yield from self.run_splits(first)
         yield from self.run_folders(first)
@@ -231,14 +244,15 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         self.gone = getattr(self, "gone", 0) + 1
 
     def let_go(self, terminal):
-        """A click on @terminal. GTK 4.18 on X11 keeps the mouse and the keyboard
-        for a popover that was closed from code until something newer comes
-        from them, and that is lost."""
-        x, y = terminal.get_width() * .5, terminal.get_height() * .5
-        _ok, spot = terminal.compute_point(self.window, Graphene.Point().init(x, y))
+        """The pointer goes to @terminal as a hand moves it, and clicks. GTK
+        4.18 on X11 keeps the mouse for a popover that has closed until it has
+        moved for a bit: a click before that, on the spot, is lost."""
+        width, height = terminal.get_width(), terminal.get_height()
         dx, dy = self.window.get_surface_transform()
-        yield "(the pointer is on the terminal)", keys("mousemove", "--window", str(self.window.get_surface().get_xid()),
-                                                       str(int(spot.x + dx)), str(int(spot.y + dy)))
+        for step in range(12):
+            _ok, spot = terminal.compute_point(self.window, Graphene.Point().init(width * (.3 + step * .02), height * .5))
+            yield "(the pointer moves)", keys("mousemove", "--window", str(self.window.get_surface().get_xid()),
+                                              str(int(spot.x + dx)), str(int(spot.y + dy)))
         yield "(clicked there)", keys("click", "1")
         yield "(it has the keyboard)", self.in_terminal
 
