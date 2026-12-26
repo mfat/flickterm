@@ -159,36 +159,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
 
         yield from self.run_folders(first)
 
-        # Snippets.
-        snippets.menu.popup()
-        yield "the snippets are shown", lambda: find(snippets.popover, Gtk.Button, label="New Snippet") is not None
-        find(snippets.popover, Gtk.Button, label="New Snippet").emit("clicked")
-        find(snippets.popover, Gtk.Entry, placeholder_text="Name").set_text("Draft")
-        yield "the editor takes keys", lambda: self.focus_in(Gtk.Entry, snippets.popover)
-        keys("key", "Escape")
-        yield "Escape closes the editor", lambda: not snippets.popover.get_visible()
-        yield "and the terminal has the focus again", self.in_terminal
-        snippets.menu.popup()
-        yield "what was typed is still there", lambda: (
-            name := find(snippets.popover, Gtk.Entry, placeholder_text="Name")) and name.get_text() == "Draft"
-        # Another window saves one meanwhile.
-        store = sys.modules["snippets"]
-        other = dict(name="Other", folder="", command="echo other")
-        store.save_commands([other])
-        find(snippets.popover, Gtk.TextView).get_buffer().set_text("echo draft")
-        find(snippets.popover, Gtk.Button, label="Save").emit("clicked")
-        yield "both snippets are saved", lambda: [i["name"] for i in json.loads(store.STORE.read_text())] \
-            == ["Other", "Draft"]
-        yield "the list is back", lambda: find(snippets.popover, Gtk.Button, label="New Snippet") is not None
-        find(snippets.popover, Gtk.Button, tooltip_text="Edit snippet").emit("clicked")
-        store.save_commands([other])   # "Draft", first in the list, is deleted elsewhere
-        find(snippets.popover, Gtk.Button, label="Save").emit("clicked")
-        yield "one changed elsewhere is not overwritten", lambda: json.loads(store.STORE.read_text()) == [other]
-        yield "and the editor stays", lambda: find(snippets.popover, Gtk.Button, label="Cancel") is not None
-        find(snippets.popover, Gtk.Button, label="Cancel").emit("clicked")
-        yield "Cancel goes back to the list", lambda: find(snippets.popover, Gtk.Button, label="New Snippet") is not None
-        snippets.popover.popdown()
-        yield "(closed)", self.in_terminal
+        yield from self.run_snippets(first, snippets, broadcast)
 
         # In full screen, with the bars hidden.
         if window.get_display().get_screen().get_window_manager_name() != "unknown":
@@ -350,6 +321,120 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             shown("C:\\Users\\me\\Work", "C:\\Users\\me", True) == ("Work", "C:\\Users\\me\\Work") \
             and shown("C:\\", "C:\\Users\\me", True) == ("C:\\", "C:\\")
         yield "whatever their case and slashes", lambda: folders.key("c:/users/ME/", True) == folders.key("C:\\Users\\me", True)
+
+    def run_snippets(self, first, snippets, broadcast):
+        window, text = self.window, Flickterm.terminal_get_text
+        store, popover = sys.modules["snippets"], snippets.popover
+        snippets.menu.popup()
+        yield "without snippets it says so", lambda: find(popover, Gtk.Label, label="No snippets yet")
+        menu = snippets.menus[popover]
+        saved = lambda: [item["name"] for item in store.read_commands()]   # noqa: E731
+        press = lambda title: find(menu.form, Gtk.Button, label=title).emit("clicked")   # noqa: E731
+        menu.new.emit("clicked")
+        yield "the editor takes keys", lambda: self.focus_in(Gtk.Entry, popover) and menu.name.get_mapped()
+        press("Save")
+        yield "it asks for a name", lambda: find(menu.form, Gtk.Label, label="Enter a name.").get_mapped()
+        keys("type", "--delay", "20", "Draft")
+        yield "until one is typed", lambda: menu.name.get_text() == "Draft" and not menu.name_problem.get_visible()
+        press("Save")
+        yield "and for a command", lambda: menu.command_problem.get_mapped() and window.get_focus() == menu.command
+        keys("key", "Escape")
+        yield "Escape closes the editor", lambda: not popover.get_visible()
+        yield "and the terminal has the focus again", self.in_terminal
+        snippets.menu.popup()
+        yield "what was typed is still there", lambda: menu.name.get_mapped() and menu.name.get_text() == "Draft"
+        # Another window saves one meanwhile.
+        other = dict(name="Other", folder="Shared", command="echo other")
+        store.save_commands([other])
+        menu.command.get_buffer().set_text("echo draft")
+        press("Save")
+        yield "both snippets are saved", lambda: saved() == ["Other", "Draft"]
+        yield "the list is back", lambda: menu.page.get_mapped() and [r.item["name"] for r in menu.rows] == ["Draft", "Other"]
+        find(menu.rows[0], Gtk.Button, tooltip_text="Edit").emit("clicked")
+        yield "(the editor, with folders)", lambda: list(menu.folders) == ["Shared"] and menu.name.get_text() == "Draft"
+        menu.folders["Shared"].emit("clicked")
+        yield "a folder can be chosen", lambda: menu.folder.get_text() == "Shared"
+        menu.folder.set_text("New one")
+        yield "or typed", lambda: not menu.folders["Shared"].get_active()
+        store.save_commands([other])   # "Draft" is deleted elsewhere
+        press("Save")
+        yield "one changed elsewhere is not overwritten", lambda: store.read_commands() == [other]
+        yield "and the editor stays", lambda: menu.problem.get_mapped()
+        press("Cancel")
+        yield "Cancel goes back to the list", lambda: menu.page.get_mapped() and len(menu.rows) == 1
+
+        find(menu.rows[0], Gtk.Button, tooltip_text="Edit").emit("clicked")
+        press("Delete")
+        yield "one can be deleted", lambda: saved() == [] and menu.rows == []
+        find(menu.notice, Gtk.Label, label="Undo").get_parent().emit("clicked")
+        yield "and be had back", lambda: store.read_commands() == [other] and len(menu.rows) == 1 \
+            and not menu.notice.get_visible()
+
+        # Search and keys.
+        some = [dict(name="Zebra", folder="", command="echo typed-$((40 + 1))"), dict(name="Many", folder="", command="echo\n  zebra 2\ntrue"),
+                dict(name="long " * 60, folder="far " * 40, command="echo " + "x" * 900)]
+        store.save_commands(some)
+        menu.show()
+        yield "long ones make it no wider", lambda: len(menu.rows) == 3 \
+            and menu.rows[0].get_width() == menu.box.get_width() == store.WIDTH
+        yield "(it has the keyboard)", lambda: self.focus_in(Gtk.SearchEntry, popover)
+        keys("type", "--delay", "20", "zebra")
+        yield "names are found first, then commands", lambda: menu.search.get_text() == "zebra" \
+            and [r.item["name"] for r in menu.rows] == ["Zebra", "Many"]
+        yield "with the line that has it", lambda: menu.rows[1].command.get_label() == "<b>zebra</b> 2" \
+            and menu.rows[1].note.get_label() == "3 lines"
+        yield "the first is chosen, with its buttons", lambda: menu.rows[0].active and menu.rows[0].actions.get_mapped()
+        keys("key", "Down")
+        yield "the arrows choose another", lambda: menu.rows[1].active and not menu.rows[0].actions.get_visible()
+        keys("key", "Escape")
+        yield "Escape clears the search", lambda: len(menu.rows) == 3 and popover.get_visible()
+        keys("type", "--delay", "20", "zebra")
+        yield "(searched again)", lambda: menu.search.get_text() == "zebra" and len(menu.rows) == 2
+        keys("key", "Return")
+        yield "Enter inserts it", lambda: "echo typed-$((" in text(first) and not popover.get_visible() and self.in_terminal()
+        yield "and does not run it", lambda: "typed-41" not in text(first)
+        Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x03"))
+        snippets.menu.popup()
+        yield "(listed again)", lambda: self.focus_in(Gtk.SearchEntry, popover) and len(menu.rows) == 3
+        keys("type", "--delay", "20", "zebra")
+        yield "(searched once more)", lambda: menu.search.get_text() == "zebra" and len(menu.rows) == 2
+        keys("key", "ctrl+Return")
+        yield "Ctrl+Enter runs it", lambda: "typed-41" in text(first) and self.in_terminal()
+        yield "(Ctrl is released)", lambda: not store.control_held(window)   # a click with it runs one
+
+        # One that cannot be sent.
+        snippets.menu.popup()
+        yield "(listed, to fail)", lambda: len(menu.rows) == 3
+        paste, Flickterm.terminal_paste = Flickterm.terminal_paste, lambda *_: False
+        try:
+            next(r for r in menu.rows if r.item["name"] == "Zebra").go.emit("clicked")
+        finally:
+            Flickterm.terminal_paste = paste
+        yield "what cannot be sent is said", lambda: find(menu.notice, Gtk.Label, label="Could not send the command.").get_mapped()
+        find(menu.notice, Gtk.Label, label="Copy It").get_parent().emit("clicked")
+        copied = []
+        window.get_clipboard().read_text_async(None, lambda c, result: copied.append(c.read_text_finish(result)))
+        yield "and can be copied", lambda: copied == [some[0]["command"]]
+        store.STORE.write_text("not snippets")
+        menu.show()
+        yield "what cannot be read is said", lambda: find(popover, Gtk.Label, label="Could not read saved snippets.") \
+            and not menu.new.get_sensitive()
+        store.save_commands(some)
+        popover.popdown()
+        yield "(closed)", self.in_terminal
+
+        # In Broadcast.
+        broadcast.toggle.set_active(True)
+        broadcast.snippets.popup()
+        yield "Broadcast has a picker", lambda: broadcast.picker.get_mapped() and len(snippets.menus[broadcast.picker].rows) == 3
+        picker = snippets.menus[broadcast.picker]
+        yield "without what changes or runs them", lambda: not picker.new.get_visible() and all(r.actions is None for r in picker.rows)
+        next(r for r in picker.rows if r.item["name"] == "Zebra").go.emit("clicked")
+        yield "it fills in the command", lambda: broadcast.entry.get_buffer().props.text == some[0]["command"] \
+            and window.get_focus() == broadcast.entry
+        broadcast.entry.get_buffer().set_text("")
+        broadcast.toggle.set_active(False)
+        yield "(closed, the bar)", self.in_terminal
 
     def run_folder_list(self, folders, menu, listed, rows):
         """The menu's search, order and menus, with real keys and a real drag."""

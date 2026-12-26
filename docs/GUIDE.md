@@ -151,10 +151,12 @@ With plugin support, both are on by default unless you already chose your
 plugins. You can turn each one off in Preferences > Plugins.
 
 - **Snippets** opens saved commands. Choose New Snippet to save a command
-  or script, optionally in a folder. Click its name to paste it or the play
-  button to run it. The pencil lets you edit or delete it. If the editor
-  closes before you save, open Snippets again to continue. Snippets are
-  saved as plain text, so keep passwords out of them.
+  or script, optionally in a folder. Click one to paste it. Run, or a click
+  with Ctrl held, runs it. Type to search names, folders and commands: the
+  arrow keys choose one, Enter pastes it and Ctrl+Enter runs it. The pencil
+  lets you edit or delete it, and Undo brings a deleted one back until the list
+  closes. If the editor closes before you save, open Snippets again to
+  continue. Snippets are saved as plain text, so keep passwords out of them.
 - **Broadcast Command** opens a bar below the tabs. Check the list of
   terminals before sending. All terminals in this window start selected,
   except those running a program other than ssh when you open the bar.
