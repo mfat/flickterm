@@ -53,6 +53,11 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
             builtin printf '\e]133;D;%s\a' "$status"
             __flickterm_running=""
         fi
+        if [[ -n "${__flickterm_mode_shown-}" ]]; then
+            __flickterm_mode_shown=""
+            builtin bind 'set show-mode-in-prompt off'
+            builtin bind 'set emacs-mode-string "@"'
+        fi
         __flickterm_urlencode "$PWD"
         builtin printf '\e]7;file://%s%s\a\e]133;A\a' "${HOSTNAME-}" "$__flickterm_url"
         # The prompt's end: where input starts. Re-added if a theme resets PS1.
@@ -98,6 +103,32 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
         PROMPT_COMMAND=(__flickterm_precmd "${PROMPT_COMMAND[@]}" __flickterm_prompt_ready)
     else
         PROMPT_COMMAND="__flickterm_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __flickterm_prompt_ready"
+    fi
+    # bash 5.3 before its patch 20: once the terminal was narrower than the
+    # prompt and is wide again, the cursor is in the middle of the prompt. bash
+    # still goes by where the narrow prompt was cut. Two of its commands put
+    # that right, but only a key runs them: the terminal's answer to "are you
+    # there" is that key. emacs-editing-mode works the prompt out anew if the
+    # mode shows in it, so it does, as nothing, until the next prompt.
+    if (( BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] == 3 && BASH_VERSINFO[2] < 20 )) && [[ -z "$(trap -p WINCH)" ]]; then
+        __flickterm_resized() {
+            # Not to a program that reads, nor out of vi's command mode.
+            if [[ -n "$__flickterm_running" || -o vi ]]; then return; fi
+            if [[ -z "${__flickterm_mode-}" ]]; then
+                __flickterm_mode=off
+                if [[ "$(builtin bind -v)" == *"show-mode-in-prompt on"* ]]; then __flickterm_mode=on; fi
+            fi
+            if [[ "$__flickterm_mode" == off && -z "${__flickterm_mode_shown-}" ]]; then
+                __flickterm_mode_shown=1
+                builtin bind 'set emacs-mode-string ""'
+                builtin bind 'set show-mode-in-prompt on'
+            fi
+            builtin printf '\e[5n'
+        }
+        builtin bind '"\e[0n": "\e[990n\e[991n"'
+        builtin bind '"\e[990n": emacs-editing-mode'
+        builtin bind '"\e[991n": redraw-current-line'
+        trap '__flickterm_resized' WINCH
     fi
     # Not over someone else's DEBUG trap.
     if [[ -z "$__flickterm_ps0" && -z "$(trap -p DEBUG)" ]]; then

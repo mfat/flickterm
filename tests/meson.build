@@ -54,6 +54,13 @@ test('catalog', python,
   args: [meson.project_source_root() / 'scripts' / 'plugin-catalog.py', '--check'],
 )
 
+# Where bash has the cursor after its terminal was narrow for a while.
+if host_machine.system() != 'windows'
+  test('bash-resize', python,
+    args: [files('bash_resize.py'), meson.project_source_root() / 'data' / 'shell-integration' / 'bash' / 'flickterm.bash'],
+  )
+endif
+
 # Two plugins with one menu, which cannot share its file.
 test('folders-menu-copies', python,
   args: ['-c', 'import filecmp, sys; sys.exit(not filecmp.cmp(*sys.argv[1:], shallow=False))',
