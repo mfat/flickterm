@@ -38,6 +38,9 @@ flatpak-builder --force-clean build-flatpak io.github.mfat.flickterm.yaml
 
 ## Test
 
+See [Testing Flickterm](TESTING.md) for choosing a test, driving real input,
+checking asynchronous results and registering new cases in CI.
+
 ```sh
 tests/run-headless.sh                          # everything, on a hidden display (Xvfb)
 meson test -C build --no-suite gui             # only the tests without windows
