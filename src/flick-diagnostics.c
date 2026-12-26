@@ -246,7 +246,7 @@ put_backtrace (void)
 #endif
 }
 
-static void
+G_GNUC_UNUSED static void   /* unused in a sanitizer build */
 on_crash (int number)
 {
   /* The flag set for this signal (SA_RESETHAND) gives the system's own crash

@@ -48,7 +48,11 @@ def main() -> int:
 
     record = lambda: open(os.path.join(state, "flickterm", "diagnostics.log")).read()   # noqa: E731
 
+    # That build reports crashes itself.
+    sanitized = subprocess.run(["grep", "-qa", "__asan_init", sys.argv[1]]).returncode == 0
     for name, number in (("diagnostics-crash", signal.SIGSEGV), ("diagnostics-kill", signal.SIGKILL)):
+        if sanitized and number == signal.SIGSEGV:
+            continue
         driver = run(name)
         with driver as d:
             d.focus()
@@ -57,7 +61,6 @@ def main() -> int:
         failures += driver.failures
 
     driver = run("diagnostics-report")
-    sanitized = subprocess.run(["grep", "-qa", "__asan_init", sys.argv[1]]).returncode == 0
     with driver as d:
         d.focus()
         typed = os.path.join(d.home, "typed")
@@ -76,9 +79,9 @@ def main() -> int:
             print(report)
         for text in ("Version: ", "GTK: ", "scrollback-lines: 4321", "Monitor: 1280x800", "## Terminals", "Shell: sh"):
             d.check(f"it has “{text}”", text in report)
-        if not sanitized:   # that build reports crashes itself
+        if not sanitized:
             d.check("the crash, and where", "crashed: signal 11\n" in report and "flickterm(+0x" in report)
-        d.check("the run that was killed", report.count("ended without closing") == (2 if sanitized else 1))
+        d.check("the run that was killed", report.count("ended without closing") == 1)
         d.check("no command", SECRET not in report and "echo" not in report)
         d.check("no home folder", d.env["HOME"] not in report)
         d.check("it fits in a GitHub issue", len(report) < 60000)
