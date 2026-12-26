@@ -144,8 +144,8 @@ off in Preferences > Plugins.
   completes it, Enter goes there and Ctrl+Enter opens a new tab. A name
   without a slash looks through the folders you visited.
 - Right-click a folder to copy its path.
-- The star adds the current folder to your favorites. The arrow beside it
-  opens the same list as [Folders](#folders).
+- The star opens the same list as [Folders](#folders): Add in it makes the
+  current folder a favorite. The star is filled when it is one.
 - Hidden folders are listed once you type a dot.
 
 It does not need Folders. With both on, they show the same favorites and

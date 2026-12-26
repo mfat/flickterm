@@ -33,7 +33,7 @@ CSS = """
 .path-bar .chevron > button { padding: 0 1px; }
 .path-bar .chevron, .path-bar image.chevron { color: alpha(currentColor, .65); }
 .path-bar image.chevron { min-width: 18px; }
-.path-bar button.path-star, .path-bar button.path-close { min-width: 28px; padding: 0; }
+.path-bar .path-star > button, .path-bar button.path-close { min-width: 28px; padding: 0; }
 .path-bar button.path-note { font-size: .9em; color: alpha(currentColor, .65); }
 .path-bar button.path-note:not(:focus-visible) { background: none; }
 .path-bar entry { min-height: 28px; border-radius: 7px; }
@@ -231,22 +231,18 @@ class PathBar(Gtk.Box):
         self.edit_button.set_has_tooltip(True)
         self.edit_button.connect("query-tooltip", self.edit_tooltip)
         self.edit_button.connect("clicked", lambda _: self.start_edit())
-        self.star = flat_button("non-starred-symbolic", "Add to Favorites", css=("path-star",))
-        self.star.connect("clicked", lambda _: self.toggle_favorite(self.here))
+        # The star lists them: the current folder is added in the list.
         title = "Favorite and Recent Folders"
-        self.favorites_button = Gtk.MenuButton(icon_name="pan-down-symbolic", tooltip_text=title, has_frame=False)
-        self.favorites_button.add_css_class("chevron")
-        self.favorites_button.update_property([Gtk.AccessibleProperty.LABEL], [title])
-        self.favorites_menu = FoldersMenu(window, self.favorites_button, self.go)
+        self.star = Gtk.MenuButton(icon_name="non-starred-symbolic", tooltip_text=title, has_frame=False)
+        self.star.add_css_class("path-star")
+        self.star.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        self.favorites_menu = FoldersMenu(window, self.star, self.go)
         self.favorites_menu.popover.set_has_arrow(False)
         self.favorites_menu.popover.set_halign(Gtk.Align.END)
         self.favorites_menu.popover.connect("closed", lambda _: self.to_terminal())
-        self.favorites = Gtk.Box()
-        self.favorites.append(self.star)
-        self.favorites.append(self.favorites_button)
         self.browser = Gtk.Box(hexpand=True)
         self.browser.set_layout_manager(BrowserLayout())
-        for widget in (self.crumbs, self.edit_button, self.favorites):
+        for widget in (self.crumbs, self.edit_button, self.star):
             self.browser.append(widget)
         self.append(self.browser)
         self.build_editor()
@@ -587,11 +583,7 @@ class PathBar(Gtk.Box):
     def update_star(self):
         if not self.here:
             return
-        starred = is_favorite(self.here)
-        title = "Remove from Favorites" if starred else "Add to Favorites"
-        self.star.set_icon_name("starred-symbolic" if starred else "non-starred-symbolic")
-        self.star.set_tooltip_text(title)
-        self.star.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        self.star.set_icon_name("starred-symbolic" if is_favorite(self.here) else "non-starred-symbolic")
 
     def toggle_favorite(self, path):
         """Whether it could."""
@@ -609,7 +601,7 @@ class PathBar(Gtk.Box):
     def show_favorites(self):
         if self.terminal is not None:
             self.stop_edit()
-            self.favorites_button.popup()
+            self.star.popup()
 
     # Typing a path.
 
