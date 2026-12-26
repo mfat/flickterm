@@ -56,9 +56,10 @@ ImageMagick, zsh and fish, among others. CI refuses to skip any on Linux
 
 ## Packages
 
-The Packages workflow builds these on each push to `main`, and installs and
-starts each one. For a `v*` tag it also runs the tests, and publishes the
-packages as a GitHub release if they pass.
+Packages builds Linux and Windows artifacts on code pushes to `main`.
+Use a manual Packages run for a macOS disk image between releases.
+A `v*` tag runs the full CI suite and builds every package. Publication
+waits for all platforms, including the macOS tests and disk image.
 
 | Package | Source |
 |---|---|
@@ -76,8 +77,7 @@ notarized.
 
 Release files have no version in their names, so the README's download links
 always give the newest (`packaging/ci/release-names.sh`; a test compares the
-two). The `.dmg` can come later than the rest, when no macOS runner is free;
-until then its link does not work.
+two).
 
 ## Source
 

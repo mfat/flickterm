@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: macOS checks
+
+on:
+  push:
+    branches: [main]
+    paths: &native
+      - 'packaging/macos/**'
+      - 'src/flick-macos.*'
+      - 'src/flick-bundle.*'
+      - 'src/flick-instance.*'
+      - 'src/flick-shortcuts*.c'
+      - 'src/meson.build'
+      - 'meson.build'
+      - 'tests/meson.build'
+      - 'tests/smoke.py'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/macos-checks.yml'
+      - '!**/*.md'
+  pull_request:
+    paths: *native
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    uses: ./.github/workflows/ci.yml
+    with:
+      platforms: macos
+      macos_tests: units theme smoke smoke-socket package-checks

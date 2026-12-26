@@ -6,6 +6,7 @@ name: Packages
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
     tags: ['v*']
   workflow_dispatch:
 
@@ -365,6 +366,7 @@ jobs:
             dist/*-plugin-sdk.zip
 
   macos:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     # packaging/macos/build-app.sh: flickterm.app in a .dmg, then started
     # from the mounted image to check it runs a command in a terminal.
     runs-on: macos-latest
@@ -440,28 +442,18 @@ jobs:
             dist/*.dmg
             dist/*-plugin-sdk.tar.gz
 
-  # The tests, for the tagged commit: a release waits for them. macOS apart,
-  # as its runners are often unavailable for long.
+  # Every platform tests the same tag before any artifacts are published.
   tests:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ci.yml
     with:
-      platforms: no-macos
-    permissions:
-      contents: read
-
-  tests-macos:
-    if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/ci.yml
-    with:
-      platforms: macos
+      platforms: all
     permissions:
       contents: read
 
   release:
-    # Published once the tests and the Linux and Windows packages pass.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [tests, deb, rpm, arch, appimage, windows]
+    needs: [tests, deb, rpm, arch, appimage, windows, macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -469,7 +461,7 @@ jobs:
         with:
           path: dist
           # The Flatpak bundles are from the tests (ci.yml).
-          pattern: '{deb-*,rpm-*,arch-*,appimage-*,windows-*,flickterm-*.flatpak}'
+          pattern: '{deb-*,rpm-*,arch-*,appimage-*,windows-*,macos-*,flickterm-*.flatpak}'
           merge-multiple: true
       - name: Names without the version
         run: packaging/ci/release-names.sh dist
@@ -482,26 +474,6 @@ jobs:
             || gh release create "$GITHUB_REF_NAME" --draft --generate-notes
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
-
-  release-macos:
-    # The .dmg, added when there is one: at once, or after re-running the
-    # macOS jobs.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [release, macos, tests-macos]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          pattern: 'macos-*'
-          merge-multiple: true
-      - name: Names without the version
-        run: packaging/ci/release-names.sh dist
-      - name: Add to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
 
   aur:
     # The AUR package follows the release: the PKGBUILD with the checksum of

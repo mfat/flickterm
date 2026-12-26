@@ -4,15 +4,34 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: &docs ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: *docs
+  schedule:
+    - cron: '47 21 * * *'
   workflow_dispatch:
-  # From packages.yml, for a release's tag.
+    inputs:
+      platforms:
+        type: choice
+        description: Platforms to test
+        options: [macos, no-macos, all]
+        default: macos
+      macos_tests:
+        type: string
+        description: Space-separated Meson names on macOS (blank runs all)
+  # Called by the path-filtered macOS check and by Packages for tags.
   workflow_call:
     inputs:
       platforms:
         description: all, no-macos or macos
         type: string
         default: all
+      macos_tests:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
 
 env:
   # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
@@ -20,12 +39,12 @@ env:
   GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.platforms }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.platforms }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'workflow_dispatch' }}
 
 jobs:
   linux:
-    if: inputs.platforms != 'macos'
+    if: github.event_name != 'schedule' && inputs.platforms != 'macos'
     # Debian 13 has exactly the minimums: GLib 2.84, GTK 4.18, libadwaita 1.7.
     strategy:
       fail-fast: false
@@ -109,7 +128,7 @@ jobs:
   macos:
     # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
     # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
-    if: inputs.platforms != 'no-macos'
+    if: github.event_name == 'schedule' || inputs.platforms == 'macos' || inputs.platforms == 'all'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -146,7 +165,19 @@ jobs:
           meson compile -C build
 
       - name: Test
-        run: meson test -C build --print-errorlogs --verbose
+        env:
+          MACOS_TESTS: ${{ inputs.macos_tests }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          names = os.environ['MACOS_TESTS'].split()
+          if names:
+              registered = json.loads(subprocess.check_output(['meson', 'introspect', '--tests', 'build']))
+              unknown = set(names) - {test['name'] for test in registered}
+              if unknown or any(name.startswith('-') for name in names):
+                  raise SystemExit(f'Invalid macOS test selection: {names}')
+          subprocess.run(['meson', 'test', '-C', 'build', '--print-errorlogs', '--verbose', *names], check=True)
+          PY
 
       - name: Logs
         if: failure()
@@ -167,7 +198,7 @@ jobs:
   windows:
     # MSYS2 UCRT64 (GCC: flickterm uses g_autoptr, which MSVC lacks), with
     # libghostty-vt built for the MinGW ABI by gtkghostty's pinned Zig script.
-    if: inputs.platforms != 'macos'
+    if: github.event_name != 'schedule' && inputs.platforms != 'macos'
     runs-on: windows-latest
     defaults:
       run:
@@ -225,7 +256,7 @@ jobs:
     # The Flatpak from this checkout (io.github.mfat.flickterm.yaml), as a
     # bundle artifact, which packages.yml attaches to a release. The two
     # workarounds are sshPilot's (flatpak-tests.yml).
-    if: inputs.platforms != 'macos'
+    if: github.event_name != 'schedule' && inputs.platforms != 'macos'
     strategy:
       fail-fast: false
       matrix:
