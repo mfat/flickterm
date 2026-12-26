@@ -3,11 +3,13 @@
 
 #include "flick-application.h"
 #include "flick-bundle.h"
+#include "flick-diagnostics.h"
 
 int
 main (int argc, char *argv[])
 {
   flick_startup_mark ();
+  flick_diagnostics_init ();
   flick_bundle_setup ();   /* before GLib reads its environment */
 
   g_autoptr (FlickApplication) app = flick_application_new ();

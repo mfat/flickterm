@@ -7,6 +7,7 @@
 #include "flick-application.h"
 #include "flick-autostart.h"
 #include "flick-appearance.h"
+#include "flick-diagnostics.h"
 #include "flick-dropdown.h"
 #include "flick-hotkey.h"
 #include "flick-instance.h"
@@ -511,6 +512,12 @@ about_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   adw_dialog_present (dialog, GTK_WIDGET (gtk_application_get_active_window (app)));
 }
 
+static void
+diagnostics_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  flick_diagnostics_present (GTK_APPLICATION (app));
+}
+
 /* Close every window, as if one by one, rather than stopping the main loop
  * under them: each program is hung up on and each waiting launch gets its
  * status. The application ends with its last window. */
@@ -728,6 +735,7 @@ quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
+  { .name = "diagnostics", .activate = diagnostics_activated },
   { .name = "preferences", .activate = preferences_activated },
   { .name = "toggle-dropdown", .activate = dropdown_activated },
   { .name = "show-terminal", .activate = show_terminal_activated, .parameter_type = "s" },
@@ -801,9 +809,16 @@ on_setting_changed (GSettings *settings, const char *key, gpointer data)
 }
 
 static void
+on_windows_changed (GtkApplication *app, GtkWindow *window, gpointer data)
+{
+  flick_diagnostics_watch (gtk_application_get_windows (app) != NULL);
+}
+
+static void
 flick_application_startup (GApplication *app)
 {
   flick_startup_step ("startup: GTK and libadwaita init begin");
+  flick_diagnostics_start (PACKAGE_VERSION);   /* before GTK: its warnings, and a crash there */
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
   flick_startup_step ("startup: GTK and libadwaita ready");
 
@@ -824,6 +839,8 @@ flick_application_startup (GApplication *app)
                 FLICK_APPLICATION (app)->instance != NULL ? "single instance, socket"
                 : (g_application_get_flags (app) & G_APPLICATION_NON_UNIQUE) ? "separate process"
                 : "single instance");
+  g_signal_connect_after (app, "window-added", G_CALLBACK (on_windows_changed), NULL);
+  g_signal_connect_after (app, "window-removed", G_CALLBACK (on_windows_changed), NULL);
   g_action_map_add_action_entries (G_ACTION_MAP (app), app_actions, G_N_ELEMENTS (app_actions), app);
   /* The style switcher at the top of the window menu (follow, light, dark). */
   if (flick_application_get_settings (FLICK_APPLICATION (app)) != NULL)
@@ -867,6 +884,7 @@ flick_application_shutdown (GApplication *app)
       g_clear_object (&self->instance);
     }
   G_APPLICATION_CLASS (flick_application_parent_class)->shutdown (app);
+  flick_diagnostics_stop ();
 }
 
 static void

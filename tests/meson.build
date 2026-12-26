@@ -17,6 +17,8 @@ env = environment()
 env.set('FLICKTERM_STARTUP_TIME', '1')
 env.set('G_DEBUG', 'fatal-criticals')   # one that is only printed is easily missed
 env.set('GSETTINGS_BACKEND', 'memory')   # never the user's settings
+# Nor the record of crashes the user may share.
+env.set('XDG_STATE_HOME', meson.current_build_dir() / 'state')
 # Nor an installed flickterm's schema, which may lack this one's keys.
 env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 # Nor plugins installed from this tree before: the tests bring their own.
@@ -385,6 +387,15 @@ test('paste', python,
   env: env,
   suite: 'gui',
   timeout: 90,
+  is_parallel: false,
+)
+
+# Linux, on its own X display: what the user can share after a crash.
+test('diagnostics', python,
+  args: [files('diagnostics.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
   is_parallel: false,
 )
 

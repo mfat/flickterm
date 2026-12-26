@@ -177,6 +177,7 @@ fill (Palette *self)
   add (self, _("Light Style"), "app.color-scheme::light", NULL, NULL);
   add (self, _("Dark Style"), "app.color-scheme::dark", NULL, NULL);
   add (self, _("Close Window"), "win.close", NULL, NULL);
+  add (self, _("Share Diagnostic Info…"), "app.diagnostics", NULL, NULL);
   add (self, _("About Flickterm"), "app.about", NULL, NULL);
 }
 

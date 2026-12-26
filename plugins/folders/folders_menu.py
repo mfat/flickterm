@@ -411,8 +411,9 @@ class FoldersMenu:
         self.search.connect("activate", lambda _: self.enter())
         self.search.connect("stop-search", lambda _: self.popover.popdown())
 
-        self.here = Gtk.Box(spacing=10)
-        self.here.add_css_class("folders-here")
+        self.here = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.here_row = Gtk.Box(spacing=10)
+        self.here_row.add_css_class("folders-here")
         self.here_name = label(css=("folders-here-name",))
         self.here_path = label(css=("caption", "dim-label"), ellipsize=Pango.EllipsizeMode.MIDDLE)
         both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
@@ -425,7 +426,9 @@ class FoldersMenu:
         self.here_button = Gtk.Button(child=inside, valign=Gtk.Align.CENTER, focus_on_click=False)
         self.here_button.connect("clicked", lambda _: self.toggle(self.current))
         for part in (Gtk.Image(icon_name="folder-open-symbolic"), both, self.here_button):
-            self.here.append(part)
+            self.here_row.append(part)
+        self.here.append(self.heading_of("Current Folder"))
+        self.here.append(self.here_row)
 
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.view = Gtk.Viewport(child=self.list)
@@ -527,7 +530,7 @@ class FoldersMenu:
         added = key(self.current) in starred
         self.here_name.set_label(title_of(self.current))
         self.here_path.set_label(shown(place_of(self.current)))
-        self.here.set_tooltip_text(shown(self.current))
+        self.here_row.set_tooltip_text(shown(self.current))
         self.here_icon.set_from_icon_name("starred-symbolic" if added else "non-starred-symbolic")
         self.here_label.set_label("Added" if added else "Add")
         title = "Remove from Favorites" if added else "Add to Favorites"
@@ -536,13 +539,17 @@ class FoldersMenu:
         self.here_button.set_sensitive(readable)
         (self.here_button.add_css_class if added else self.here_button.remove_css_class)("added")
 
-    def heading(self, text, button=None):
+    @staticmethod
+    def heading_of(text, button=None):
         box = Gtk.Box()
         box.add_css_class("folders-heading")
         box.append(label(text, ("caption-heading", "dim-label"), hexpand=True))
         if button:
             box.append(button)
-        self.list.append(box)
+        return box
+
+    def heading(self, text, button=None):
+        self.list.append(self.heading_of(text, button))
 
     def message(self, title, text=None):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=28, margin_bottom=28,

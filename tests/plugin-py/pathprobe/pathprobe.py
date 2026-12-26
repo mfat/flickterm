@@ -215,7 +215,8 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         menu = bar.favorites_menu.popover
         bar.star.activate()
         yield "the star lists them, with this one to add", lambda: menu.get_mapped() \
-            and find(menu, Gtk.Label, label="Add").get_mapped() and names(menu) == ["more7", "top", "two words", "deep"]
+            and find(menu, Gtk.Label, label="Add").get_mapped() \
+            and find(menu, Gtk.Label, label="Current Folder").get_mapped() and names(menu) == ["more7", "top", "two words", "deep"]
         bar.favorites_menu.here_button.emit("clicked")
         yield "Add makes this one a favorite", lambda: kept()["favorites"] == [one]
         yield "and the star shows it", lambda: bar.star.get_icon_name() == "starred-symbolic"

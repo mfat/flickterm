@@ -2,6 +2,7 @@
 /* Profiles and how a shell is started. No display needed. */
 #include <glib/gstdio.h>
 
+#include "flick-diagnostics.h"
 #include "flick-path.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
@@ -37,6 +38,108 @@ test_shortcuts_for_macos (void)
     }
   g_autofree char *plugin = flick_shortcuts_for_macos ("win.plugin.x.y", "<Control><Shift>l|F9");
   g_assert_cmpstr (plugin, ==, "<Meta><Shift>l|F9");
+}
+
+static gboolean
+only_30_runs (int pid)
+{
+  return pid == 30;
+}
+
+static void
+test_diagnostics_describe (void)
+{
+  g_autofree char *text = flick_diagnostics_describe (
+    "@1798306249 10 started, version 1\n@1798306250 10 closed\n"
+    "@1798306251 20 started, version 1\n"
+    "@1798306252 30 started, version 1\n"
+    "@1798306253 40 started, version 1\n@1798306254 40 crashed: signal 11\nflickterm(+0x12)[0x34]\n"
+    "@1798306255 50 started, version 1\n@1798306256 50 started, version 1\n@1798306257 50 closed\n"
+    "@\n@x\n@1\n@1 2\nhalf a li", only_30_runs);
+
+  g_assert_nonnull (strstr (text, "[10] closed\n"));
+  g_assert_null (strstr (text, "(10 ended"));
+  g_assert_nonnull (strstr (text, "(20 ended without closing"));
+  g_assert_null (strstr (text, "(30 ended"));
+  g_assert_nonnull (strstr (text, "[40] crashed: signal 11\nflickterm(+0x12)[0x34]\n"));
+  g_assert_null (strstr (text, "(40 ended"));
+  g_assert_nonnull (strstr (text, "(50 ended without closing"));   /* the first of the two */
+  g_assert_nonnull (strstr (text, "half a li"));
+}
+
+static void
+test_diagnostics_redact (void)
+{
+  g_autofree char *text = flick_diagnostics_redact ("/home/ann/x /home/anna/y /home/ann ann@box.lan box Ann's annex boxes",
+                                                    "/home/ann", "ann", "box.lan");
+  g_assert_cmpstr (text, ==, "~/x /home/anna/y ~ (user)@(computer) (computer) (user)'s annex boxes");
+  g_autofree char *windows = flick_diagnostics_redact ("C:\\Users\\Ann B\\x C:/Users/Ann B/x \"C:\\\\Users\\\\Ann B\\\\x\"",
+                                                       "C:\\Users\\Ann B", "Ann B", NULL);
+  g_assert_cmpstr (windows, ==, "~\\x ~/x \"~\\\\x\"");
+  g_autofree char *same = flick_diagnostics_redact ("root at localhost, al", "/", "al", "localhost");
+  g_assert_cmpstr (same, ==, "root at localhost, al");
+}
+
+static gboolean
+stop_loop (gpointer loop)
+{
+  g_main_loop_quit (loop);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+run_for (guint ms)
+{
+  g_autoptr (GMainLoop) loop = g_main_loop_new (NULL, FALSE);
+  g_timeout_add (ms, stop_loop, loop);
+  g_main_loop_run (loop);
+}
+
+static gboolean
+busy (gpointer data)
+{
+  g_usleep (1000);
+  return G_SOURCE_CONTINUE;
+}
+
+/* What the record says once it says @text: the watcher is a thread. */
+static char *
+events_with (const char *text)
+{
+  for (int i = 0; i < 100; i++)
+    {
+      g_autofree char *events = flick_diagnostics_events (G_MAXSIZE);
+      if (strstr (events, text) != NULL)
+        return g_steal_pointer (&events);
+      run_for (50);
+    }
+  g_error ("the record does not say “%s”", text);
+}
+
+static void
+test_diagnostics_freeze (void)
+{
+  flick_diagnostics_set_patience (100, 700);
+  flick_diagnostics_start ("test");
+  flick_diagnostics_watch (TRUE);
+  run_for (1200);
+  g_autofree char *quiet = flick_diagnostics_events (G_MAXSIZE);
+  g_assert_nonnull (strstr (quiet, "started, version test"));
+  g_assert_null (strstr (quiet, "not responding"));
+  g_assert_null (strstr (quiet, "too busy"));
+
+  g_usleep (1500 * 1000);   /* the main loop stands still */
+  g_autofree char *frozen = events_with ("well again");
+  g_assert_nonnull (strstr (frozen, "not responding"));
+  g_assert_null (strstr (frozen, "too busy"));
+
+  /* It runs, but nothing is drawn: as with a program that prints for ever. */
+  guint source = g_idle_add_full (G_PRIORITY_DEFAULT, busy, NULL, NULL);
+  g_autofree char *starved = events_with ("too busy to draw");
+  g_source_remove (source);
+  flick_diagnostics_stop ();
+  g_autofree char *end = events_with ("closed");
+  g_assert_null (strstr (end, "ended without closing"));
 }
 
 static void
@@ -224,6 +327,9 @@ main (int argc, char *argv[])
 {
   /* The scripts go to a throwaway cache. */
   g_test_init (&argc, &argv, G_TEST_OPTION_ISOLATE_DIRS, NULL);
+  g_test_add_func ("/diagnostics/describe", test_diagnostics_describe);
+  g_test_add_func ("/diagnostics/redact", test_diagnostics_redact);
+  g_test_add_func ("/diagnostics/freeze", test_diagnostics_freeze);
   g_test_add_func ("/shortcuts/macos", test_shortcuts_for_macos);
   g_test_add_func ("/profile/round-trip", test_profile_round_trip);
   g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);

@@ -1,4 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+/* sigaltstack and SA_*: hidden by strict C11. */
+#ifndef _WIN32
+# define _DEFAULT_SOURCE 1
+# define _DARWIN_C_SOURCE 1
+#endif
+
 #include "flick-diagnostics.h"
 
 #include <errno.h>
@@ -39,8 +45,6 @@
 #define MESSAGE_MAX 400              /* bytes of one message */
 #define MESSAGES_MAX 200             /* in one run */
 #define FRAMES 48
-#define BEAT_S 3
-#define FROZEN_US (8 * G_USEC_PER_SEC)
 
 static int record = -1;              /* the file */
 
@@ -73,7 +77,8 @@ put_number (char *end, guint64 number)
 static void
 put_line (const char *text)
 {
-  char start[64], *at = start + sizeof start;
+  char line[64 + MESSAGE_MAX + 112], *start = line + 64, *at = start;
+  gsize length = MIN (strlen (text), sizeof line - 65);
 
   if (record < 0)
     return;
@@ -87,9 +92,9 @@ put_line (const char *text)
   *--at = ' ';
   at = put_number (at, (guint64) time (NULL));
   *--at = '@';
-  put (at, (gsize) (start + sizeof start - at));
-  put (text, strlen (text));
-  put ("\n", 1);
+  memcpy (start, text, length);
+  start[length] = '\n';
+  put (at, (gsize) (start + length + 1 - at));   /* at once: other threads write too */
 }
 
 /* ---------------------------------------------- warnings */
@@ -303,6 +308,7 @@ put_main_thread (void)
 
 /* The main loop says now and then that it still runs, and that drawing gets
  * its turn; a thread looks whether it did. */
+static guint beat_ms = 3000, frozen_ms = 8000;
 static GMutex beat_lock;
 static GCond beat_changed;
 static gint64 beat, drawn;           /* when, last; 0: not being watched */
@@ -346,22 +352,22 @@ watch (gpointer data)
           looked = g_get_monotonic_time ();
           continue;
         }
-      g_cond_wait_until (&beat_changed, &beat_lock, g_get_monotonic_time () + BEAT_S * G_USEC_PER_SEC);
+      g_cond_wait_until (&beat_changed, &beat_lock, g_get_monotonic_time () + beat_ms * G_GINT64_CONSTANT (1000));
       now = g_get_monotonic_time ();
       if (beat == 0)
         continue;
-      if (now - looked > 2 * BEAT_S * G_USEC_PER_SEC)
+      if (now - looked > 2 * beat_ms * G_GINT64_CONSTANT (1000))
         beat = drawn = now;   /* this thread slept too: so did the computer */
       looked = now;
 
       gint64 oldest = MIN (beat, drawn);
-      if (frozen_since == 0 && now - oldest > FROZEN_US)
+      if (frozen_since == 0 && now - oldest > frozen_ms * G_GINT64_CONSTANT (1000))
         {
           frozen_since = oldest;
-          put_line (now - beat > FROZEN_US ? "not responding" : "responding, but too busy to draw");
+          put_line (now - beat > frozen_ms * G_GINT64_CONSTANT (1000) ? "not responding" : "responding, but too busy to draw");
           put_main_thread ();
         }
-      else if (frozen_since != 0 && now - oldest <= FROZEN_US)
+      else if (frozen_since != 0 && now - oldest <= frozen_ms * G_GINT64_CONSTANT (1000))
         {
           g_autofree char *line = g_strdup_printf ("well again after %d s", (int) ((oldest - frozen_since) / G_USEC_PER_SEC));
           put_line (line);
@@ -369,6 +375,13 @@ watch (gpointer data)
         }
     }
   return NULL;
+}
+
+void
+flick_diagnostics_set_patience (guint each_ms, guint most_ms)
+{
+  beat_ms = each_ms;
+  frozen_ms = most_ms;
 }
 
 void
@@ -387,7 +400,7 @@ flick_diagnostics_watch (gboolean on)
   g_mutex_unlock (&beat_lock);
   if (!on)
     return;
-  beat_source = g_timeout_add_seconds (BEAT_S, on_beat, NULL);
+  beat_source = g_timeout_add (beat_ms, on_beat, NULL);
   if (watcher == NULL)
     watcher = g_thread_new ("diagnostics", watch, NULL);
 }
@@ -527,42 +540,57 @@ flick_diagnostics_events (gsize max)
   return g_strconcat ("(older ones left out)\n", from != NULL ? from + 1 : "", NULL);
 }
 
-/* @word replaced where it stands by itself. */
-static char *
-replace_word (const char *text, const char *word, const char *with)
+/* @what replaced where @pattern (made with its escaped form) finds it. */
+static void
+replace (GString *text, const char *pattern, const char *what, const char *with)
 {
-  /* Too short or too common a word would only make the text unreadable. */
-  if (word == NULL || strlen (word) < 3 || g_str_equal (word, "root") || g_str_equal (word, "localhost")
-      || g_ascii_strcasecmp (word, "flickterm") == 0)
-    return g_strdup (text);
-  g_autofree char *escaped = g_regex_escape_string (word, -1);
-  g_autofree char *pattern = g_strdup_printf ("(?<![\\w])%s(?![\\w])", escaped);
-  g_autoptr (GRegex) regex = g_regex_new (pattern, G_REGEX_CASELESS, 0, NULL);
-  char *result = regex != NULL ? g_regex_replace_literal (regex, text, -1, 0, with, 0, NULL) : NULL;
-  return result != NULL ? result : g_strdup (text);
+  g_autofree char *escaped = g_regex_escape_string (what, -1);
+  g_autofree char *full = g_strdup_printf (pattern, escaped);
+  g_autoptr (GRegex) regex = g_regex_new (full, G_REGEX_CASELESS, 0, NULL);
+  g_autofree char *result = regex != NULL ? g_regex_replace_literal (regex, text->str, -1, 0, with, 0, NULL) : NULL;
+
+  if (result != NULL)
+    g_string_assign (text, result);
 }
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+static void
+replace_folder (GString *text, const char *folder, const char *separator)
+{
+  g_autoptr (GString) form = g_string_new (folder);
+
+  /* Written with this separator: "/", "\\", or either as in a JSON file. */
+  g_string_replace (form, "\\", "/", 0);
+  g_string_replace (form, "/", separator, 0);
+  replace (text, "%s(?![\\w.-])", form->str, "~");
+}
+
+static void
+replace_name (GString *text, const char *name, const char *with)
+{
+  /* Too short or too common a name would only make the text unreadable. */
+  if (name != NULL && strlen (name) >= 3 && !g_str_equal (name, "root") && !g_str_equal (name, "localhost")
+      && g_ascii_strcasecmp (name, "flickterm") != 0)
+    replace (text, "(?<!\\w)%s(?!\\w)", name, with);
+}
+#pragma GCC diagnostic pop
 
 char *
 flick_diagnostics_redact (const char *text, const char *home, const char *user, const char *host)
 {
-  g_autoptr (GString) out = g_string_new (text);
+  GString *out = g_string_new (text);
+  g_auto (GStrv) parts = g_strsplit (host != NULL ? host : "", ".", 2);
 
   if (home != NULL && strlen (home) > 1)
     {
-      g_string_replace (out, home, "~", 0);
-      /* As Windows also writes it, and as in a JSON file. */
-      g_autoptr (GString) other = g_string_new (home);
-      g_string_replace (other, "\\", "/", 0);
-      g_string_replace (out, other->str, "~", 0);
-      g_string_assign (other, home);
-      g_string_replace (other, "\\", "\\\\", 0);
-      g_string_replace (out, other->str, "~", 0);
-      g_string_assign (other, home);
-      g_string_replace (other, "/", "\\/", 0);
-      g_string_replace (out, other->str, "~", 0);
+      replace_folder (out, home, "/");
+      replace_folder (out, home, "\\/");
+      replace_folder (out, home, "\\");
+      replace_folder (out, home, "\\\\");
     }
-  g_autofree char *no_user = replace_word (out->str, user, "(user)");
-  g_auto (GStrv) parts = g_strsplit (host != NULL ? host : "", ".", 2);
-  g_autofree char *no_host = replace_word (no_user, host, "(computer)");
-  return replace_word (no_host, parts[0], "(computer)");
+  replace_name (out, user, "(user)");
+  replace_name (out, host, "(computer)");
+  replace_name (out, parts[0], "(computer)");
+  return g_string_free (out, FALSE);
 }

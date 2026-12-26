@@ -2125,6 +2125,7 @@ build_menu_button (FlickWindow *self)
   g_autoptr (GMenu) split = g_menu_new ();
   g_autoptr (GMenu) directions = g_menu_new ();
   g_autoptr (GMenu) about = g_menu_new ();
+  g_autoptr (GMenu) help = g_menu_new ();
   g_autoptr (GMenu) style = g_menu_new ();
   g_autoptr (GMenuItem) switcher = g_menu_item_new (NULL, NULL);
 
@@ -2155,7 +2156,9 @@ build_menu_button (FlickWindow *self)
     g_menu_append_submenu (about, _("Header Buttons"), G_MENU_MODEL (self->header_menu));
   g_menu_append (about, _("Command Palette"), "win.command-palette");
   g_menu_append (about, _("_Preferences"), "app.preferences");
-  g_menu_append (about, _("About Flickterm"), "app.about");
+  g_menu_append (help, _("Share Diagnostic Info…"), "app.diagnostics");
+  g_menu_append (help, _("About Flickterm"), "app.about");
+  g_menu_append_submenu (about, _("_Help"), G_MENU_MODEL (help));
   g_menu_append (about, _("_Quit"), "app.quit");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (windows));
   g_menu_append_section (menu, NULL, G_MENU_MODEL (splits));

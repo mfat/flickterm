@@ -21,7 +21,11 @@ void   flick_diagnostics_stop     (void);
 /* The record as text to read, newest last, up to @max bytes. */
 char  *flick_diagnostics_events   (gsize max);
 
-/* The two below are apart for tests/test-units.c. */
+/* The three below are apart for tests/test-units.c. */
+
+/* How often to look, and how long without an answer is a freeze. */
+void   flick_diagnostics_set_patience (guint each_ms,
+                                       guint most_ms);
 
 /* @record with times to read, and a line for each run that ended without
  * closing. @alive says whether a process still runs. */
