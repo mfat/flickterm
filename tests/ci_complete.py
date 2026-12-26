@@ -28,6 +28,7 @@ TESTS = {
     "preferences", "focus", "palette", "paste", "teardown",
     "program-controls", "plugin-controls", "path-bar-alone", "path-bar-folders",
     "file-manager", "file-manager-ssh", "ssh-command",
+    "plugin-defaults", "folders-menu-copies",
 }
 
 

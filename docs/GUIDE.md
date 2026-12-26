@@ -92,13 +92,13 @@ Appearance > Always Show Tab Bar.
 ## Header buttons
 
 The buttons for themes, snippets and broadcast are at the right of the header,
-the one for folders at the left.
+the one for folders, if that is on, at the left.
 Choose which ones show in the main menu, under Header Buttons. Hidden ones
 still work from the command palette, and themes from Preferences.
 
 ## Folders
 
-The folder button next to New Tab lists your favorites and the folders you
+With **Folders** on, the folder button next to New Tab lists your favorites and the folders you
 visited, below the one you are in.
 
 - Click a folder to go there in the current tab. Middle-click it, hold Ctrl, or
@@ -114,16 +114,15 @@ visited, below the one you are in.
   it.
 - Undo brings back what you removed or cleared, until the list closes.
 
-With plugin support it is on by default, unless you already chose your
-plugins: then turn it on in Preferences > Plugins. On Windows, visited folders
-are listed for shells that tell where they are, such as Git Bash with a prompt
-set up for it.
+Turn it on in Preferences > Plugins. Without it, the path bar has the same
+list. On Windows, visited folders are listed for shells that tell where they
+are, such as Git Bash with a prompt set up for it.
 
 ## Path bar
 
 The bar below the tabs shows the current folder, part by part from
-the root. With plugin support it is on by default, unless you already chose your plugins: turn it on
-or off in Preferences > Plugins.
+the root. With plugin support it is on by default for new users. Turn it on or
+off in Preferences > Plugins.
 
 - Click a part to go there in the current tab. Middle-click it, or hold Ctrl,
   to open it in a new tab. While a program runs in the current tab, it opens
@@ -147,8 +146,8 @@ is not completed.
 
 ## Snippets and Broadcast
 
-With plugin support, both are on by default unless you already chose your
-plugins. You can turn each one off in Preferences > Plugins.
+With plugin support, both are on by default for new users. You can turn each
+one on or off in Preferences > Plugins.
 
 - **Snippets** opens saved commands. Choose New Snippet to save a command
   or script, optionally in a folder. Click one to paste it. Run, or a click
@@ -166,8 +165,9 @@ plugins. You can turn each one off in Preferences > Plugins.
 
 ## File browser
 
-On native Linux, turn on **File Browser** in Preferences > Plugins. Three
-commands then open the terminal's folder in a file browser. They are in the
+On native Linux, three commands open the terminal's folder in a file browser.
+They come with the **File Browser** plugin, which is on by default for new
+users: turn it on or off in Preferences > Plugins. They are in the
 right-click menu of a terminal and in the command palette, and you can give
 them keys in Preferences > Shortcuts:
 

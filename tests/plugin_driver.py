@@ -22,7 +22,7 @@ def can_run() -> bool:
 
 
 class Driver:
-    def __init__(self, name: str, flickterm: str, schemas: str, enabled: list[str], **extra: str) -> None:
+    def __init__(self, name: str, flickterm: str, schemas: str, enabled: list[str] | None, **extra: str) -> None:
         self.home = throwaway_folder(prefix=f"flickterm-{name}-")
         self.plugins = os.path.join(self.home, "data", "flickterm", "plugins")
         os.makedirs(self.plugins)
@@ -49,7 +49,8 @@ class Driver:
             shutil.copy(path, os.path.join(self.plugins, module))
 
     def __enter__(self) -> "Driver":
-        self.gsettings("set", "enabled-plugins", repr(self.enabled))
+        if self.enabled is not None:   # else as at the first start
+            self.gsettings("set", "enabled-plugins", repr(self.enabled))
         with open(self.log_path, "w") as out:
             self.proc = subprocess.Popen([self.flickterm, f"--gapplication-app-id=io.github.mfat.flickterm."
                                           f"{self.name.title().replace('-', '')}{os.getpid()}"],

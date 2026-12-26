@@ -195,6 +195,15 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
+  # Those that are on at the first start.
+  test('plugin-defaults', python,
+    args: [files('plugin_defaults.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 60,
+    is_parallel: false,
+  )
   test('plugin-examples', python,
     args: [files('plugin_examples.py'), flickterm_exe, meson.project_build_root() / 'data',
            meson.project_source_root()],
