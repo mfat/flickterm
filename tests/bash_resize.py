@@ -16,6 +16,7 @@ import select
 import shutil
 import signal
 import struct
+import subprocess
 import sys
 import termios
 import time
@@ -107,6 +108,10 @@ def check(script: str, home: str, name: str, typed: bytes, width: int) -> list[s
 
 def main() -> int:
     if shutil.which("bash") is None:
+        return 77
+    version = subprocess.run(["bash", "-c", "echo ${BASH_VERSINFO[0]}"], capture_output=True, text=True).stdout
+    if int(version) < 5:
+        print("skipped: a Mac's own bash, 3.2, draws its prompt in another way")
         return 77
     script, home = os.path.abspath(sys.argv[1]), throwaway_folder(prefix="flickterm-bash-resize-")
     os.mkdir(os.path.join(home, "a-folder-in"))
