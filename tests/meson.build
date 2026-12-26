@@ -287,6 +287,15 @@ if peas.found() and host_machine.system() == 'linux'
       is_parallel: false,
     )
   endforeach
+  # What programs report of their progress, and the pointer they choose.
+  test('progress', python,
+    args: [files('progress.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 120,
+    is_parallel: false,
+  )
   # Going to a folder without a command on the screen: bash, zsh and fish.
   test('quiet-cd', python,
     args: [files('quiet_cd.py'), flickterm_exe, meson.project_build_root() / 'data',

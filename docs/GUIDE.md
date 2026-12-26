@@ -74,6 +74,17 @@ too. A theme of yours replaces an included one with the same name.
 Programs can show images with the Kitty graphics protocol, for example
 `kitten icat`, `chafa -f kitty`, `timg` and yazi. Sixel is not supported.
 
+## Progress and the pointer
+
+A program that reports how far it is (OSC 9;4), as some package managers and
+build tools do, gets a thin bar along the top of its terminal: red when it
+reports a failure, yellow while it waits. Its tab shows that it is at work,
+so you can tell from another tab. The bar goes when the program takes it
+back, when the command ends, or after 15 seconds without news.
+
+Programs can also choose the mouse pointer (OSC 22), a hand over something
+you can click for example.
+
 ## Dropdown terminal
 
 Turn on Preferences > Behavior > Global Hotkey (F12 by default), or bind

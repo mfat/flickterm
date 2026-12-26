@@ -1056,9 +1056,21 @@ on_tab_active_changed (FlickTab *tab, FlickWindow *self)
     g_signal_emit (self, signals[SIGNAL_ACTIVE_PANE], 0);
 }
 
+/* A tab with a program that reports its progress shows that it is at work. */
+static void
+on_tab_working (FlickTab *tab, GParamSpec *pspec, FlickWindow *self)
+{
+  AdwTabPage *page = gtk_widget_get_parent (GTK_WIDGET (tab)) != NULL
+                     ? adw_tab_view_get_page (self->view, GTK_WIDGET (tab)) : NULL;
+
+  if (page != NULL)
+    adw_tab_page_set_loading (page, flick_tab_get_working (tab));
+}
+
 static void
 on_tab_panes_changed (FlickTab *tab, FlickWindow *self)
 {
+  on_tab_working (tab, NULL, self);   /* one that reported may have gone */
   g_signal_emit (self, signals[SIGNAL_PANES], 0);
 }
 
@@ -1073,6 +1085,8 @@ on_page_attached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow 
   g_signal_connect (adw_tab_page_get_child (page), "empty", G_CALLBACK (on_tab_empty), self);
   g_signal_connect (adw_tab_page_get_child (page), "active-changed", G_CALLBACK (on_tab_active_changed), self);
   g_signal_connect (adw_tab_page_get_child (page), "typed", G_CALLBACK (on_tab_typed), self);
+  g_signal_connect (adw_tab_page_get_child (page), "notify::working", G_CALLBACK (on_tab_working), self);
+  on_tab_working (tab_of (page), NULL, self);
   g_signal_connect (adw_tab_page_get_child (page), "command-done", G_CALLBACK (on_command_done), self);
   g_signal_connect (adw_tab_page_get_child (page), "notify-request", G_CALLBACK (on_notify_request), self);
 }

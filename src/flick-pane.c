@@ -46,6 +46,10 @@ struct _FlickPane
   AdwDialog *paste_question;          /* open now, about a paste (weak) */
   char *launch_command;               /* started instead of the shell, or NULL */
   GStrv shell_argv;                   /* what was started, as asked for */
+  GtkProgressBar *progress;           /* what the program reports of its progress, at the top */
+  guint progress_pulse_id;            /* while it does not say how far */
+  guint progress_stale_id;            /* until a report without news is dropped */
+  gboolean working;                   /* a report is shown, and not of a failure */
   char *cd_file;                      /* where its shell reads the folder to go to, or NULL */
   guint cd_typed_id;                  /* until the folder is typed instead */
   char *title;                        /* shown: the program's, or a default */
@@ -55,7 +59,7 @@ struct _FlickPane
 
 G_DEFINE_FINAL_TYPE (FlickPane, flick_pane, ADW_TYPE_BIN)
 
-enum { PROP_0, PROP_TITLE, N_PROPS };
+enum { PROP_0, PROP_TITLE, PROP_WORKING, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
 enum { SIGNAL_EXITED, SIGNAL_FOCUS_ENTERED, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, N_SIGNALS };
@@ -514,6 +518,89 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
   return GDK_EVENT_PROPAGATE;
 }
 
+/* What a program reports of its progress (OSC 9;4): a bar at the top of
+ * the terminal, as in Ghostty, and "working" for the tab. A program that
+ * ends without taking its report back would leave it there: it goes with
+ * the command, where the shell says when that ends, and after a while
+ * without news. */
+#define PROGRESS_STALE_MS 15000
+
+static gboolean
+on_progress_pulse (gpointer user_data)
+{
+  gtk_progress_bar_pulse (FLICK_PANE (user_data)->progress);
+  return G_SOURCE_CONTINUE;
+}
+
+static void
+show_progress (FlickPane *self, GtkGhosttyProgressState state, int percent)
+{
+  GtkWidget *bar = GTK_WIDGET (self->progress);
+  gboolean working = state != GTK_GHOSTTY_PROGRESS_STATE_NONE && state != GTK_GHOSTTY_PROGRESS_STATE_ERROR;
+
+  g_clear_handle_id (&self->progress_pulse_id, g_source_remove);
+  gtk_widget_remove_css_class (bar, "error");
+  gtk_widget_remove_css_class (bar, "paused");
+  switch (state)
+    {
+    case GTK_GHOSTTY_PROGRESS_STATE_NORMAL:
+      gtk_progress_bar_set_fraction (self->progress, MAX (percent, 0) / 100.0);
+      break;
+    case GTK_GHOSTTY_PROGRESS_STATE_ERROR:
+    case GTK_GHOSTTY_PROGRESS_STATE_PAUSED:
+      gtk_widget_add_css_class (bar, state == GTK_GHOSTTY_PROGRESS_STATE_ERROR ? "error" : "paused");
+      gtk_progress_bar_set_fraction (self->progress, percent < 0 ? 1.0 : percent / 100.0);   /* all of it, if not said */
+      break;
+    case GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE:
+      gtk_progress_bar_pulse (self->progress);
+      self->progress_pulse_id = g_timeout_add (120, on_progress_pulse, self);
+      break;
+    default:
+      break;
+    }
+  gtk_widget_set_visible (bar, state != GTK_GHOSTTY_PROGRESS_STATE_NONE);
+  if (working != self->working)
+    {
+      self->working = working;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_WORKING]);
+    }
+}
+
+static void
+drop_progress (FlickPane *self, const char *why)
+{
+  g_clear_handle_id (&self->progress_stale_id, g_source_remove);
+  if (!gtk_widget_get_visible (GTK_WIDGET (self->progress)))
+    return;
+  g_debug ("progress dropped: %s", why);
+  show_progress (self, GTK_GHOSTTY_PROGRESS_STATE_NONE, -1);
+}
+
+static gboolean
+on_progress_stale (gpointer user_data)
+{
+  FlickPane *self = user_data;
+
+  self->progress_stale_id = 0;
+  drop_progress (self, "no news");
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_progress_changed (GtkGhosttyTerminal *terminal, GParamSpec *pspec, FlickPane *self)
+{
+  GtkGhosttyProgressState state = gtk_ghostty_terminal_get_progress_state (terminal);
+  const char *stale_env = g_getenv ("FLICKTERM_PROGRESS_STALE_MS");   /* for the tests */
+
+  g_clear_handle_id (&self->progress_stale_id, g_source_remove);
+  g_debug ("progress: state %d, %d%%", (int) state, gtk_ghostty_terminal_get_progress (terminal));
+  show_progress (self, state, gtk_ghostty_terminal_get_progress (terminal));
+  if (state != GTK_GHOSTTY_PROGRESS_STATE_NONE)
+    self->progress_stale_id = g_timeout_add (stale_env != NULL ? (guint) g_ascii_strtoull (stale_env, NULL, 10)
+                                                               : PROGRESS_STALE_MS,
+                                             on_progress_stale, self);
+}
+
 /* Shell integration: time each command, report it when it ends. */
 static void
 on_command_started (GtkGhosttyTerminal *terminal, const char *command, FlickPane *self)
@@ -536,6 +623,7 @@ on_command_finished (GtkGhosttyTerminal *terminal, gboolean known, int code, Fli
   gint64 duration_ms = self->command_start != 0 ? (g_get_monotonic_time () - self->command_start) / 1000 : 0;
 
   g_debug ("command finished: %s%d after %" G_GINT64_FORMAT " ms", known ? "exit " : "unknown ", code, duration_ms);
+  drop_progress (self, "the command ended");
   g_signal_emit (self, signals[SIGNAL_COMMAND_DONE], 0, self->command, known, code, duration_ms);
   g_clear_pointer (&self->command, g_free);
   self->command_start = 0;
@@ -583,6 +671,8 @@ flick_pane_dispose (GObject *object)
   g_signal_handlers_disconnect_by_func (flick_appearance_get_default (), on_appearance_changed, self);
   g_clear_handle_id (&self->flash_id, g_source_remove);
   g_clear_handle_id (&self->cd_typed_id, g_source_remove);
+  g_clear_handle_id (&self->progress_pulse_id, g_source_remove);
+  g_clear_handle_id (&self->progress_stale_id, g_source_remove);
   if (self->cd_file != NULL)
     g_unlink (self->cd_file);
   if (self->paste_question != NULL)
@@ -622,6 +712,7 @@ flick_pane_get_property (GObject *object, guint prop_id, GValue *value, GParamSp
   switch (prop_id)
     {
     case PROP_TITLE: g_value_set_string (value, flick_pane_get_title (FLICK_PANE (object))); break;
+    case PROP_WORKING: g_value_set_boolean (value, FLICK_PANE (object)->working); break;
     default: G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
     }
 }
@@ -675,6 +766,8 @@ flick_pane_class_init (FlickPaneClass *klass)
 
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  properties[PROP_WORKING] = g_param_spec_boolean ("working", NULL, NULL, FALSE,
+                                                   G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
   signals[SIGNAL_EXITED] = g_signal_new ("exited", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
@@ -864,6 +957,8 @@ flick_pane_init (FlickPane *self)
   g_signal_connect_object (self->terminal, "command-started", G_CALLBACK (on_command_started), self, 0);
   g_signal_connect_object (self->terminal, "command-finished", G_CALLBACK (on_command_finished), self, 0);
   g_signal_connect_object (self->terminal, "notification", G_CALLBACK (on_notification), self, 0);
+  g_signal_connect_object (self->terminal, "notify::progress-state", G_CALLBACK (on_progress_changed), self, 0);
+  g_signal_connect_object (self->terminal, "notify::progress", G_CALLBACK (on_progress_changed), self, 0);
   g_signal_connect_object (self->terminal, "bell", G_CALLBACK (on_bell), self, 0);
   g_signal_connect_object (self->terminal, "unsafe-paste", G_CALLBACK (on_unsafe_paste), self, 0);
   GtkEventController *keys = gtk_event_controller_key_new ();
@@ -922,6 +1017,13 @@ flick_pane_init (FlickPane *self)
   gtk_widget_set_visible (self->flash, FALSE);
   gtk_overlay_add_overlay (GTK_OVERLAY (overlay), self->flash);
   gtk_overlay_add_overlay (GTK_OVERLAY (overlay), build_find (self));
+  self->progress = GTK_PROGRESS_BAR (gtk_progress_bar_new ());
+  gtk_widget_add_css_class (GTK_WIDGET (self->progress), "pane-progress");
+  gtk_widget_set_valign (GTK_WIDGET (self->progress), GTK_ALIGN_START);
+  gtk_widget_set_can_target (GTK_WIDGET (self->progress), FALSE);
+  gtk_widget_set_can_focus (GTK_WIDGET (self->progress), FALSE);
+  gtk_widget_set_visible (GTK_WIDGET (self->progress), FALSE);
+  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), GTK_WIDGET (self->progress));
 
   GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   self->header = build_header (self);
@@ -1075,6 +1177,12 @@ GtkGhosttyTerminal *
 flick_pane_get_terminal (FlickPane *self)
 {
   return self->terminal;
+}
+
+gboolean
+flick_pane_get_working (FlickPane *self)
+{
+  return self->working;
 }
 
 const char *

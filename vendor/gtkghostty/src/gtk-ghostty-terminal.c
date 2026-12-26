@@ -107,7 +107,10 @@ struct _GtkGhosttyTerminal
   GPtrArray *row_cache;   /* Row *, per viewport row */
 
   GByteArray *pending_reply;
-  gboolean pending_bell, pending_title, pending_pwd;
+  gboolean pending_bell, pending_title, pending_pwd, pending_progress;
+  GtkGhosttyProgressState progress_state;   /* OSC 9;4 */
+  int progress;                   /* 0 to 100, -1 if the program gave none */
+  GhosttyMouseShape pointer_shape;   /* OSC 22 */
   GArray *pending_events;         /* PendingEvent: prompts, commands, notifications */
   char *current_directory_uri;    /* OSC 7 / 9 / 1337 CurrentDir, raw */
   guint blink_source;             /* cursor blink timer, 0 when not blinking */
@@ -178,6 +181,9 @@ enum
   PROP_COLUMNS,
   PROP_ROWS,
   PROP_TITLE,
+  PROP_PROGRESS_STATE,
+  PROP_PROGRESS,
+  PROP_POINTER_SHAPE,
   PROP_LEGACY_KEYBOARD,
   PROP_PULL_HISTORY_ON_GROW,
   PROP_FONT_DESC,
@@ -243,6 +249,13 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_BLOCK, "block"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_IBEAM, "ibeam"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE, "underline"))
+
+G_DEFINE_ENUM_TYPE (GtkGhosttyProgressState, gtk_ghostty_progress_state,
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_NONE, "none"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_NORMAL, "normal"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_ERROR, "error"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE, "indeterminate"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_PAUSED, "paused"))
 
 static void accessible_text_init (GtkAccessibleTextInterface *iface);
 
@@ -392,6 +405,40 @@ on_desktop_notification (GhosttyTerminal terminal, void *userdata,
   g_array_append_val (self->pending_events, event);
 }
 
+/* OSC 9;4. Also called with "remove" when the terminal is reset. */
+static void
+on_progress_report (GhosttyTerminal terminal, void *userdata, const GhosttyTerminalProgressReport *report)
+{
+  GtkGhosttyTerminal *self = userdata;
+
+  switch (report->state)
+    {
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_SET: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NORMAL; break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_ERROR; break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_INDETERMINATE:
+      self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE;
+      break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_PAUSED; break;
+    default: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NONE; break;
+    }
+  self->progress = self->progress_state == GTK_GHOSTTY_PROGRESS_STATE_NONE ? -1 : CLAMP (report->progress, -1, 100);
+  self->pending_progress = TRUE;
+}
+
+/* The CSS names of GhosttyMouseShape's values, in their order. */
+static const char * const pointer_shapes[] = {
+  "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text",
+  "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "all-scroll",
+  "col-resize", "row-resize", "n-resize", "e-resize", "s-resize", "w-resize", "ne-resize", "nw-resize",
+  "se-resize", "sw-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out",
+};
+
+static const char *
+pointer_shape_name (GhosttyMouseShape shape)
+{
+  return (gsize) shape < G_N_ELEMENTS (pointer_shapes) ? pointer_shapes[shape] : "text";
+}
+
 static void
 on_bell (GhosttyTerminal terminal, void *userdata)
 {
@@ -535,6 +582,23 @@ flush_effects (GtkGhosttyTerminal *self)
       self->pending_bell = FALSE;
       g_signal_emit (self, signals[SIGNAL_BELL], 0);
     }
+  if (self->pending_progress)
+    {
+      self->pending_progress = FALSE;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PROGRESS_STATE]);
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PROGRESS]);
+    }
+  /* The pointer a program asks for (OSC 22) has no callback: looked up. */
+  {
+    GhosttyMouseShape shape = GHOSTTY_MOUSE_SHAPE_TEXT;
+    if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &shape) == GHOSTTY_SUCCESS
+        && shape != self->pointer_shape)
+      {
+        self->pointer_shape = shape;
+        gtk_widget_set_cursor_from_name (GTK_WIDGET (self), pointer_shape_name (shape));
+        g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_POINTER_SHAPE]);
+      }
+  }
   if (self->pending_events->len > 0)
     {
       /* Taken first: a handler may feed the terminal again. */
@@ -4268,7 +4332,8 @@ gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
  * @self: the terminal
  *
  * Resets the terminal in full, as a program's RIS would and more: modes,
- * colours, the screen and the scrollback. For a terminal left in a bad
+ * colours, the screen and the scrollback, the progress a program reported
+ * and the pointer it chose. For a terminal left in a bad
  * state; the program running in it is not told.
  *
  * Since: 0.9.0
@@ -4277,8 +4342,18 @@ void
 gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
 {
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  static const guint8 text_pointer[] = "\x1b]22;text\x1b\\";
+
   release_output (self);
   ghostty_terminal_reset (self->terminal);
+  /* What that leaves as the program set it: its progress and its pointer. */
+  ghostty_terminal_vt_write (self->terminal, text_pointer, sizeof text_pointer - 1);
+  if (self->progress_state != GTK_GHOSTTY_PROGRESS_STATE_NONE)
+    {
+      self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NONE;
+      self->progress = -1;
+      self->pending_progress = TRUE;
+    }
   set_selection (self, NULL);
   flush_effects (self);
   update_adjustment (self);
@@ -4718,6 +4793,57 @@ gtk_ghostty_terminal_get_title (GtkGhosttyTerminal *self)
 }
 
 /**
+ * gtk_ghostty_terminal_get_progress_state:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:progress-state].
+ *
+ * Returns: what the program last reported of its progress
+ *
+ * Since: 0.12.0
+ */
+GtkGhosttyProgressState
+gtk_ghostty_terminal_get_progress_state (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), GTK_GHOSTTY_PROGRESS_STATE_NONE);
+  return self->progress_state;
+}
+
+/**
+ * gtk_ghostty_terminal_get_progress:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:progress].
+ *
+ * Returns: how far the program says it is, 0 to 100, or -1 if it did not say
+ *
+ * Since: 0.12.0
+ */
+int
+gtk_ghostty_terminal_get_progress (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), -1);
+  return self->progress;
+}
+
+/**
+ * gtk_ghostty_terminal_get_pointer_shape:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:pointer-shape].
+ *
+ * Returns: the name of the pointer the program asked for, `"text"` if none
+ *
+ * Since: 0.12.0
+ */
+const char *
+gtk_ghostty_terminal_get_pointer_shape (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), "text");
+  return pointer_shape_name (self->pointer_shape);
+}
+
+/**
  * gtk_ghostty_terminal_set_font_desc:
  * @self: the terminal
  * @font_desc: (nullable): a monospace font, or `NULL` for the default one
@@ -4836,6 +4962,9 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_COLUMNS: g_value_set_uint (value, self->columns); break;
     case PROP_ROWS: g_value_set_uint (value, self->n_rows); break;
     case PROP_TITLE: g_value_set_string (value, self->title); break;
+    case PROP_PROGRESS_STATE: g_value_set_enum (value, self->progress_state); break;
+    case PROP_PROGRESS: g_value_set_int (value, self->progress); break;
+    case PROP_POINTER_SHAPE: g_value_set_string (value, pointer_shape_name (self->pointer_shape)); break;
     case PROP_LEGACY_KEYBOARD: g_value_set_boolean (value, self->legacy_keyboard); break;
     case PROP_PULL_HISTORY_ON_GROW: g_value_set_boolean (value, self->pull_history_on_grow); break;
     case PROP_FONT_DESC: g_value_take_boxed (value, pango_font_description_copy (self->font)); break;
@@ -5029,6 +5158,43 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    */
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:progress-state:
+   *
+   * What the program last reported of its progress (OSC 9;4), for a bar on
+   * a tab or in a task bar. It is the program's word: one that ends without
+   * taking its report back leaves it standing, so an application may want
+   * to drop it when the command ends or after a while without news.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_PROGRESS_STATE] =
+    g_param_spec_enum ("progress-state", NULL, NULL, GTK_GHOSTTY_TYPE_PROGRESS_STATE,
+                       GTK_GHOSTTY_PROGRESS_STATE_NONE,
+                       G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:progress:
+   *
+   * How far the program says it is, 0 to 100, or -1 if it did not say: see
+   * [property@GtkGhostty.Terminal:progress-state], which changes with it.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_PROGRESS] = g_param_spec_int ("progress", NULL, NULL, -1, 100, -1,
+                                                G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:pointer-shape:
+   *
+   * The pointer the program asked for (OSC 22), by its CSS name, such as
+   * `"pointer"` or `"crosshair"`; `"text"` if it asked for none. The
+   * terminal shows it. An application that sets a pointer of its own for a
+   * while, over a link for example, puts this one back afterwards.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_POINTER_SHAPE] = g_param_spec_string ("pointer-shape", NULL, NULL, "text",
+                                                        G_PARAM_READABLE | G_PARAM_STATIC_STRINGS
+                                                        | G_PARAM_EXPLICIT_NOTIFY);
   /**
    * GtkGhosttyTerminal:legacy-keyboard:
    *
@@ -5398,6 +5564,8 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->natural_rows = DEFAULT_ROWS;
   self->hover_row = -1;
   self->pull_history_on_grow = TRUE;
+  self->progress = -1;
+  self->pointer_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
   self->font_scale = 1.0;
   self->allow_clipboard_write = TRUE;
   self->wheel_lines = 3;
@@ -5469,6 +5637,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, (const void *) on_semantic_prompt);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
                         (const void *) on_desktop_notification);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, (const void *) on_progress_report);
   /* The byte limit defaults to one page (~10 KB): let the line limit decide. */
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &max_bytes);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &max_lines);

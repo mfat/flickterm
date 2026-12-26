@@ -26,7 +26,7 @@ TESTS = {
     "plugin-contract", "plugin-manager", "plugin-catalog",
     "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "scrolling", "selection",
     "preferences", "focus", "palette", "paste", "teardown",
-    "program-controls", "plugin-controls", "path-bar-alone", "path-bar-folders", "quiet-cd",
+    "program-controls", "plugin-controls", "path-bar-alone", "path-bar-folders", "quiet-cd", "progress",
     "file-manager", "file-manager-ssh", "ssh-command",
     "plugin-defaults", "folders-menu-copies", "bash-resize", "file-browser", "diagnostics",
 }

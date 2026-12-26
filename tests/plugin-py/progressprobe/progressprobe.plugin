@@ -1,0 +1,6 @@
+[Plugin]
+Module=progressprobe
+Loader=python
+Name=Progress Probe
+Description=Tries what programs report of their progress.
+X-Flickterm-Api=5

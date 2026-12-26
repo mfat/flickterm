@@ -33,6 +33,8 @@ FlickPane          *flick_pane_new_with_profile  (const char * const *command,
                                                   const char         *cwd,
                                                   const FlickProfile *profile);
 const char         *flick_pane_get_profile_id    (FlickPane          *self);
+/* Its program reports progress, and no failure: also "notify::working". */
+gboolean            flick_pane_get_working       (FlickPane          *self);
 
 GtkGhosttyTerminal *flick_pane_get_terminal      (FlickPane          *self);
 const char         *flick_pane_get_title         (FlickPane          *self);

@@ -31,6 +31,8 @@ FlickTab   *flick_tab_new              (FlickPane       *first);
 
 FlickPane  *flick_tab_get_active       (FlickTab        *self);
 const char *flick_tab_get_title        (FlickTab        *self);
+/* One of its terminals reports progress: also "notify::working". */
+gboolean    flick_tab_get_working      (FlickTab        *self);
 GList      *flick_tab_get_panes        (FlickTab        *self);   /* (transfer container) */
 
 /* Put @pane next to the active one, and make it active. */

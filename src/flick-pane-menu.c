@@ -117,7 +117,9 @@ stop_hover (Menu *menu)
     return;
   menu->hovering = FALSE;
   gtk_ghostty_terminal_clear_hovered_link (menu->terminal);
-  gtk_widget_set_cursor_from_name (GTK_WIDGET (menu->terminal), "text");
+  /* The program's own pointer, the text one unless it chose another. */
+  gtk_widget_set_cursor_from_name (GTK_WIDGET (menu->terminal),
+                                   gtk_ghostty_terminal_get_pointer_shape (menu->terminal));
 }
 
 static void

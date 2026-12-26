@@ -752,6 +752,12 @@ static const char css[] =
   "  { min-height: 20px; min-width: 20px; padding: 1px 3px; }"
   ".pane-dim { background-color: alpha(black, 0.3); }"
   ".pane-flash { background-color: alpha(currentColor, 0.15); }"
+  /* What a program reports of its progress: a line along the top. */
+  ".pane-progress, .pane-progress trough { min-height: 3px; margin: 0; padding: 0; border: none;"
+  "  border-radius: 0; background: none; }"
+  ".pane-progress progress { min-height: 3px; border-radius: 0; }"
+  ".pane-progress.error progress { background-color: @error_color; }"
+  ".pane-progress.paused progress { background-color: @warning_color; }"
   ".find-box { margin-top: 6px; padding: 4px; border-radius: 12px;"
   "  background-color: @popover_bg_color; box-shadow: 0 2px 8px alpha(black, 0.3); }"
   /* The style switcher in the window menu: three round buttons, as in

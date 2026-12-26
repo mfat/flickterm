@@ -12,7 +12,7 @@ struct _FlickTab
 
 G_DEFINE_FINAL_TYPE (FlickTab, flick_tab, ADW_TYPE_BIN)
 
-enum { PROP_0, PROP_TITLE, N_PROPS };
+enum { PROP_0, PROP_TITLE, PROP_WORKING, N_PROPS };
 static GParamSpec *properties[N_PROPS];
 
 enum { SIGNAL_EMPTY, SIGNAL_TYPED, SIGNAL_COMMAND_DONE, SIGNAL_NOTIFY, SIGNAL_ACTIVE, SIGNAL_PANES, N_SIGNALS };
@@ -154,6 +154,12 @@ on_pane_title (FlickPane *pane, GParamSpec *pspec, FlickTab *self)
 }
 
 static void
+on_pane_working (FlickPane *pane, GParamSpec *pspec, FlickTab *self)
+{
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_WORKING]);
+}
+
+static void
 on_pane_exited (FlickPane *pane, int status, FlickTab *self)
 {
   flick_tab_remove_pane (self, pane);
@@ -186,6 +192,7 @@ adopt (FlickTab *self, FlickPane *pane)
   g_signal_connect (pane, "notify-request", G_CALLBACK (on_pane_notify), self);
   g_signal_connect (pane, "focus-entered", G_CALLBACK (on_pane_focus), self);
   g_signal_connect (pane, "notify::title", G_CALLBACK (on_pane_title), self);
+  g_signal_connect (pane, "notify::working", G_CALLBACK (on_pane_working), self);
   g_signal_connect (pane, "exited", G_CALLBACK (on_pane_exited), self);
 }
 
@@ -292,6 +299,7 @@ flick_tab_get_property (GObject *object, guint prop_id, GValue *value, GParamSpe
   switch (prop_id)
     {
     case PROP_TITLE: g_value_set_string (value, flick_tab_get_title (FLICK_TAB (object))); break;
+    case PROP_WORKING: g_value_set_boolean (value, flick_tab_get_working (FLICK_TAB (object))); break;
     default: G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
     }
 }
@@ -314,6 +322,8 @@ flick_tab_class_init (FlickTabClass *klass)
 
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  properties[PROP_WORKING] = g_param_spec_boolean ("working", NULL, NULL, FALSE,
+                                                   G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
   signals[SIGNAL_EMPTY] = g_signal_new ("empty", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
@@ -360,6 +370,17 @@ flick_tab_get_title (FlickTab *self)
 {
   const char *title = self->active != NULL ? flick_pane_get_title (self->active) : NULL;
   return title != NULL ? title : "Flickterm";
+}
+
+gboolean
+flick_tab_get_working (FlickTab *self)
+{
+  g_autoptr (GList) panes = flick_tab_get_panes (self);
+
+  for (GList *l = panes; l != NULL; l = l->next)
+    if (flick_pane_get_working (l->data))
+      return TRUE;
+  return FALSE;
 }
 
 GList *

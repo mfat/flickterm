@@ -151,6 +151,13 @@ update this file when one is made.
   zsh's ZDOTDIR, fish's XDG_DATA_DIRS; the user's startup files still
   run); on by default, a setting turns it off. Not yet for PowerShell or
   cmd on Windows.
+- What a program reports of its progress (OSC 9;4) is a bar along the top
+  of its terminal, as in Ghostty, and the tab's "loading" mark while it is
+  no failure. A report is the program's word and can outlive it: it is
+  dropped when the command ends (shell integration) and after 15 seconds
+  without news, as Ghostty does. Programs choose the pointer (OSC 22);
+  over a link it is still the hand. Both come from gtkghostty
+  (`progress-state`, `progress`, `pointer-shape`).
 - Going to a folder (Path Bar, Folders, `terminal_change_directory`) puts no
   command on the screen or in the history where the shell has the
   integration: Flickterm writes the folder to a file of that terminal's (in
