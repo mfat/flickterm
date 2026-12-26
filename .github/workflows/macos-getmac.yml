@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: macOS fallback (GetMac)
+
+# Manual only: no release publication. Mirror macOS jobs in ci.yml and
+# packages.yml; keep their dependency pins, build and tests in sync.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Run native tests or build and check a DMG
+        type: choice
+        options: [tests, package]
+        default: tests
+      macos_tests:
+        description: Space-separated Meson names on macOS (blank runs all; tests only)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
+
+jobs:
+  tests:
+    # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
+    # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
+    if: inputs.task == 'tests'
+    runs-on: getmac-tahoe
+    timeout-minutes: 90
+    steps:
+      - name: Verify Apple Silicon runner
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils libpeas pygobject3 gobject-introspection
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/deps/ghostty-vt
+          key: ghostty-vt-getmac-tahoe-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+          persist-credentials: false
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        run: python3 _gtkghostty/packaging/windows/build-libghostty-vt.py --target native --prefix ~/deps/ghostty-vt
+
+      - name: Build
+        run: |
+          export PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
+          meson setup build --werror -Dplugins=enabled
+          meson compile -C build
+
+      - name: Test
+        env:
+          MACOS_TESTS: ${{ inputs.macos_tests }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          names = os.environ['MACOS_TESTS'].split()
+          if names:
+              registered = json.loads(subprocess.check_output(['meson', 'introspect', '--tests', 'build']))
+              unknown = set(names) - {test['name'] for test in registered}
+              if unknown or any(name.startswith('-') for name in names):
+                  raise SystemExit(f'Invalid macOS test selection: {names}')
+          subprocess.run(['meson', 'test', '-C', 'build', '--print-errorlogs', '--verbose', *names], check=True)
+          PY
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: getmac-test-logs-macos
+          path: build/meson-logs/
+
+      - name: Crash reports
+        # A crash on macOS leaves its stack in a report: show it.
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/flickterm*; do
+            [ -e "$f" ] || continue
+            echo "== $f"; head -c 30000 "$f"; echo
+          done
+
+  package:
+    if: inputs.task == 'package'
+    # packaging/macos/build-app.sh: flickterm.app in a .dmg, then started
+    # from the mounted image to check it runs a command in a terminal.
+    runs-on: getmac-tahoe
+    timeout-minutes: 90
+    steps:
+      - name: Verify Apple Silicon runner
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew install meson ninja pkgconf gtk4 libadwaita librsvg adwaita-icon-theme dylibbundler \
+            gobject-introspection libpeas pygobject3
+
+      - name: Cache libghostty-vt
+        id: vt-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/deps/ghostty-vt
+          key: ghostty-vt-getmac-tahoe-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
+
+      - name: gtkghostty (for its libghostty-vt build script)
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mfat/gtkghostty
+          ref: ${{ env.GTKGHOSTTY_COMMIT }}
+          path: _gtkghostty
+          persist-credentials: false
+
+      - name: Build libghostty-vt
+        if: steps.vt-cache.outputs.cache-hit != 'true'
+        run: python3 _gtkghostty/packaging/windows/build-libghostty-vt.py --target native --prefix ~/deps/ghostty-vt
+
+      - name: Build
+        run: packaging/macos/build-app.sh ~/deps/ghostty-vt dist
+
+      - name: Check
+        run: |
+          set -eu
+          DMG=$(ls dist/*.dmg)
+          MOUNT=$(mktemp -d)
+          hdiutil attach "$DMG" -nobrowse -mountpoint "$MOUNT"
+          APP=$MOUNT/flickterm.app
+          otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib > otool.txt
+          otool -L "$APP/Contents/MacOS/flickterm"
+          packaging/ci/check-text.sh forbid "^[[:space:]]+/(opt/homebrew|usr/local)/" otool.txt
+          OUT=$RUNNER_TEMP/ran
+          "$APP/Contents/MacOS/flickterm" --gapplication-app-id=io.github.mfat.flickterm.AppCheck \
+            -e sh -c "env > $OUT" &
+          PID=$!
+          for _ in $(seq 60); do [ -s "$OUT" ] && break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          sleep 2
+          # A Python plugin, on the Python in the app, and one in C built with
+          # the developer files.
+          mkdir -p sdk && tar -xzf dist/*-plugin-sdk.tar.gz -C sdk
+          PKG_CONFIG_PATH=$PWD/sdk/flickterm-plugin-sdk/lib/pkgconfig \
+            meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
+          meson install -C hello
+          PLUGINS=0
+          python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c "$APP/Contents/MacOS/flickterm" || PLUGINS=1
+          hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
+          test -s "$OUT"
+          packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE)" "$OUT"
+          echo "ran in a terminal; the shell's environment is the user's"
+          [ $PLUGINS = 0 ] || { echo "plugins do not run"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: getmac-macos-${{ runner.arch }}
+          path: |
+            dist/*.dmg
+            dist/*-plugin-sdk.tar.gz
+
