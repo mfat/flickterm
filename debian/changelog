@@ -1,3 +1,15 @@
+flickterm (0.1.9) unstable; urgency=medium
+
+  * File Browser: also on Windows, macOS and in the Flatpak, there with the
+    folders you share with it.
+  * File Browser: all of it with the keyboard.
+  * Splits can be moved: drag their title, or use the commands.
+  * The parts of a split that do not have the keyboard dim, also plugins'.
+  * macOS: shortcuts with Command, as in other apps.
+  * Windows: new tabs and splits open in the folder of the command prompt.
+
+ -- Mehdi <mah.fat@gmail.com>  Sat, 26 Dec 2026 17:27:21 +0330
+
 flickterm (0.1.8) unstable; urgency=medium
 
   * Splits to the left and up too, in a Split menu; also for File Browser.

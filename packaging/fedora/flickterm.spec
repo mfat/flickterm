@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.8
+Version:        0.1.9
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,15 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.9-1
+- File Browser: also on Windows, macOS and in the Flatpak, there with the
+  folders you share with it
+- File Browser: all of it with the keyboard
+- Splits can be moved: drag their title, or use the commands
+- The parts of a split that do not have the keyboard dim, also plugins'
+- macOS: shortcuts with Command, as in other apps
+- Windows: new tabs and splits open in the folder of the command prompt
+
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.8-1
 - Splits to the left and up too, in a Split menu; also for File Browser
 - Submenus open beside their menu
