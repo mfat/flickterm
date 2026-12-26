@@ -1,3 +1,12 @@
+flickterm (0.1.8) unstable; urgency=medium
+
+  * Splits to the left and up too, in a Split menu; also for File Browser.
+  * Submenus open beside their menu.
+  * bash 5.3: the cursor no longer ends up in the middle of the prompt after a
+    split or a resize.
+
+ -- Mehdi <mah.fat@gmail.com>  Sat, 26 Dec 2026 14:29:58 +0330
+
 flickterm (0.1.7) unstable; urgency=medium
 
   * Path Bar: the current folder below the tabs, with favorite and recent

@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.7
+Version:        0.1.8
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,12 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.8-1
+- Splits to the left and up too, in a Split menu; also for File Browser
+- Submenus open beside their menu
+- bash 5.3: the cursor no longer ends up in the middle of the prompt after a
+  split or a resize
+
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.7-1
 - Path Bar: the current folder below the tabs, with favorite and recent
   folders
