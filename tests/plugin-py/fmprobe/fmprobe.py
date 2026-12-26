@@ -73,7 +73,7 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
     def menu_labels(self, model):
         labels = []
         for i in range(model.get_n_items()):
-            section = model.get_item_link(i, "section")
+            section = model.get_item_link(i, "section") or model.get_item_link(i, "submenu")
             label = model.get_item_attribute_value(i, "label", None)
             labels += self.menu_labels(section) if section else [label.get_string().replace("_", "")] if label else []
         return labels
@@ -169,9 +169,9 @@ class ProbeAddin(GObject.Object, Flickterm.WindowAddin):
         self.mouse("mousemove", *self.place(first), "click", 3)
         labels = lambda: self.menu_labels(first.get_property("context-menu-model"))   # noqa: E731
         yield "its commands are in the menu", lambda: "Split Right (File Browser)" in labels()
-        after = labels().index("Split Down") + 1
-        yield "after the splits", lambda: labels()[after - 2:after + 3] == [
-            "Split Right", "Split Down", "Split Right (File Browser)", "Split Down (File Browser)", "New Tab (File Browser)"]
+        after = labels().index("Split Up") + 1
+        yield "after the splits", lambda: labels()[after - 4:after + 3] == [
+            "Split Right", "Split Down", "Split Left", "Split Up", "Split Right (File Browser)", "Split Down (File Browser)", "New Tab (File Browser)"]
         popover = [w for w in find(window, "PopoverMenu") if w.get_mapped()]
         for menu in popover:
             menu.popdown()

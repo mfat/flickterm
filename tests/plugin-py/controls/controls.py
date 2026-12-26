@@ -157,6 +157,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal
 
+        yield from self.run_splits(first)
         yield from self.run_folders(first)
 
         yield from self.run_snippets(first, snippets, broadcast)
@@ -168,6 +169,24 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         else:
             say("no window manager: full screen left out")
         yield from self.run_broadcast(first, broadcast)
+
+    def run_splits(self, first):
+        """A split to each side, with the new terminal there and focused."""
+        window = self.window
+        at = lambda w: w.compute_point(window, Graphene.Point())[1]   # noqa: E731
+        sides = {"right": lambda new: at(new).x > at(first).x and at(new).y == at(first).y,
+                 "down": lambda new: at(new).y > at(first).y and at(new).x == at(first).x,
+                 "left": lambda new: at(new).x < at(first).x and at(new).y == at(first).y,
+                 "up": lambda new: at(new).y < at(first).y and at(new).x == at(first).x}
+        for side, there in sides.items():
+            window.activate_action(f"win.split-{side}", None)
+            yield f"split {side} adds a terminal", lambda: len(Flickterm.window_list_terminals(window)) == 2
+            new = next(t for t in Flickterm.window_list_terminals(window) if t != first)
+            yield f"on that side ({side}), with half of the room", lambda: new.get_width() > 0 and there(new) \
+                and abs(new.get_width() - first.get_width()) < 4 and abs(new.get_height() - first.get_height()) < 4
+            yield "and the keyboard", lambda: window.get_focus() == new
+            Flickterm.terminal_close(new)
+            yield "(closed)", self.in_terminal
 
     def run_folders(self, first):
         window, folders, text = self.window, sys.modules["folders_menu"], Flickterm.terminal_get_text

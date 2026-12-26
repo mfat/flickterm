@@ -219,6 +219,9 @@ build_menu (gboolean link, GMenu *plugins, GMenu *splits)
   g_autoptr (GMenu) clipboard = g_menu_new ();
   g_autoptr (GMenu) find = g_menu_new ();
   g_autoptr (GMenu) layout = g_menu_new ();
+  g_autoptr (GMenu) split = g_menu_new ();
+  g_autoptr (GMenu) directions = g_menu_new ();
+  g_autoptr (GMenu) others = g_menu_new ();
   g_autoptr (GMenu) screen = g_menu_new ();
   g_autoptr (GMenu) more = g_menu_new ();
 
@@ -234,9 +237,14 @@ build_menu (gboolean link, GMenu *plugins, GMenu *splits)
   g_menu_append_section (menu, NULL, G_MENU_MODEL (clipboard));
   add (find, _("_Find…"), "win.find");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (find));
-  add (layout, _("Split _Right"), "win.split-right");
-  add (layout, _("Split _Down"), "win.split-down");
-  add_all (layout, splits);
+  add (directions, _("Split _Right"), "win.split-right");
+  add (directions, _("Split _Down"), "win.split-down");
+  add (directions, _("Split _Left"), "win.split-left");
+  add (directions, _("Split _Up"), "win.split-up");
+  add_all (others, splits);
+  g_menu_append_section (split, NULL, G_MENU_MODEL (directions));
+  g_menu_append_section (split, NULL, G_MENU_MODEL (others));
+  g_menu_append_submenu (layout, _("_Split"), G_MENU_MODEL (split));
   add (layout, _("_Maximize Terminal"), "win.zoom-pane");
   add (layout, _("Close _Terminal"), "win.close-pane");
   g_menu_append_section (menu, NULL, G_MENU_MODEL (layout));

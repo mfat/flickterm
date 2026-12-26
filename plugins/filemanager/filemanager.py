@@ -20,7 +20,7 @@ TITLE = "File Browser"
 ASK = "Flickterm could not tell how this terminal is connected."
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
-    # As Split Right and Split Down, which they come after in the menu.
+    # As Split Right and Split Down, which they come after under Split in the menu.
     ("open-beside", "Split Right (File Browser)", Flickterm.Place.SPLIT_RIGHT),
     ("open-under", "Split Down (File Browser)", Flickterm.Place.SPLIT_DOWN),
     ("open-tab", "New Tab (File Browser)", Flickterm.Place.TAB),

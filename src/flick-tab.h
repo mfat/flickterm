@@ -12,8 +12,10 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (FlickTab, flick_tab, FLICK, TAB, AdwBin)
 
 typedef enum {
-  FLICK_SPLIT_RIGHT,   /* side by side */
-  FLICK_SPLIT_DOWN,    /* one above the other */
+  FLICK_SPLIT_RIGHT,   /* where the new one goes */
+  FLICK_SPLIT_DOWN,
+  FLICK_SPLIT_LEFT,
+  FLICK_SPLIT_UP,
   FLICK_SPLIT_AUTO,    /* along the active pane's longer side */
 } FlickSplit;
 

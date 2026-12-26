@@ -460,14 +460,16 @@ insert_leaf (FlickTab *self, GtkWidget *leaf, FlickSplit split)
   if (split == FLICK_SPLIT_AUTO)
     split = gtk_widget_get_width (target) >= gtk_widget_get_height (target) ? FLICK_SPLIT_RIGHT
                                                                              : FLICK_SPLIT_DOWN;
-  orientation = split == FLICK_SPLIT_RIGHT ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
+  orientation = split == FLICK_SPLIT_RIGHT || split == FLICK_SPLIT_LEFT ? GTK_ORIENTATION_HORIZONTAL
+                                                                        : GTK_ORIENTATION_VERTICAL;
+  gboolean before = split == FLICK_SPLIT_LEFT || split == FLICK_SPLIT_UP;
 
   GtkWidget *paned = new_split (orientation);
   drop_focus_within (target);
   g_object_ref (target);
   replace_node (self, target, paned);
-  gtk_paned_set_start_child (GTK_PANED (paned), target);
-  gtk_paned_set_end_child (GTK_PANED (paned), leaf);
+  gtk_paned_set_start_child (GTK_PANED (paned), before ? leaf : target);
+  gtk_paned_set_end_child (GTK_PANED (paned), before ? target : leaf);
   g_object_unref (target);
 }
 

@@ -53,6 +53,7 @@ On macOS, choose Open Anyway in System Settings > Privacy & Security.
 | Command palette | Ctrl+Shift+P |
 | New tab, new window | Ctrl+Shift+T, Ctrl+Shift+N |
 | Split right, split down | Ctrl+Shift+O, Ctrl+Shift+E |
+| Split left, split up | none: set them in Preferences > Shortcuts |
 | Move between splits | Ctrl+Alt+Arrow |
 | Close terminal | Ctrl+Shift+W |
 | Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V |

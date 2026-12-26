@@ -44,6 +44,8 @@ static const FlickShortcut defaults[] = {
 
   { "win.split-right",     "<Control><Shift>o",                         N_("Split Right") },
   { "win.split-down",      "<Control><Shift>e",                         N_("Split Down") },
+  { "win.split-left",      "",                                          N_("Split Left") },
+  { "win.split-up",        "",                                          N_("Split Up") },
   { "win.close-pane",      "<Control><Shift>w",                         N_("Close Terminal") },
   { "win.zoom-pane",       "<Control><Shift>Return",                    N_("Maximize Terminal") },
   { "win.move-pane-to-tab", "<Control><Alt><Shift>t",                   N_("Move Terminal to New Tab") },

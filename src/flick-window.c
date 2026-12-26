@@ -1690,7 +1690,9 @@ split_activated (GSimpleAction *action, GVariant *parameter, gpointer user_data)
   g_autoptr (FlickProfile) profile = split_profile (self, tab);
   flick_tab_split (tab, flick_pane_new_with_profile (NULL, (const char * const *) self->env, dir, profile),
                    g_str_equal (name, "split-right") ? FLICK_SPLIT_RIGHT
-                   : g_str_equal (name, "split-down") ? FLICK_SPLIT_DOWN : FLICK_SPLIT_AUTO);
+                   : g_str_equal (name, "split-down") ? FLICK_SPLIT_DOWN
+                   : g_str_equal (name, "split-left") ? FLICK_SPLIT_LEFT
+                   : g_str_equal (name, "split-up") ? FLICK_SPLIT_UP : FLICK_SPLIT_AUTO);
 }
 
 FlickPane *
@@ -1942,6 +1944,8 @@ static const GActionEntry window_actions[] = {
   { .name = "find-text", .activate = find_text_activated, .parameter_type = "s" },
   { .name = "split-right", .activate = split_activated },
   { .name = "split-down", .activate = split_activated },
+  { .name = "split-left", .activate = split_activated },
+  { .name = "split-up", .activate = split_activated },
   { .name = "split-auto", .activate = split_activated },
   { .name = "close-pane", .activate = close_pane_activated },
   { .name = "zoom-pane", .activate = zoom_pane_activated },
@@ -2094,6 +2098,7 @@ build_menu_button (FlickWindow *self)
   g_autoptr (GMenu) menu = g_menu_new ();
   g_autoptr (GMenu) windows = g_menu_new ();
   g_autoptr (GMenu) splits = g_menu_new ();
+  g_autoptr (GMenu) directions = g_menu_new ();
   g_autoptr (GMenu) about = g_menu_new ();
   g_autoptr (GMenu) style = g_menu_new ();
   g_autoptr (GMenuItem) switcher = g_menu_item_new (NULL, NULL);
@@ -2111,8 +2116,11 @@ build_menu_button (FlickWindow *self)
   g_autoptr (GMenuItem) leave = g_menu_item_new (_("Leave _Fullscreen"), "win.unfullscreen");
   g_menu_item_set_attribute (leave, "hidden-when", "s", "action-disabled");
   g_menu_append_item (windows, leave);
-  g_menu_append (splits, _("Split Right"), "win.split-right");
-  g_menu_append (splits, _("Split Down"), "win.split-down");
+  g_menu_append (directions, _("Split Right"), "win.split-right");
+  g_menu_append (directions, _("Split Down"), "win.split-down");
+  g_menu_append (directions, _("Split Left"), "win.split-left");
+  g_menu_append (directions, _("Split Up"), "win.split-up");
+  g_menu_append_submenu (splits, _("Split"), G_MENU_MODEL (directions));
   g_menu_append (splits, _("Equalize Splits"), "win.equalize");
   g_menu_append (splits, _("Move Terminal to New Tab"), "win.move-pane-to-tab");
   g_menu_append (splits, _("Move Terminal to New Window"), "win.move-pane-to-window");
