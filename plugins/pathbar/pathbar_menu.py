@@ -31,6 +31,8 @@ CTRL = "Cmd" if sys.platform == "darwin" else "Ctrl"
 SANDBOX = os.path.exists("/.flatpak-info")
 STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/folders/folders.json"
 MAX_RECENT = 15
+SLOW_MS = 3000   # for a folder's disk to answer
+NO_ANSWER = "This folder is not answering."
 WIDTH = 344
 # A folder picked in a sandbox: .../doc/ID/its name[/below it].
 PORTAL = re.compile(r"(/run/user/\d+|/run/flatpak)/doc/(?P<id>[^/]+)/(?P<name>[^/]+)(?P<below>/.*)?$")
@@ -259,6 +261,26 @@ def in_background(work, done):
         result = work()
         GLib.idle_add(lambda: done(result) and False)
     threading.Thread(target=run, daemon=True).start()
+
+
+def check_folder(path, done):
+    """Whether @path is a folder, for @done: None if nothing says so in time,
+    as on a network disk that is gone. Waiting for that here would stop every
+    window; an answer that comes later is left out."""
+    waiting = []
+
+    def answer(there):
+        if waiting:
+            timer = waiting.pop()
+            if there is not None:
+                GLib.source_remove(timer)
+            done(there)
+
+    def late():
+        answer(None)
+        return GLib.SOURCE_REMOVE
+    waiting.append(GLib.timeout_add(SLOW_MS, late))
+    in_background(lambda: os.path.isdir(path), answer)
 
 
 def flat_button(icon=None, tooltip=None, child=None, css=()):
@@ -636,11 +658,24 @@ class FoldersMenu:
             self.open(self.active or self.rows[0], place)
 
     def open(self, row, place=None):
-        if not SANDBOX:
-            row.set_missing(not os.path.isdir(row.path))
-            if row.missing:
-                self.missing.add(key(row.path))
-                return
+        if SANDBOX:
+            self.open_now(row, place)
+        else:
+            check_folder(row.path, lambda there: self.on_found(row, place, there))
+
+    def on_found(self, row, place, there):
+        if self.window is None or not self.popover.get_visible():
+            return   # closed meanwhile: nothing goes anywhere behind the user's back
+        if there is None:
+            self.say(NO_ANSWER)
+            return
+        row.set_missing(not there)
+        if there:
+            self.open_now(row, place)
+        else:
+            self.missing.add(key(row.path))
+
+    def open_now(self, row, place):
         self.popover.popdown()
         if place is None:
             self.go(row.path)
@@ -716,8 +751,8 @@ class FoldersMenu:
         self.button.popup()
         if path is None:
             self.say("This folder cannot be used in a terminal.")
-        else:
-            self.change(set_favorite, real_path(path), True)
+        else:   # in a sandbox, the desktop is asked where it really is
+            in_background(lambda: real_path(path), lambda real: self.window and self.change(set_favorite, real, True))
 
     # The order of the favorites.
 

@@ -13,9 +13,9 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
 from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 
-from pathbar_menu import (CTRL, SANDBOX, WINDOWS, FoldersMenu, clear, control_held, flat_button, in_background, is_favorite,
-                          is_within, kept, key, name_of, on_middle_click, paths, place_of, remember, set_favorite,
-                          shown, title_of)
+from pathbar_menu import (CTRL, NO_ANSWER, SANDBOX, WINDOWS, FoldersMenu, check_folder, clear, control_held, flat_button,
+                          in_background, is_favorite, is_within, kept, key, name_of, on_middle_click, paths, place_of,
+                          remember, set_favorite, shown, title_of)
 
 
 MAX_ROWS = 200        # of a menu: the filter finds the others
@@ -85,6 +85,11 @@ def typed_folder(text, windows=WINDOWS):
 
 def list_folders(path):
     """The names of the folders in @path."""
+    return folders_in(path) or []
+
+
+def folders_in(path):
+    """The same, but None if it cannot be read: it may not be there."""
     names = []
     try:
         with os.scandir(path) as entries:
@@ -95,7 +100,7 @@ def list_folders(path):
                 except OSError:
                     pass
     except (OSError, ValueError):   # ValueError: a zero byte in it
-        pass
+        return None
     return sorted(names, key=lambda name: (name.casefold(), name))
 
 
@@ -336,16 +341,36 @@ class PathBar(Gtk.Box):
         elif inside and focus.get_ancestor(Gtk.Popover) is None and GLib.get_monotonic_time() < self.leaving:
             self.to_terminal()
 
-    def go(self, path, new_tab=False):
+    def go(self, path, new_tab=False, typed=None):
         """In this tab, or a new one where a program runs: a command for the
-        shell would go to that."""
-        if not SANDBOX and not os.path.isdir(path):
-            self.say("This folder is not there anymore.")
-            if self.terminal in self.trails and is_within(self.trails[self.terminal], path):
+        shell would go to that. Once the folder is found to be there, which is
+        not waited for: its disk can be slow, or gone. @typed: the text it was
+        typed as."""
+        if SANDBOX:
+            self.go_now(path, new_tab)
+        else:
+            check_folder(path, lambda there: self.on_found(path, new_tab, typed, there))
+
+    def on_found(self, path, new_tab, typed, there):
+        if self.window is None:
+            return
+        if typed is not None:
+            if not self.editor.get_visible() or self.entry.get_text() != typed:
+                return   # something else is typed by now
+            if not there:
+                self.show_problem("There is no such folder." if there is False else NO_ANSWER)
+                return
+        elif not there:
+            self.say("This folder is not there anymore." if there is False else NO_ANSWER)
+            if there is False and self.here and self.terminal in self.trails \
+                    and is_within(self.trails[self.terminal], path):
                 self.trails[self.terminal] = self.here
                 self.draw()
             self.to_terminal()
             return
+        self.go_now(path, new_tab)
+
+    def go_now(self, path, new_tab):
         self.stop_edit()
         terminal = Flickterm.window_get_active_terminal(self.window)
         stays = not new_tab and self.here is not None and key(path) == key(self.here)
@@ -698,7 +723,7 @@ class PathBar(Gtk.Box):
             self.show_matches()
         elif folder != self.wanted:
             self.wanted = folder
-            in_background(lambda: list_folders(folder), lambda names: self.on_listed(folder, names))
+            in_background(lambda: folders_in(folder), lambda names: self.on_listed(folder, names))
 
     def on_listed(self, folder, names):
         if self.window is None or folder != self.wanted:
@@ -715,20 +740,32 @@ class PathBar(Gtk.Box):
         else:
             self.waiting = act
 
-    def exact(self):
-        """The folder typed, if it is one."""
+    def typed_path(self):
+        """What is typed, as a folder; None if it is a name to look for."""
         text = self.entry.get_text()
-        if not is_path(text) or "\0" in text:
-            return None
-        path = resolve(text, self.here)
-        return path if SANDBOX or os.path.isdir(path) else None
+        return resolve(text, self.here) if is_path(text) and "\0" not in text else None
+
+    def typed_in_full(self):
+        """A folder is typed to its end, going by what is listed: the disk is
+        not asked at each key."""
+        text = self.entry.get_text()
+        if SANDBOX or self.typed_path() is None:
+            return self.typed_path() is not None
+        typed = typed_folder(text)
+        if typed is None:   # the one above, or a drive
+            return not text.startswith("~")
+        folder, names = self.listed or (None, None)
+        if names is None or folder != resolve(typed[0], self.here):
+            return False
+        same = paths().normcase
+        return typed[1] in ("", ".", "..") or same(typed[1]) in map(same, names)
 
     def show_matches(self):
         text = self.entry.get_text()
         typed = typed_folder(text)
         if typed:
-            folder, names = self.listed or ("", [])
-            found = [(paths().join(folder, name), "") for name in matching(names, typed[1], True)]
+            folder, names = self.listed or ("", None)
+            found = [(paths().join(folder, name), "") for name in matching(names or [], typed[1], True)]
             title = "" if SANDBOX else "Folders" if found else "No folders here"
         else:
             found = [(path, shown(place_of(path))) for path in kept("recent")
@@ -750,7 +787,7 @@ class PathBar(Gtk.Box):
             self.list.append(row)
         self.scroll.set_visible(bool(found))
         # A folder that is typed in full is the one meant.
-        self.select(None if self.exact() else self.list.get_row_at_index(0))
+        self.select(None if self.typed_in_full() else self.list.get_row_at_index(0))
 
     def select(self, row):
         self.list.select_row(row)
@@ -759,12 +796,16 @@ class PathBar(Gtk.Box):
 
     def enter(self, new_tab=False):
         row = self.list.get_selected_row()
-        path = row.path if row else self.exact()
-        if path:
-            self.go(path, new_tab)
+        if row:
+            self.go(row.path, new_tab)
+        elif self.typed_path():
+            self.go(self.typed_path(), new_tab, self.entry.get_text())
         else:
-            self.problem.set_label("There is no such folder.")
-            self.problem.set_visible(True)
+            self.show_problem("There is no such folder.")
+
+    def show_problem(self, text):
+        self.problem.set_label(text)
+        self.problem.set_visible(True)
 
     def complete(self):
         row = self.list.get_selected_row() or self.list.get_row_at_index(0)

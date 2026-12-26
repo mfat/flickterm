@@ -4,6 +4,7 @@ flickterm."""
 
 import os
 import sys
+import threading
 import time
 
 import gi
@@ -287,6 +288,60 @@ class PathProbeAddin(GObject.Object, Flickterm.WindowAddin):
         go(gone)
         yield "a folder that is gone says so", lambda: bar.note.get_label() == "This folder is not there anymore."
         yield "and leaves the way", lambda: crumbs() == [*home, "top"]
+
+        # One whose disk does not answer, as a network folder that is gone.
+        # Waiting for it here would stop this probe too.
+        stuck, answer, answered, is_dir = os.path.join(top, "stuck"), threading.Event(), [], os.path.isdir
+        os.mkdir(stuck)
+
+        def slow(path):
+            if path != stuck:
+                return is_dir(path)
+            answer.wait()
+            answered.append(path)
+            return True
+
+        def settled():
+            """Once all that was queued before this has run."""
+            done = []
+            GLib.idle_add(lambda: done.append(True) and False, priority=GLib.PRIORITY_LOW)
+            return lambda: bool(done)
+        no_answer = "This folder is not answering."
+        os.path.isdir, store.SLOW_MS = slow, 300
+        try:
+            bar.go(stuck)
+            yield "a folder that does not answer is not waited for", lambda: bar.note.get_label() == no_answer \
+                and here(top) and self.in_terminal()
+            keys("key", "ctrl+shift+l")
+            yield "(typing, with that one there)", editing
+            keys("type", "--delay", "20", "~/top/stuck")
+            yield "it can be typed", lambda: bar.entry.get_text() == "~/top/stuck" and matches() == ["stuck"]
+            keys("key", "Return")
+            yield "Enter says that it does not answer", lambda: bar.problem.get_mapped() \
+                and bar.problem.get_label() == no_answer and editing()
+            keys("key", "Escape")
+            yield "(left, with nothing typed)", self.in_terminal
+            store.set_favorite(stuck, True)
+            bar.star.popup()
+            yield "(listed, with that one)", lambda: menu.get_mapped() and "stuck" in names(menu)
+            next(row for row in rows(menu) if row.path == stuck).emit("clicked")
+            yield "the favorites say so too", lambda: (find(menu, Gtk.Label, label=no_answer) or menu).get_mapped() \
+                and find(menu, Gtk.Label, label=no_answer) is not None
+            menu.popdown()
+            yield "(closed, those)", lambda: not menu.get_visible() and self.in_terminal()
+            before = len(answered)
+            answer.set()
+            yield "(it answers at last)", lambda: len(answered) > before
+            late = settled()
+            yield "an answer that comes late goes nowhere", lambda: late() and here(top) and self.terminals() == [first]
+        finally:
+            answer.set()
+            os.path.isdir, store.SLOW_MS = is_dir, 3000
+        store.set_favorite(stuck, False)
+        bar.go(stuck)
+        yield "one that answers is gone to", lambda: here(stuck) and self.in_terminal()
+        go(top)
+        yield "(out of that one)", lambda: here(top)
 
         # Little room.
         far = os.path.join(top, *(f"a rather long name {i}" for i in range(9)))
