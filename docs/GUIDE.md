@@ -44,6 +44,11 @@ which folder the shell is in. It uses this to:
   terminal you are not looking at
 - open new tabs and splits in the same folder
 - jump between prompts with Ctrl+Shift+Up and Ctrl+Shift+Down
+- go to a folder you pick, in the path bar or among your favorites, without a
+  command: the prompt shows the new folder, what you were typing stays, and
+  nothing is added to your history. bash shows the new folder in a prompt on
+  the next line. Other shells, and bash, zsh and fish without shell
+  integration, get a `cd` command typed for you
 
 Your own shell startup files are still read. The bash that comes with macOS
 is not supported. Preferences > Behavior turns shell integration off.

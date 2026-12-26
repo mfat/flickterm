@@ -151,6 +151,16 @@ update this file when one is made.
   zsh's ZDOTDIR, fish's XDG_DATA_DIRS; the user's startup files still
   run); on by default, a setting turns it off. Not yet for PowerShell or
   cmd on Windows.
+- Going to a folder (Path Bar, Folders, `terminal_change_directory`) puts no
+  command on the screen or in the history where the shell has the
+  integration: Flickterm writes the folder to a file of that terminal's (in
+  the runtime directory; the cache in the Flatpak, which the host sees) and
+  sends a key no keyboard has (`CSI 63742 u`), which the script has bound
+  to going there and drawing the prompt again. The script makes the file once
+  the key is bound, and empties it when read. bash works its prompt out for a
+  new line only: the key enters an empty one and puts back what was typed.
+  A shell that has not emptied the file after half a second gets the command
+  typed, as all other shells do, then and from then on.
 - **Plugins** through libpeas, in **C and Python**. Plugins can add GTK widgets
   (a file manager, a text editor, ...) as **header buttons, command bars, side panels, bottom panels or
   tabs**. Done as a small library, `libflickterm-plugin-1` (introspected as

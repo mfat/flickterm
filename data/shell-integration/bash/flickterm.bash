@@ -95,6 +95,8 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
         __flickterm_ready=""
         # An empty line: the prompt's own command is the first to run.
         [[ "$BASH_COMMAND" != __flickterm_precmd ]] || return 0
+        # flickterm's key for a folder, not the user's command.
+        if [[ "$BASH_COMMAND" == __flickterm_cd* ]]; then __flickterm_ready=1; return 0; fi
         __flickterm_running=1
         __flickterm_report "$BASH_COMMAND"
     }
@@ -129,6 +131,36 @@ if [[ $- == *i* && -z "${__flickterm_loaded-}" ]]; then
         builtin bind '"\e[990n": emacs-editing-mode'
         builtin bind '"\e[991n": redraw-current-line'
         trap '__flickterm_resized' WINCH
+    fi
+    # flickterm's key for a folder: there without a command. bash works its
+    # prompt out for a new line only, so the key enters an empty one, and
+    # what was typed is put back after it. The folder is in a file flickterm
+    # names, which is made here to say that the key is read, and emptied once
+    # the folder is. READLINE_LINE is bash 4's.
+    if [[ -n "${FLICKTERM_CD_FILE-}" ]] && (( BASH_VERSINFO[0] >= 4 )); then
+        __flickterm_cd_file="$FLICKTERM_CD_FILE"
+        builtin unset FLICKTERM_CD_FILE   # this shell's alone
+        __flickterm_cd_line="" __flickterm_cd_point=0
+        __flickterm_cd() {
+            local dir=""
+            if [[ -s "$__flickterm_cd_file" ]]; then IFS= builtin read -r dir < "$__flickterm_cd_file"; fi
+            : >| "$__flickterm_cd_file"
+            __flickterm_cd_line="$READLINE_LINE" __flickterm_cd_point="$READLINE_POINT"
+            READLINE_LINE="" READLINE_POINT=0
+            if [[ -n "$dir" ]]; then builtin cd -- "$dir" 2>/dev/null; fi
+        }
+        __flickterm_cd_typed() {
+            READLINE_LINE="$__flickterm_cd_line" READLINE_POINT="$__flickterm_cd_point"
+            __flickterm_cd_line="" __flickterm_cd_point=0
+        }
+        for __flickterm_map in emacs vi-insert vi-command; do
+            builtin bind -m "$__flickterm_map" -x '"\e[7771~": __flickterm_cd'
+            builtin bind -m "$__flickterm_map" '"\e[7772~": accept-line'
+            builtin bind -m "$__flickterm_map" -x '"\e[7773~": __flickterm_cd_typed'
+            builtin bind -m "$__flickterm_map" '"\e[63742u": "\e[7771~\e[7772~\e[7773~"'
+        done
+        builtin unset __flickterm_map
+        : >| "$__flickterm_cd_file"
     fi
     # Not over someone else's DEBUG trap.
     if [[ -z "$__flickterm_ps0" && -z "$(trap -p DEBUG)" ]]; then

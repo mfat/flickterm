@@ -1,0 +1,6 @@
+[Plugin]
+Module=cdprobe
+Loader=python
+Name=Folder Probe
+Description=Tries going to a folder.
+X-Flickterm-Api=5

@@ -10,6 +10,7 @@
 #endif
 
 #include <glib/gi18n.h>
+#include <glib/gstdio.h>
 
 #include "flick-appearance.h"
 #include "flick-host.h"
@@ -45,6 +46,8 @@ struct _FlickPane
   AdwDialog *paste_question;          /* open now, about a paste (weak) */
   char *launch_command;               /* started instead of the shell, or NULL */
   GStrv shell_argv;                   /* what was started, as asked for */
+  char *cd_file;                      /* where its shell reads the folder to go to, or NULL */
+  guint cd_typed_id;                  /* until the folder is typed instead */
   char *title;                        /* shown: the program's, or a default */
   GApplicationCommandLine *cmdline;   /* a launch waiting for the program */
   FlickApplication *app;              /* for a local cmdline's status; outlives us */
@@ -99,6 +102,28 @@ child_environment (const char * const *envp)
   env = g_environ_setenv (env, "TERM_PROGRAM", "flickterm", TRUE);
   env = g_environ_setenv (env, "TERM_PROGRAM_VERSION", PACKAGE_VERSION, TRUE);
   return env;
+}
+
+/* Going to a folder without a command on screen: the shell's integration
+ * script makes this file once it has bound CD_KEY, which has it read the
+ * folder from here and empty the file. One the host sees, in the Flatpak.
+ * The key is one no keyboard has, written as fish 4 takes keys. */
+#define CD_KEY "\x1b[63742u"
+#define CD_TYPED_AFTER_MS 500
+
+static char *
+new_cd_file (void)
+{
+  static guint count;
+  g_autofree char *dir = g_build_filename (flick_host_is_sandboxed () ? g_get_user_cache_dir ()
+                                                                      : g_get_user_runtime_dir (),
+                                           "flickterm", "cd", NULL);
+  g_autofree char *name = g_strdup_printf ("%08x-%u", g_random_int (), count++);
+  char *path = g_build_filename (dir, name, NULL);
+
+  if (g_mkdir_with_parents (dir, 0700) != 0)
+    g_clear_pointer (&path, g_free);
+  return path;
 }
 
 /* Hand @status to the launch waiting on this pane, and let it go. */
@@ -557,6 +582,9 @@ flick_pane_dispose (GObject *object)
 
   g_signal_handlers_disconnect_by_func (flick_appearance_get_default (), on_appearance_changed, self);
   g_clear_handle_id (&self->flash_id, g_source_remove);
+  g_clear_handle_id (&self->cd_typed_id, g_source_remove);
+  if (self->cd_file != NULL)
+    g_unlink (self->cd_file);
   if (self->paste_question != NULL)
     {
       AdwDialog *question = self->paste_question;
@@ -580,6 +608,7 @@ flick_pane_finalize (GObject *object)
 {
   g_free (FLICK_PANE (object)->spawn_cwd);
   g_strfreev (FLICK_PANE (object)->shell_argv);
+  g_free (FLICK_PANE (object)->cd_file);
   g_free (FLICK_PANE (object)->launch_command);
   g_free (FLICK_PANE (object)->title);
   g_free (FLICK_PANE (object)->command);
@@ -966,6 +995,9 @@ flick_pane_new_with_profile (const char * const *command,
 
   gboolean login = profile != NULL ? profile->login_shell : FLICK_LOGIN_SHELL_DEFAULT;
 
+  if (integrate)
+    self->cd_file = new_cd_file ();
+
   if (flick_host_is_sandboxed ())
     {
       /* Flatpak: on the host, with the host's shell and environment (the
@@ -975,13 +1007,18 @@ flick_pane_new_with_profile (const char * const *command,
       g_autofree char *si = integrate && flick_shell_integration_dir () != NULL
                             ? g_strconcat ("FLICKTERM_SHELL_INTEGRATION=", flick_shell_integration_dir (), NULL)
                             : NULL;
+      g_autofree char *cd = si != NULL && self->cd_file != NULL
+                            ? g_strconcat ("FLICKTERM_CD_FILE=", self->cd_file, NULL)
+                            : NULL;
       const char *term_env[] = {
         "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=flickterm",
-        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, NULL, NULL, NULL
+        "TERM_PROGRAM_VERSION=" PACKAGE_VERSION, NULL, NULL, NULL, NULL
       };
       gsize n = 4;
       if (si != NULL)
         term_env[n++] = si;
+      if (cd != NULL)
+        term_env[n++] = cd;
       if (login && (command == NULL || command[0] == NULL))
         term_env[n++] = "FLICKTERM_LOGIN_SHELL=1";
       self->spawn_cwd = g_strdup (cwd != NULL ? cwd : g_get_home_dir ());
@@ -1008,8 +1045,8 @@ flick_pane_new_with_profile (const char * const *command,
           full_argv = g_strdupv ((char **) shell_argv);
           if (login)
             flick_shell_make_login (&full_argv);
-          if (integrate)
-            flick_shell_integration_apply (&full_argv, &env);
+          if (integrate && flick_shell_integration_apply (&full_argv, &env) && self->cd_file != NULL)
+            env = g_environ_setenv (env, "FLICKTERM_CD_FILE", self->cd_file, TRUE);
           command = (const char * const *) full_argv;
         }
       if (cwd == NULL || !g_file_test (cwd, G_FILE_TEST_IS_DIR))
@@ -1092,6 +1129,32 @@ flick_pane_send_input (FlickPane *self,
   return size == 0 || gtk_ghostty_pty_write_data (self->pty, bytes, size);
 }
 
+static gboolean
+cd_file_is_read (FlickPane *self)
+{
+  GStatBuf info;
+  return g_stat (self->cd_file, &info) != 0 || info.st_size == 0;
+}
+
+/* The shell did not take the folder from the file: one that replaced the
+ * user's, or that lost the key. The command clears what the key left. */
+static gboolean
+on_cd_typed (gpointer user_data)
+{
+  FlickPane *self = user_data;
+  g_autofree char *input = g_object_steal_data (G_OBJECT (self), "flick-cd-input");
+
+  self->cd_typed_id = 0;
+  if (self->cd_file == NULL || cd_file_is_read (self))
+    return G_SOURCE_REMOVE;
+  g_unlink (self->cd_file);   /* typed from now on */
+  g_clear_pointer (&self->cd_file, g_free);
+  if (input != NULL && self->pty != NULL && gtk_ghostty_pty_is_running (self->pty)
+      && !flick_pane_is_busy (self, NULL))
+    gtk_ghostty_pty_write_data (self->pty, (const guint8 *) input, strlen (input));
+  return G_SOURCE_REMOVE;
+}
+
 gboolean
 flick_pane_change_directory (FlickPane  *self,
                              const char *directory)
@@ -1101,6 +1164,16 @@ flick_pane_change_directory (FlickPane  *self,
   if (input == NULL || self->command != NULL || self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty)
       || flick_pane_is_busy (self, NULL))
     return FALSE;
+  /* The file is there once the shell reads it at this key. */
+  if (self->cd_file != NULL && g_file_test (self->cd_file, G_FILE_TEST_EXISTS)
+      && g_file_set_contents (self->cd_file, directory, -1, NULL)
+      && gtk_ghostty_pty_write_data (self->pty, (const guint8 *) CD_KEY, strlen (CD_KEY)))
+    {
+      g_clear_handle_id (&self->cd_typed_id, g_source_remove);
+      g_object_set_data_full (G_OBJECT (self), "flick-cd-input", g_steal_pointer (&input), g_free);
+      self->cd_typed_id = g_timeout_add (CD_TYPED_AFTER_MS, on_cd_typed, self);
+      return TRUE;
+    }
   return gtk_ghostty_pty_write_data (self->pty, (const guint8 *) input, strlen (input));
 }
 

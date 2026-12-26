@@ -287,6 +287,15 @@ if peas.found() and host_machine.system() == 'linux'
       is_parallel: false,
     )
   endforeach
+  # Going to a folder without a command on the screen: bash, zsh and fish.
+  test('quiet-cd', python,
+    args: [files('quiet_cd.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 150,
+    is_parallel: false,
+  )
   # Preferences > Plugins, and the catalog.
   foreach name, part : {'plugin-manager': 'problems', 'plugin-catalog': 'catalog'}
     test(name, python,
