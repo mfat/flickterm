@@ -60,6 +60,8 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             if not ok and time.monotonic() < self.deadline:
                 return GLib.SOURCE_CONTINUE
             say(f"{'ok' if ok else 'FAIL'}: {name}")
+            if not ok:
+                self.say_where()
             self.condition = next(self.steps)
         except StopIteration:
             say("done")
@@ -70,6 +72,12 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
             return GLib.SOURCE_REMOVE
         self.deadline = time.monotonic() + 5
         return GLib.SOURCE_CONTINUE
+
+    def say_where(self):
+        """After a failure: what has the keyboard, and what is typed where."""
+        focus = self.window.get_focus()
+        typed = [w.get_text() for w in walk(self.window) if isinstance(w, Gtk.Text) and w.get_mapped()]
+        say(f"  (the keyboard is in {focus.__gtype__.name if focus else None}, active: {self.window.is_active()}, fields: {typed})")
 
     def in_terminal(self):
         focus = self.window.get_focus()
@@ -147,13 +155,21 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "Escape closes the themes", lambda: not theme.get_popover().get_visible()
         yield "and the terminal has the focus", self.in_terminal
         theme.popup()
-        yield "the themes are listed", lambda: find(theme, Gtk.GridView) is not None
+        yield "the themes are listed", lambda: find(theme, Gtk.GridView) is not None \
+            and find(theme, Gtk.GridView).get_height() > 0
         grid = find(theme, Gtk.GridView)
         yield "all of them", lambda: grid.get_model().get_n_items() > 100
         tiles = [w for w in walk(grid) if isinstance(w, Gtk.DrawingArea)]
         yield "without names, but for the tooltips", lambda: tiles and all(t.get_tooltip_text() for t in tiles) \
             and find(grid, Gtk.Label) is None
-        grid.emit("activate", 0)
+        # A real click: see let_go().
+        popup = theme.get_popover()
+        spot = lambda: tiles[0].compute_point(popup, Graphene.Point().init(40, 40))[1]   # noqa: E731
+        yield "(they are in place)", lambda: tiles[0].get_mapped() and spot().x > 0 and popup.get_surface().get_mapped()
+        dx, dy = popup.get_surface_transform()
+        yield "(the pointer is on one)", keys("mousemove", "--window", str(popup.get_surface().get_xid()),
+                                              str(int(spot().x + dx)), str(int(spot().y + dy)))
+        yield "(clicked)", keys("click", "1")
         yield "a chosen theme closes the list", lambda: not theme.get_popover().get_visible()
         yield "and typing goes to the terminal", self.in_terminal
 
@@ -214,9 +230,22 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
     def do_terminal_removed(self, window, terminal):
         self.gone = getattr(self, "gone", 0) + 1
 
+    def let_go(self, terminal):
+        """A click on @terminal. GTK 4.18 on X11 keeps the mouse and the keyboard
+        for a popover that was closed from code until something newer comes
+        from them, and that is lost."""
+        x, y = terminal.get_width() * .5, terminal.get_height() * .5
+        _ok, spot = terminal.compute_point(self.window, Graphene.Point().init(x, y))
+        dx, dy = self.window.get_surface_transform()
+        yield "(the pointer is on the terminal)", keys("mousemove", "--window", str(self.window.get_surface().get_xid()),
+                                                       str(int(spot.x + dx)), str(int(spot.y + dy)))
+        yield "(clicked there)", keys("click", "1")
+        yield "(it has the keyboard)", self.in_terminal
+
     def run_moves(self, first):
         """Splits moved by command and with a real drag."""
         window = self.window
+        yield from self.let_go(first)
         listed = lambda: Flickterm.window_list_terminals(window)   # noqa: E731
         at = lambda w: w.compute_point(window, Graphene.Point())[1]   # noqa: E731
         left_of = lambda a, b: a.get_mapped() and at(a).x + a.get_width() <= at(b).x + 1 and at(a).y == at(b).y   # noqa: E731
@@ -457,6 +486,7 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
     def run_snippets(self, first, snippets, broadcast):
         window, text = self.window, Flickterm.terminal_get_text
         store, popover = sys.modules["snippets"], snippets.popover
+        yield from self.let_go(first)
         snippets.menu.popup()
         yield "without snippets it says so", lambda: find(popover, Gtk.Label, label="No snippets yet")
         menu = snippets.menus[popover]
