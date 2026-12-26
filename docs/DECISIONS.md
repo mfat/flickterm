@@ -194,10 +194,13 @@ update this file when one is made.
   real path, which is what the pane shows. A folder that was not given offers
   to be chosen. It does not follow ssh: the host's processes, keys and
   settings are not the sandbox's.
-- **File Browser on Windows** has local files only. Its ssh could be followed
-  as on Linux (the command line and folder of a process can be read), but it
-  needs a password helper that is a real .exe: OpenSSH there runs a script
-  through cmd.exe, where a server's prompt could run commands.
+- **File Browser on Windows** follows ssh as on Linux: the command line and the
+  folder are read from the process. Passwords are asked for through
+  `flickterm-askpass.exe`, a real program: OpenSSH there runs a script through
+  cmd.exe, where a server's prompt could run commands. It reaches Flickterm
+  over the loopback address with a token, as Python has no Unix sockets there.
+  What runs in a terminal is looked for from the first use on, not from the
+  start: it takes going through all processes.
 - A Windows terminal's folder, when its shell does not report it, is read from
   the shell's process: right for cmd.exe, the starting folder for PowerShell.
 - **Plugins' widgets in splits** (plugin API 7: `add_split`, `set_busy`): the

@@ -18,7 +18,7 @@ G_BEGIN_DECLS
  */
 #define FLICKTERM_PLUGIN_API_VERSION 8
 
-#if defined(__GI_SCANNER__)
+#if defined(FLICKTERM_GIR)
 # define FLICKTERM_PLUGIN_API extern
 #elif defined(_WIN32) && defined(FLICKTERM_PLUGIN_COMPILATION)
 # define FLICKTERM_PLUGIN_API __declspec(dllexport) extern

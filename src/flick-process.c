@@ -21,39 +21,61 @@ is_console_host (const wchar_t *exe)
   return _wcsicmp (exe, L"conhost.exe") == 0 || _wcsicmp (exe, L"OpenConsole.exe") == 0;
 }
 
+/* What the shell runs, or 0; its name without ".exe". Git Bash runs a program
+ * from a copy of itself: that one's program, then. */
+static DWORD
+child_of (DWORD shell, char **name)
+{
+  PROCESSENTRY32W entry = { .dwSize = sizeof entry };
+  HANDLE snapshot = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0);
+  g_autoptr (GArray) all = g_array_new (FALSE, FALSE, sizeof entry);
+  const wchar_t *parent = L"";
+  DWORD found = 0;
+  const wchar_t *exe = NULL;
+
+  *name = NULL;
+  if (snapshot == INVALID_HANDLE_VALUE)
+    return 0;
+  for (BOOL more = Process32FirstW (snapshot, &entry); more; more = Process32NextW (snapshot, &entry))
+    g_array_append_val (all, entry);
+  CloseHandle (snapshot);
+  for (guint i = 0; i < all->len; i++)
+    if (g_array_index (all, PROCESSENTRY32W, i).th32ProcessID == shell)
+      parent = g_array_index (all, PROCESSENTRY32W, i).szExeFile;
+  for (int depth = 0; depth < 4; depth++)
+    {
+      const PROCESSENTRY32W *child = NULL;
+      for (guint i = 0; i < all->len && child == NULL; i++)
+        {
+          const PROCESSENTRY32W *one = &g_array_index (all, PROCESSENTRY32W, i);
+          if (one->th32ParentProcessID == shell && one->th32ProcessID != shell && !is_console_host (one->szExeFile))
+            child = one;
+        }
+      if (child == NULL)
+        break;
+      found = shell = child->th32ProcessID;
+      exe = child->szExeFile;
+      if (_wcsicmp (exe, parent) != 0)
+        break;
+    }
+  if (found != 0)
+    *name = g_utf16_to_utf8 ((const gunichar2 *) exe, -1, NULL, NULL, NULL);
+  gsize length = *name != NULL ? strlen (*name) : 0;
+  if (length > 4 && g_ascii_strcasecmp (*name + length - 4, ".exe") == 0)
+    (*name)[length - 4] = '\0';   /* "PING.EXE" -> "PING" */
+  return found;
+}
+
 gboolean
 flick_process_is_busy (GtkGhosttyPty *pty,
                        char         **program)
 {
   DWORD shell = (DWORD) gtk_ghostty_pty_get_pid (pty);
-  PROCESSENTRY32W entry = { .dwSize = sizeof entry };
-  gboolean busy = FALSE;
-  HANDLE snapshot;
+  g_autofree char *name = NULL;
+  gboolean busy = shell != 0 && gtk_ghostty_pty_is_running (pty) && child_of (shell, &name) != 0;
 
   if (program != NULL)
-    *program = NULL;
-  if (shell == 0 || !gtk_ghostty_pty_is_running (pty))
-    return FALSE;
-
-  snapshot = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE)
-    return FALSE;
-  for (BOOL more = Process32FirstW (snapshot, &entry); more && !busy;
-       more = Process32NextW (snapshot, &entry))
-    {
-      if (entry.th32ParentProcessID != shell || is_console_host (entry.szExeFile))
-        continue;
-      busy = TRUE;
-      if (program != NULL)
-        {
-          char *name = g_utf16_to_utf8 ((const gunichar2 *) entry.szExeFile, -1, NULL, NULL, NULL);
-          gsize length = name != NULL ? strlen (name) : 0;
-          if (length > 4 && g_ascii_strcasecmp (name + length - 4, ".exe") == 0)
-            name[length - 4] = '\0';   /* "PING.EXE" -> "PING" */
-          *program = name;
-        }
-    }
-  CloseHandle (snapshot);
+    *program = busy ? g_steal_pointer (&name) : NULL;
   return busy;
 }
 
@@ -214,6 +236,34 @@ flick_process_foreground (GtkGhosttyPty *pty, char **name, guint64 *started)
 #endif
   if (*started != 0 && *name != NULL)
     return pid;
+#elif defined(G_OS_WIN32)
+  DWORD shell = pty != NULL ? (DWORD) gtk_ghostty_pty_get_pid (pty) : 0;
+  if (shell == 0 || !gtk_ghostty_pty_is_running (pty))
+    return 0;
+  DWORD pid = child_of (shell, name);
+  HANDLE process = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid != 0 ? pid : shell);
+  FILETIME created = { 0 }, ended, kernel, user;
+  if (process == NULL)
+    return 0;
+  if (GetProcessTimes (process, &created, &ended, &kernel, &user))
+    *started = (guint64) created.dwHighDateTime << 32 | created.dwLowDateTime;
+  if (pid == 0)
+    {
+      /* Nothing in it: itself, which can be a profile's ssh. */
+      wchar_t path[1024];
+      DWORD length = G_N_ELEMENTS (path);
+      if (QueryFullProcessImageNameW (process, 0, path, &length))
+        {
+          g_autofree char *full = g_utf16_to_utf8 ((const gunichar2 *) path, -1, NULL, NULL, NULL);
+          *name = full != NULL ? g_path_get_basename (full) : NULL;
+          if (*name != NULL && g_str_has_suffix (*name, ".exe"))
+            (*name)[strlen (*name) - 4] = '\0';
+        }
+      pid = shell;
+    }
+  CloseHandle (process);
+  if (*started != 0 && *name != NULL)
+    return (int) pid;
 #endif
   return 0;
 }

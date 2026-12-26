@@ -2,6 +2,7 @@
 """How a running ssh was started, and the commands to reach the same server
 again: for its files, and for a shell in one of its folders."""
 
+import ntpath
 import os
 import shlex
 import struct
@@ -51,8 +52,17 @@ class SshCommand:
 
     def files(self):
         """For SFTP. In the folder ssh was started in: paths can be relative."""
+        if os.name == "nt":   # the folder is given apart: files_folder()
+            return [self.program, *self.files_options()]
         return ["/bin/sh", "-c", 'cd "$1" 2>/dev/null; shift; exec "$@"', "sh", self.folder,
-                self.program, *OURS, "-o", "RequestTTY=no", *self.login, *KEEP_ALIVE, "-s", self.destination, "sftp"]
+                self.program, *self.files_options()]
+
+    def files_options(self):
+        return [*OURS, "-o", "RequestTTY=no", *self.login, *KEEP_ALIVE, "-s", self.destination, "sftp"]
+
+    def files_folder(self):
+        """Where files() is to be started, if it does not go there itself."""
+        return self.folder if os.name == "nt" and os.path.isdir(self.folder) else None
 
     def terminal(self, path):
         """For a shell in @path there. To be run in the folder too."""
@@ -160,15 +170,84 @@ def process_macos(pid):
     return argv, program, os.fsdecode(paths.raw[INFO:INFO + PATH].split(b"\0", 1)[0]), environment
 
 
+def process_windows(pid):
+    """The same but for the environment. The folder is in the process's block
+    (PEB), at places that every 64-bit Windows has it."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel, native = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("ntdll")
+    shell = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, wintypes.LPDWORD]
+    kernel.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                         ctypes.c_void_p]
+    native.NtQueryInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG,
+                                                 ctypes.POINTER(wintypes.ULONG)]
+    shell.CommandLineToArgvW.restype = ctypes.POINTER(wintypes.LPWSTR)
+    shell.CommandLineToArgvW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+
+    class String(ctypes.Structure):   # UNICODE_STRING, its length in bytes
+        _fields_ = [("length", wintypes.USHORT), ("size", wintypes.USHORT), ("text", ctypes.c_void_p)]
+
+    class Basic(ctypes.Structure):   # PROCESS_BASIC_INFORMATION
+        _fields_ = [("status", ctypes.c_void_p), ("peb", ctypes.c_void_p), ("more", ctypes.c_void_p * 4)]
+
+    QUERY_LIMITED, VM_READ, BASIC, COMMAND_LINE = 0x1000, 0x10, 0, 60
+    process = kernel.OpenProcess(QUERY_LIMITED | VM_READ, False, pid)
+    if not process:
+        code = ctypes.get_last_error()
+        raise ProcessLookupError(code, "it has ended") if code == 87 else ctypes.WinError(code)
+
+    def memory(address, size):
+        data = ctypes.create_string_buffer(size)
+        if not kernel.ReadProcessMemory(process, address, data, size, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return data
+
+    try:
+        size = wintypes.ULONG(0)
+        native.NtQueryInformationProcess(process, COMMAND_LINE, None, 0, ctypes.byref(size))
+        data = ctypes.create_string_buffer(max(size.value, ctypes.sizeof(String)))
+        if native.NtQueryInformationProcess(process, COMMAND_LINE, data, len(data), ctypes.byref(size)) != 0:
+            raise ProcessLookupError(0, "its command line cannot be read")
+        line = String.from_buffer(data)
+        text = ctypes.wstring_at(line.text, line.length // 2) if line.length else ""
+        count = ctypes.c_int()
+        words = shell.CommandLineToArgvW(text, ctypes.byref(count)) if text else None
+        argv = [words[i] for i in range(count.value)] if words else []
+        kernel.LocalFree(words)
+        name = ctypes.create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(name))
+        program = name.value if kernel.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(length)) else ""
+        basic = Basic()
+        native.NtQueryInformationProcess(process, BASIC, ctypes.byref(basic), ctypes.sizeof(basic), None)
+        parameters = ctypes.c_void_p.from_buffer(memory(basic.peb + 0x20, 8)).value
+        folder = String.from_buffer(memory(parameters + 0x38, ctypes.sizeof(String)))
+        folder = memory(folder.text, folder.length).raw.decode("utf-16-le")
+    finally:
+        kernel.CloseHandle(process)
+    return argv, program, folder if len(folder) <= 3 else folder.rstrip("\\"), []
+
+
+def is_ssh(path):
+    """Of a program's path or name, also Windows'."""
+    return ntpath.basename(path).lower() in ("ssh", "ssh.exe") if os.name == "nt" else os.path.basename(path) == "ssh"
+
+
 def read(pid):
     """The SshCommand of a running ssh; OSError if it is gone."""
-    argv, program, folder, environment = (process_macos if sys.platform == "darwin" else process_linux)(pid)
+    process = {"darwin": process_macos, "win32": process_windows}.get(sys.platform, process_linux)
+    argv, program, folder, environment = process(pid)
     argv = [os.fsdecode(word) for word in argv]
-    if not argv or os.path.basename(argv[0]) != "ssh":
+    if not argv or not is_ssh(argv[0]):
         raise UnknownCommand("not ssh")
     command = parse(argv)
     command.folder = folder
-    if os.path.basename(program) == "ssh" and os.access(program, os.X_OK):
+    if is_ssh(program) and os.access(program, os.X_OK):
         command.program = program
     for entry in environment:
         name, _, value = os.fsdecode(entry).partition("=")

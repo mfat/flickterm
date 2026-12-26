@@ -30,6 +30,7 @@ import dataclasses
 import errno as _errno
 import logging
 import os
+import re
 import stat as _stat
 import threading
 import time
@@ -1968,8 +1969,12 @@ class SFTPClient:
             next_level: List[Tuple[str, str]] = []
             listings = self.listdir_many([remote for remote, _local in level])
             for (remote_dir, local_dir), entries in zip(level, listings):
+                seen: Dict[str, str] = {}
                 for entry in entries:
                     name = _safe_name(entry.filename)
+                    if os.name == "nt" and seen.setdefault(name.lower(), name) != name:
+                        raise OSError(_errno.EEXIST, "Windows cannot store this name beside "
+                                      f"{seen[name.lower()]!r}: only the case differs", name)
                     remote = _join_remote(remote_dir, name)
                     local = os.path.join(local_dir, name)
                     if entry.is_symlink():
@@ -2016,8 +2021,10 @@ class SFTPClient:
         """Recursively upload the local directory *localpath* to *remotepath*.
 
         *remotepath* and missing subdirectories are created; existing remote
-        files are replaced. Each file keeps its local permission bits and
-        modification time. Small files are uploaded in pipelined batches,
+        files are replaced. Each file keeps its local permission bits (from
+        Windows, which has none, new files get ``rw-r--r--`` and replaced
+        ones keep theirs) and modification
+        time. Small files are uploaded in pipelined batches,
         each written to a temporary name and renamed into place (see
         :meth:`atomic_upload_many`); larger files are streamed with
         :meth:`put`. Symlinks to files are uploaded as regular files;
@@ -2048,6 +2055,14 @@ class SFTPClient:
                 if _stat.S_ISREG(info.st_mode):
                     files.append((local, _join_remote(remote_dir, name), info))
 
+        modes: Dict[str, int] = {}
+        if os.name == "nt" and files:
+            # What is replaced keeps its own, as a script that can be run.
+            targets = [remote for _local, remote, _info in files]
+            for remote, attr in zip(targets, self.stat_many(targets, missing_on_error=True)):
+                if attr is not None and attr.st_mode:
+                    modes[remote] = attr.st_mode & 0o7777
+
         self.makedirs(remotepath)
         for depth in sorted(levels):
             level = levels[depth]
@@ -2072,10 +2087,10 @@ class SFTPClient:
                     local_path=local,
                     remote_temp=_temp_name(remote),
                     remote_dst=remote,
-                    create_mode=info.st_mode & 0o7777,
+                    create_mode=modes.get(remote, _mode_of(info)),
                     # Set explicitly too: the server's umask applies to the
                     # create mode and may have stripped bits from it.
-                    existing_mode=info.st_mode & 0o7777,
+                    existing_mode=modes.get(remote, _mode_of(info)),
                     atime=int(info.st_atime),
                     mtime=int(info.st_mtime),
                 )
@@ -2095,7 +2110,7 @@ class SFTPClient:
             self.setstat(
                 remote,
                 proto.SFTPAttributes(
-                    st_mode=info.st_mode & 0o7777,
+                    st_mode=modes.get(remote, _mode_of(info)),
                     st_atime=int(info.st_atime),
                     st_mtime=int(info.st_mtime),
                 ),
@@ -2564,7 +2579,28 @@ def _safe_name(name: Optional[str]) -> str:
         raise proto.SFTPError(
             proto.FX_BAD_MESSAGE, f"server listed an unsafe file name: {name!r}"
         )
+    if os.name == "nt":
+        problem = windows_name_problem(name)
+        if problem:
+            raise OSError(_errno.EINVAL, problem, name)
     return name
+
+
+_WINDOWS_DEVICES = re.compile(
+    r"(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])\s*(?:\.|$)", re.I
+)
+
+
+def windows_name_problem(name: str) -> Optional[str]:
+    """Why Windows cannot store a file of this name, or ``None``.
+
+    Some of these it would take without an error, and lose the data: ``nul``
+    swallows it, ``a:b`` hides it in the file ``a``, and ``a.`` is ``a``.
+    """
+    if any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name) or name.endswith((".", " ")) \
+            or _WINDOWS_DEVICES.match(name):
+        return "Windows cannot store a file with this name"
+    return None
 
 
 def _join_remote(base: str, *parts: str) -> str:
@@ -2581,6 +2617,12 @@ def _join_remote(base: str, *parts: str) -> str:
         else:
             result += "/" + part
     return result
+
+
+def _mode_of(info: os.stat_result) -> int:
+    """A local file's permission bits. Python makes them up on Windows, as
+    writable by everyone."""
+    return 0o644 if os.name == "nt" else info.st_mode & 0o7777
 
 
 def _temp_name(remote: str) -> str:

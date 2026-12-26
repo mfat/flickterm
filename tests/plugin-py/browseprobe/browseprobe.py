@@ -46,6 +46,12 @@ class BrowseProbeAddin(GObject.Object, Flickterm.WindowAddin):
 
     def tick(self):
         name, met = self.condition
+        # The first frame can take GitHub's Macs half a minute, in which
+        # nothing else goes on: that time does not count.
+        now, before = time.monotonic(), getattr(self, "last", None)
+        self.last = now
+        if before is not None and now - before > 1:
+            self.deadline += now - before
         try:
             ok = bool(met())
             if not ok and time.monotonic() < self.deadline:

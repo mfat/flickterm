@@ -143,12 +143,14 @@ def from_command(
     *,
     env: Optional[Dict[str, str]] = None,
     timeout: Optional[float] = None,
+    cwd: Optional[str] = None,
 ) -> SFTPClient:
     """Spawn *argv* (which must speak the SFTP subsystem on stdin/stdout) and
     return a connected client. Use this when you need full control of the ssh
     command (custom flags, an ``sshpass`` wrapper for password auth, etc.).
 
     :param env: extra environment variables, merged over ``os.environ``.
+    :param cwd: the folder to start it in, for relative paths in *argv*.
     :param timeout: seconds allowed for login plus the SFTP handshake; the
         process is stopped and :class:`TimeoutError` raised if it takes longer.
         ``None`` (the default) waits indefinitely, which suits interactive
@@ -167,7 +169,10 @@ def from_command(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env={**os.environ, **(env or {})},
+        cwd=cwd,
         bufsize=0,
+        # No console window for ssh on Windows.
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
     # Drain stderr continuously so verbose ssh output can't fill the pipe buffer

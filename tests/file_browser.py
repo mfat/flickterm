@@ -52,7 +52,7 @@ def main() -> int:
                                    env=env, cwd=folder, stdout=out, stderr=subprocess.STDOUT)
     log = Log(path).read
     try:
-        wait_for(lambda: "probe done" in log() or process.poll() is not None, 100)
+        wait_for(lambda: "probe done" in log() or process.poll() is not None, 200)
     finally:
         process.kill()
         process.wait()

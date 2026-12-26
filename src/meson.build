@@ -120,6 +120,17 @@ flickterm_exe = executable('flickterm',
   install: true,
 )
 
+if host_machine.system() == 'windows'
+  # For the File Browser: what ssh asks for a password with.
+  flickterm_askpass = executable('flickterm-askpass', 'flickterm-askpass.c',
+    win_subsystem: 'windows',
+    c_args: ['-DUNICODE', '-D_UNICODE'],
+    link_args: ['-municode', '-static'],
+    dependencies: [meson.get_compiler('c').find_library('ws2_32'), meson.get_compiler('c').find_library('shell32')],
+    install: true,
+  )
+endif
+
 # The theme code alone, for tests/test-theme.c.
 flick_theme_lib = static_library('flick-theme', 'flick-theme.c', resources,
   dependencies: [gtk],

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """How the File Browser plugin reads ssh's command line. No display.
 
-    ssh_command.py path/to/plugins/filemanager
+    ssh_command.py path/to/plugins/filemanager [path/to/flickterm-askpass.exe]
 """
 import os
 import shlex
@@ -16,6 +16,8 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv.pop(1))
+ASKPASS = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".exe") else None
+NOTHING = "none"   # no settings, for ssh -F
 import sshcommand   # noqa: E402
 
 
@@ -63,11 +65,12 @@ class Parse(unittest.TestCase):
         self.assertEqual((argv, program), ([b"ssh", b"-p", b"22"], "/usr/bin/ssh"))
         self.assertIn(b"SSH_AUTH_SOCK=/a", environment)
 
-    @unittest.skipUnless(shutil.which("ssh") and sys.platform in ("linux", "darwin"), "needs ssh, on Linux or a Mac")
+    @unittest.skipUnless(shutil.which("ssh"), "needs ssh")
     def test_a_running_one(self):
         # It waits for the proxy: no server, and nothing is sent.
         with tempfile.TemporaryDirectory() as folder:
-            process = subprocess.Popen(["ssh", "-F", "/dev/null", "-p", "2222", "-o", "ProxyCommand=sleep 30", "me@host"],
+            wait = "ping -n 30 127.0.0.1" if os.name == "nt" else "sleep 30"
+            process = subprocess.Popen(["ssh", "-F", NOTHING, "-p", "2222", "-o", f"ProxyCommand={wait}", "me@host"],
                                        cwd=folder, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 deadline = time.monotonic() + 10
@@ -81,7 +84,8 @@ class Parse(unittest.TestCase):
                         time.sleep(0.02)
                 self.assertEqual((c.destination, c.user, c.port), ("me@host", "", 2222))
                 self.assertEqual(os.path.realpath(c.folder), os.path.realpath(folder))
-                self.assertEqual(os.path.basename(c.program), "ssh")
+                self.assertTrue(sshcommand.is_ssh(c.program), c.program)
+                self.assertEqual(c.login, ["-F", NOTHING, "-p", "2222", "-o", f"ProxyCommand={wait}"])
             finally:
                 process.kill()
                 process.wait()
@@ -90,12 +94,36 @@ class Parse(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ssh"), "needs ssh")
     def test_ssh_takes_the_commands(self):
-        c = parse("ssh -F /dev/null -p 2222 -4 -A -o User=me -L 1:a:2 host")
-        for argv in (c.files()[5:], c.terminal("/srv")):
+        c = parse(f"ssh -F {NOTHING} -p 2222 -4 -A -o User=me -L 1:a:2 host")
+        for argv in (c.files()[0 if os.name == "nt" else 5:], c.terminal("/srv")):
             out = subprocess.run([argv[0], "-G", *argv[1:]], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             for line in ("host host", "user me", "port 2222", "clearallforwardings yes"):
                 self.assertIn(line + "\n", out.stdout)
+
+    @unittest.skipUnless(ASKPASS, "Windows' own")
+    def test_the_password_program(self):
+        import mfatfm.askpass as askpass
+
+        asked = []
+
+        def answer(prompt, kind):
+            asked.append((prompt, kind))
+            return None if "refuse" in prompt else "p\u00e4ss \\\"w\u014drd"
+        server = askpass.AskpassServer(ASKPASS)
+        try:
+            env = {**os.environ, **server.register(answer)}
+            prompts = ["me@host's password: ", 'Code"&echo x>made&" %PATH% \\ \u00e9\nsecond line: ']
+            for prompt in prompts:
+                out = subprocess.run([ASKPASS, prompt], env=env, capture_output=True, timeout=20)
+                self.assertEqual((out.returncode, out.stdout.decode()), (0, "p\u00e4ss \\\"w\u014drd\n"))
+            self.assertEqual(asked, [(prompt, "secret") for prompt in prompts])
+            self.assertFalse(os.path.exists("made"))
+            for prompt, changes in (("refuse", {}), ("x", {"MFATFM_ASKPASS_TOKEN": "0" * 32}), ("x", {"MFATFM_ASKPASS_PORT": ""})):
+                out = subprocess.run([ASKPASS, prompt], env={**env, **changes}, capture_output=True, timeout=20)
+                self.assertEqual((out.returncode, out.stdout), (1, b""))
+        finally:
+            server.close()
 
 
 if __name__ == "__main__":

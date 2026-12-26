@@ -42,7 +42,8 @@ if gir.found() and get_option('plugins').allowed()
     symbol_prefix: 'flickterm',
     includes: ['Gtk-4.0'],
     header: 'flickterm-plugin.h',
-    extra_args: ['-DFLICKTERM_PLUGIN_COMPILATION'],
+    # Of its own: newer scanners refuse __GI_SCANNER__ in an #if.
+    extra_args: ['-DFLICKTERM_PLUGIN_COMPILATION', '-DFLICKTERM_GIR'],
     install: true,
     install_gir: get_option('plugin_sdk'),
     install_dir_typelib: private_libdir / 'girepository-1.0',

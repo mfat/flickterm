@@ -219,8 +219,8 @@ In a terminal connected with ssh:
 - It knows the first server only, if you go on from there to another. With ssh
   inside tmux or a script it opens the folder on this computer.
 
-On Windows it shows the files on this computer only, also in a terminal
-connected with ssh.
+On Windows, a file on a server whose name Windows cannot have, such as `a:b`,
+cannot be copied here, nor can a folder with one in it: the File Browser says so.
 
 In the Flatpak it sees only the folders you share with it. For any other it
 offers **Choose Folder…**: choose that folder, or one above it such as your

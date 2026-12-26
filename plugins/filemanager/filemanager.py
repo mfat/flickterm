@@ -2,8 +2,8 @@
 """mfatfm (https://github.com/mfat/mfatfm) at the active terminal's folder:
 in a tab, beside the terminal or under it. In a terminal that runs ssh, at the
 server, over a connection of its own that is started as that ssh was: not on
-Windows, nor in a Flatpak, which sees only the folders the user chooses. mfatfm
-and mfatsftp are copies, in this folder (scripts/update-mfatfm.py)."""
+in a Flatpak, which sees only the folders the user chooses. mfatfm and mfatsftp
+are copies, in this folder (scripts/update-mfatfm.py)."""
 
 import os
 import re
@@ -20,7 +20,7 @@ from gi.repository import Flickterm, GLib, GObject  # noqa: E402
 TITLE = "File Browser"
 ASK = "Flickterm could not tell how this terminal is connected."
 HERE = "These are the files on this computer, not the server's."
-FOLLOWS_SSH = os.name != "nt" and not os.path.exists("/.flatpak-info")
+FOLLOWS_SSH = not os.path.exists("/.flatpak-info")
 BUSY = "Files are still being copied, moved or deleted. Closing will stop that."
 PLACES = (
     # As Split Left and the others, which they come after under Split in the menus.
@@ -85,6 +85,16 @@ def target_of(ssh):
     return SftpTarget(host=host, user=user or ssh.user or None, port=ssh.port or None)
 
 
+def windows_askpass():
+    """What ssh asks for a password with, beside Flickterm's own program."""
+    import ctypes
+
+    name = ctypes.create_unicode_buffer(32768)
+    ctypes.windll.kernel32.GetModuleFileNameW(None, name, len(name))
+    path = os.path.join(os.path.dirname(name.value), "flickterm-askpass.exe")
+    return path if os.path.isfile(path) else None
+
+
 def view_class():
     """mfatfm's view, made to fit in here. Loaded at the first use: turning
     the plugin on must not slow down Flickterm's start."""
@@ -98,6 +108,10 @@ def view_class():
     import mfatsftp
     from mfatfm import FileManagerView, Location, Settings, SftpBackend, use_settings
 
+    if os.name == "nt":
+        from mfatfm.askpass import set_program
+
+        set_program(windows_askpass())
     settings = Settings(os.path.join(Flickterm.get_config_dir("filemanager"), "settings.json"))
     if settings.get("dual_pane") is None:
         settings.set("dual_pane", False)
@@ -148,7 +162,7 @@ def view_class():
                 return SftpBackend(target)
             ssh = self.ssh
             return Server(target, self.start, connector=lambda env: mfatsftp.from_command(
-                ssh.files(), env={**env, **ssh.environment}))
+                ssh.files(), env={**env, **ssh.environment}, cwd=ssh.files_folder()))
 
         def do_grab_focus(self):
             self.active_pane.focus_view()
@@ -162,8 +176,9 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
     def do_load(self, window):
         self.window, self.views = window, []
         self.ssh, self.waiting = (None, 0), 0
-        if FOLLOWS_SSH:
-            self.watch_program(["ssh"], "SSH", self.ssh_changed)
+        self.watching = False
+        if FOLLOWS_SSH and os.name != "nt":
+            self.watch()
         for name, title, place in PLACES:
             self.add_action(name, title, None, lambda *_, place=place: self.open(place))
             self.add_menu_item(Flickterm.Menu.SPLIT, title, name)
@@ -182,11 +197,27 @@ class FileManagerAddin(GObject.Object, Flickterm.WindowAddin):
             self.views.remove(view)
             view.shutdown()
 
+    def watch(self):
+        self.watching = True
+        self.watch_program(["ssh"], "SSH", self.ssh_changed)
+
     def ssh_changed(self, _addin, terminal, pid, _session):
         self.ssh = (terminal, pid)
 
     def open(self, place):
         terminal = Flickterm.window_get_active_terminal(self.window)
+        if FOLLOWS_SSH and not self.watching and terminal is not None:
+            # Windows: from the first use on, as it means to go through all
+            # processes time and again. What runs is told in a moment.
+            self.watch()
+
+            def told():
+                self.waiting = 0
+                self.open(place)
+                return GLib.SOURCE_REMOVE
+
+            self.waiting = GLib.timeout_add(500, told)
+            return
         # Not terminal_get_program() alone: it leaves out a program that the
         # terminal was opened with, such as a profile's.
         if terminal is not None and self.ssh[0] == terminal:

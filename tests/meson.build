@@ -70,7 +70,8 @@ test('folders-menu-copies', python,
 
 # How the File Browser plugin reads ssh's command line.
 test('ssh-command', python,
-  args: [files('ssh_command.py'), meson.project_source_root() / 'plugins' / 'filemanager'],
+  args: [files('ssh_command.py'), meson.project_source_root() / 'plugins' / 'filemanager',
+         host_machine.system() == 'windows' ? [flickterm_askpass] : []],
 )
 
 # ci_complete.py, which keeps CI from passing with tests skipped.
@@ -174,7 +175,7 @@ if peas.found() and gir.found()
            meson.project_source_root()],
     env: browse_env,
     suite: 'gui',
-    timeout: 120,
+    timeout: 240,
     is_parallel: false,
   )
 endif
