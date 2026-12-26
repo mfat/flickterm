@@ -17,10 +17,11 @@ from pathlib import Path
 
 import gi
 
+gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Flickterm", "1")
-from gi.repository import Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
+from gi.repository import Adw, Flickterm, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 
 WINDOWS = os.name == "nt"
@@ -28,6 +29,7 @@ WINDOWS = os.name == "nt"
 SANDBOX = os.path.exists("/.flatpak-info")
 STORE = Path(GLib.get_user_config_dir()) / "flickterm/plugins/folders/folders.json"
 MAX_RECENT = 15
+WIDTH = 344
 # A folder picked in a sandbox: .../doc/ID/its name[/below it].
 PORTAL = re.compile(r"(/run/user/\d+|/run/flatpak)/doc/(?P<id>[^/]+)/(?P<name>[^/]+)(?P<below>/.*)?$")
 # The path bar has rules for all buttons and entries in it: these say it all.
@@ -399,7 +401,7 @@ class FoldersMenu:
             provider.load_from_string(CSS)
             Gtk.StyleContext.add_provider_for_display(self.window.get_display(), provider,
                                                       Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=344)
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=WIDTH)
         self.box.add_css_class("folders-menu")
         self.search = Gtk.SearchEntry(placeholder_text="Search folders")
         self.search.update_property([Gtk.AccessibleProperty.LABEL], ["Search folders"])
@@ -458,7 +460,8 @@ class FoldersMenu:
         motion.connect("motion", lambda _c, x, y: self.on_motion(x, y))
         motion.connect("leave", lambda _: self.on_leave())
         self.box.add_controller(motion)
-        self.popover.set_child(self.box)
+        # As wide with long paths, which are shortened.
+        self.popover.set_child(Adw.Clamp(child=self.box, maximum_size=WIDTH, tightening_threshold=WIDTH))
 
     # What is listed.
 
@@ -522,6 +525,7 @@ class FoldersMenu:
         added = key(self.current) in starred
         self.here_name.set_label(title_of(self.current))
         self.here_path.set_label(shown(place_of(self.current)))
+        self.here.set_tooltip_text(shown(self.current))
         self.here_icon.set_from_icon_name("starred-symbolic" if added else "non-starred-symbolic")
         self.here_label.set_label("Added" if added else "Add")
         title = "Remove from Favorites" if added else "Add to Favorites"

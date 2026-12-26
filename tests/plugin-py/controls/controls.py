@@ -460,6 +460,13 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         folders.change_folders(lambda now: now.update(favorites=[], recent=[]))
         menu.popup()
         yield "none at all is said, too", lambda: find(popover, Gtk.Label, label="No folders yet")
+        menu.popdown()
+        yield "(closed, to list long ones)", self.in_terminal
+        long = "/nowhere" + "/a rather long name for a folder" * 6
+        folders.change_folders(lambda now: now.update(favorites=[long, "/usr"], recent=[long + "/more"]))
+        menu.popup()
+        yield "long paths make it no wider", lambda: rows() == [long, "/usr", long + "/more"] \
+            and listed()[0].get_width() == theirs.box.get_width() == folders.WIDTH
         folders.change_folders(lambda now: now.update(favorites=kept, recent=[]))
 
     def run_fullscreen(self, snippets, buttons):
