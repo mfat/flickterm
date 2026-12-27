@@ -100,6 +100,8 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
   the command
 - Vim Controls: also work when Vim keeps its settings in the .config folder
 - macOS: images and icons load again in all their formats
+- AppImage for ARM: the tab bar and other parts of the window are there
+  again
 
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.11-1
 - Help > Share Diagnostic Info: what helps to find a problem, to copy,

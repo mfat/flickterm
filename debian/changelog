@@ -10,6 +10,8 @@ flickterm (0.1.12) unstable; urgency=medium
     the command.
   * Vim Controls: also work when Vim keeps its settings in the .config folder.
   * macOS: images and icons load again in all their formats.
+  * AppImage for ARM: the tab bar and other parts of the window are there
+    again.
 
  -- Mehdi <mah.fat@gmail.com>  Sun, 27 Dec 2026 14:34:43 +0330
 
