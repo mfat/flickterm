@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.11
+Version:        0.1.12
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,18 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Sun Dec 27 2026 Mehdi <mah.fat@gmail.com> - 0.1.12-1
+- A plugin that crashes or freezes flickterm at the start no longer locks
+  you out: the next start is without plugins, and says so
+- A plugin that has an error is named in the window, with a button that
+  turns it off
+- Path Bar, Folders: a folder whose disk does not answer no longer freezes
+  flickterm
+- Broadcast: a terminal where a program was started meanwhile does not get
+  the command
+- Vim Controls: also work when Vim keeps its settings in the .config folder
+- macOS: images and icons load again in all their formats
+
 * Sat Dec 26 2026 Mehdi <mah.fat@gmail.com> - 0.1.11-1
 - Help > Share Diagnostic Info: what helps to find a problem, to copy,
   save or report
