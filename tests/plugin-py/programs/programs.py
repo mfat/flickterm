@@ -127,7 +127,8 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         return None
 
     def vim_menu(self, shell, send):
-        """The commands only the menu has. Vim writes what it is doing to a file."""
+        """The commands only the menu has. Vim writes what it is doing to a file,
+        put in place whole: one read while it is written would be empty."""
         home = Path(os.environ["HOME"])
         one, two, seen = home / "one", home / "two", home / "seen"
         one.write_text("cat\ndog\ncat\n")
@@ -135,7 +136,8 @@ class Programs(GObject.Object, Flickterm.WindowAddin):
         with (home / ".vimrc").open("a") as vimrc:
             vimrc.write('''
 func Seen(timer)
-  call writefile([join([expand('%:t'), line('.'), winnr('$'), winnr(), mode(), v:hlsearch])], $HOME .. '/seen')
+  call writefile([join([expand('%:t'), line('.'), winnr('$'), winnr(), mode(), v:hlsearch])], $HOME .. '/seen.new')
+  call rename($HOME .. '/seen.new', $HOME .. '/seen')
 endfunc
 call timer_start(50, 'Seen', {'repeat': -1})
 ''')
