@@ -67,12 +67,42 @@ mapfile -t elves < <(find "$APPDIR/usr/bin" "$APPDIR/usr/lib" -type f \( -name '
 bundle "${elves[@]}"
 
 log "RUNPATHs"
-set_rpath() { patchelf --set-rpath "$1" "$2"; }
-set_rpath '$ORIGIN/../lib/flickterm:$ORIGIN/../lib' "$APPDIR/usr/bin/flickterm"
+# To make room for the path, patchelf moves the first sections of a file to its
+# end, and only knows how to do that to the dynamic linker's own. Where the
+# first one is data (.gresource.adw in libadwaita on aarch64), the code goes on
+# looking in the old place, and the library's resources are gone.
+contents() { # ELF: where the code and data that it finds by address are
+  readelf -SW "$1" | sed 's/^ *\[ *[0-9]*\] *//' \
+    | awk '$2 == "PROGBITS" && $3 !~ /^0+$/ && $1 != ".interp" {print $1, $3}' | sort
+}
+PATCHED=$BUILD/patched
+patch_elf() { # ELF PATCHELF-OPTION...: fails, and leaves the file, if that would break it
+  local elf=$1
+  shift
+  cp "$elf" "$PATCHED"
+  patchelf "$@" "$PATCHED"
+  [[ $(contents "$elf") == "$(contents "$PATCHED")" ]] || return 1
+  cat "$PATCHED" > "$elf"
+}
+as_is=()
+set_rpath() { # PATH ELF
+  patch_elf "$2" --set-rpath "$1" || as_is+=("$2")
+}
 for f in "$APPDIR"/usr/lib/*.so*; do set_rpath '$ORIGIN' "$f"; done
 for f in "$APPDIR"/usr/lib/flickterm/*.so*; do set_rpath '$ORIGIN:$ORIGIN/..' "$f"; done
 for f in "$APPDIR"/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.so; do set_rpath '$ORIGIN/../../..' "$f"; done
 for f in "$APPDIR"/usr/lib/gio/modules/*.so; do set_rpath '$ORIGIN/../..' "$f"; done
+# A library left without a path gets the bundled ones it needs from flickterm:
+# what the program itself links to is loaded before, and used for it too.
+program=(--set-rpath '$ORIGIN/../lib/flickterm:$ORIGIN/../lib')
+for f in ${as_is[@]+"${as_is[@]}"}; do
+  echo "left as it is: ${f#"$APPDIR"/}"
+  while read -r name; do
+    [[ ! -e $APPDIR/usr/lib/$name ]] || program+=(--add-needed "$name")
+  done < <(patchelf --print-needed "$f" | grep -vxFf <(patchelf --print-needed "$APPDIR/usr/bin/flickterm"))
+done
+patch_elf "$APPDIR/usr/bin/flickterm" "${program[@]}" || { echo "patchelf breaks flickterm" >&2; exit 1; }
+rm -f "$PATCHED"
 
 log "data"
 # The loaders' cache, with the mount point filled in by AppRun.

@@ -239,8 +239,11 @@ jobs:
           # It starts, and a terminal runs a command with the user's environment.
           OUT=$RUNNER_TEMP/ran
           timeout 60 xvfb-run -a dbus-run-session -- "$IMAGE" --gapplication-app-id=io.github.mfat.flickterm.AppImageCheck \
-            -e sh -c "env > $OUT" || true
+            -e sh -c "env > $OUT" > started.txt 2>&1 || true
+          cat started.txt
           test -s "$OUT"
+          # Such as a library in the bundle that lost its resources.
+          packaging/ci/check-text.sh forbid "CRITICAL" started.txt
           packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
           # A Python plugin, on the system's Python.
