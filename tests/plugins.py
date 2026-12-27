@@ -33,7 +33,7 @@ def main() -> int:
         shutil.copy(os.path.join(hello_dir, name), os.path.join(plugins, "hello"))
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
-               XDG_DATA_HOME=os.path.join(home, "data"), G_MESSAGES_DEBUG="flickterm")
+               XDG_DATA_HOME=os.path.join(home, "data"), XDG_STATE_HOME=os.path.join(home, "state"), G_MESSAGES_DEBUG="flickterm")
     app = f"io.github.mfat.flickterm.Plugins{os.getpid()}"
     log_path = os.path.join(home, "log")
     failures = []

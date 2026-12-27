@@ -1,0 +1,6 @@
+[Plugin]
+Module=crashing
+Loader=python
+Name=Crashing
+Description=Takes flickterm down as it is loaded, for a test.
+X-Flickterm-Api=1

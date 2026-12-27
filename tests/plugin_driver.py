@@ -32,6 +32,9 @@ class Driver:
                         XDG_CONFIG_HOME=os.path.join(self.home, "config"),
                         XDG_CACHE_HOME=os.path.join(self.home, "cache"), XDG_DATA_HOME=os.path.join(self.home, "data"),
                         G_MESSAGES_DEBUG="flickterm", FLICKTERM_NOTIFY_LOG="1", **extra)
+        # Its own, as flickterm notes there whether its plugins let it start.
+        if "XDG_STATE_HOME" not in extra:
+            self.env["XDG_STATE_HOME"] = os.path.join(self.home, "state")
         self.log_path = os.path.join(self.home, "log")
         self.says = Log(self.log_path)
         self.failures: list[str] = []

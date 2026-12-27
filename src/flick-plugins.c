@@ -5,6 +5,7 @@
 #include "flick-plugin-host.h"
 #include "flick-program.h"
 #include "flick-plugins.h"
+#include "flick-plugins-guard.h"
 #include "flick-window.h"
 
 #ifdef HAVE_PLUGINS
@@ -31,6 +32,34 @@ typedef struct {
 } Addins;
 
 #define DIRECTORY_CHECK_MS 300
+#define SETTLE_SECONDS 5
+
+/* The plugins that are on are not loaded, as flickterm did not get through
+ * that the last time; until the user says so, or changes which are on. */
+static gboolean paused;
+static gulong paused_changed;
+static guint settling;
+
+static void pause_notice (FlickApplication *app, FlickWindow *window);
+
+static gboolean
+on_settled (gpointer data)
+{
+  settling = 0;
+  flick_plugins_guard_end ();
+  g_debug ("plugins: settled");
+  return G_SOURCE_REMOVE;
+}
+
+/* Plugins are being loaded, and then have a while to show that they work: a
+ * crash can also come from what they do first. */
+static void
+loading (void)
+{
+  flick_plugins_guard_begin ();
+  g_clear_handle_id (&settling, g_source_remove);
+  settling = g_timeout_add_seconds (SETTLE_SECONDS, on_settled, NULL);
+}
 
 static void on_panes_changed (Addins *addins);
 
@@ -298,6 +327,14 @@ flick_plugins_attach (FlickWindow *window)
 
   if (engine == NULL || g_object_get_data (G_OBJECT (window), "flick-addins") != NULL)
     return;
+  if (paused)
+    pause_notice (FLICK_APPLICATION (gtk_window_get_application (GTK_WINDOW (window))), window);
+  else
+    {
+      g_auto (GStrv) loaded = peas_engine_dup_loaded_plugins (engine);
+      if (loaded[0] != NULL)
+        loading ();
+    }
   addins = g_new0 (Addins, 1);
   addins->window = window;
   addins->terminals = g_ptr_array_new_with_free_func (g_object_unref);
@@ -356,6 +393,8 @@ on_shutdown (GApplication *app, gpointer data)
 {
   g_autoptr (PeasExtensionSet) set = g_steal_pointer (&app_addins);
 
+  g_clear_handle_id (&settling, g_source_remove);
+  flick_plugins_guard_end ();   /* it ends as it should */
   if (set == NULL)
     return;
   g_signal_handlers_disconnect_by_data (set, app);
@@ -409,9 +448,17 @@ notice_over (gpointer data)
   return G_SOURCE_REMOVE;
 }
 
+static void resume (FlickApplication *app);
+
 static void
-on_turn_off (AdwBanner *banner, FlickApplication *app)
+on_banner_button (AdwBanner *banner, FlickApplication *app)
 {
+  if (paused)
+    {
+      resume (app);
+      return;
+    }
+
   g_autofree char *module = g_strdup (g_object_get_data (G_OBJECT (banner), "flick-module"));
 
   /* Turned off, its notice goes: on_unload_plugin(). */
@@ -424,13 +471,61 @@ on_turn_off (AdwBanner *banner, FlickApplication *app)
 }
 
 static void
+banner_connect (FlickApplication *app, AdwBanner *banner)
+{
+  if (g_object_get_data (G_OBJECT (banner), "flick-connected") != NULL)
+    return;
+  g_object_set_data (G_OBJECT (banner), "flick-connected", banner);
+  g_signal_connect_object (banner, "button-clicked", G_CALLBACK (on_banner_button), app, 0);
+}
+
+/* In each window, for as long as it is so. */
+static void
+pause_notice (FlickApplication *app, FlickWindow *window)
+{
+  AdwBanner *banner = flick_window_get_banner (window);
+
+  banner_connect (app, banner);
+  adw_banner_set_title (banner, _("Plugins are off because Flickterm did not start properly last time"));
+  adw_banner_set_button_label (banner, _("Turn On"));
+  adw_banner_set_revealed (banner, TRUE);
+}
+
+/* Load the plugins that are on, and follow the setting from now on. */
+static void
+follow_setting (GSettings *settings)
+{
+  g_auto (GStrv) enabled = g_settings_get_strv (settings, "enabled-plugins");
+
+  if (enabled[0] != NULL)
+    loading ();
+  g_settings_bind (settings, "enabled-plugins", engine, "loaded-plugins", G_SETTINGS_BIND_DEFAULT);
+}
+
+static void
+resume (FlickApplication *app)
+{
+  GSettings *settings = flick_application_get_settings (app);
+
+  if (!paused)
+    return;
+  paused = FALSE;
+  g_clear_signal_handler (&paused_changed, settings);
+  for (GList *l = gtk_application_get_windows (GTK_APPLICATION (app)); l != NULL; l = l->next)
+    if (FLICK_IS_WINDOW (l->data))
+      adw_banner_set_revealed (flick_window_get_banner (l->data), FALSE);
+  g_debug ("plugins: on again");
+  flick_plugins_guard_reset ();
+  follow_setting (settings);
+}
+
+static void
 notice_show (FlickApplication *app, AdwBanner *banner, const char *module, const char *title)
 {
   static guint serials;
   Notice *notice = g_new0 (Notice, 1);
 
-  if (g_object_get_data (G_OBJECT (banner), "flick-notice") == NULL)
-    g_signal_connect_object (banner, "button-clicked", G_CALLBACK (on_turn_off), app, 0);
+  banner_connect (app, banner);
   notice->banner = g_object_ref (banner);
   notice->serial = ++serials;
   g_object_set_data (G_OBJECT (banner), "flick-notice", GUINT_TO_POINTER (notice->serial));
@@ -587,7 +682,20 @@ flick_plugins_start (FlickApplication *app,
       g_settings_set_strv (settings, "enabled-plugins", initial);
     }
   if (settings != NULL)
-    g_settings_bind (settings, "enabled-plugins", engine, "loaded-plugins", G_SETTINGS_BIND_DEFAULT);
+    {
+      gboolean any = defaults || enabled[0] != NULL;
+
+      if (!any)
+        flick_plugins_guard_reset ();
+      paused = any && flick_plugins_guard_tripped ();
+      if (paused)
+        {
+          g_message ("plugins: not loaded, as flickterm did not get through that the last time");
+          paused_changed = g_signal_connect_swapped (settings, "changed::enabled-plugins", G_CALLBACK (resume), app);
+        }
+      else
+        follow_setting (settings);
+    }
 
   for (GList *l = gtk_application_get_windows (GTK_APPLICATION (app)); l != NULL; l = l->next)
     if (FLICK_IS_WINDOW (l->data))
@@ -614,6 +722,14 @@ flick_plugins_set_enabled (FlickApplication *app,
   info = peas_engine_get_plugin_info (engine, module);
   if (info == NULL)
     return FALSE;
+  if (paused)
+    {
+      /* All show as off: from here on they are, but for this one. */
+      g_settings_set_strv (flick_application_get_settings (app), "enabled-plugins", (const char *[]) { NULL });
+      resume (app);
+    }
+  if (enabled)
+    loading ();
   if (enabled ? peas_engine_load_plugin (engine, info) : peas_engine_unload_plugin (engine, info))
     return TRUE;
   peas_plugin_info_is_available (info, &error);

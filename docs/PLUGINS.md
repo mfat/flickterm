@@ -167,7 +167,9 @@ Plugins run inside Flickterm, on GTK's main thread:
 - Slow work in a plugin freezes every window. Use asynchronous GIO calls,
   `Gio.Subprocess` or a thread, and touch widgets only from the main thread
   (`GLib.idle_add`).
-- A crash in a C plugin ends Flickterm. An exception in Python is printed,
+- A crash in a C plugin ends Flickterm. If that is while plugins are loaded in
+  a window, or up to 5 seconds later, the next start leaves all plugins off
+  until the user turns them on. An exception in Python is printed,
   and Flickterm goes on. It also tells the user, once for a plugin: a line
   above the terminals with the plugin's name and a button that turns it off.
   That covers exceptions nothing catches, in callbacks, timers and threads;

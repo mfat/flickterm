@@ -182,6 +182,11 @@ update this file when one is made.
   small module of Flickterm's own, loaded with the plugins' `Flickterm`
   module, hears of exceptions that nothing catches and finds the plugin by
   the folder of the failing code. A crash in a C plugin still ends Flickterm.
+  **After a crash or a freeze while plugins load**, or in the 5 seconds after,
+  the next start leaves them all off, with a banner that turns them on again:
+  else a bad plugin would keep the user from Preferences, where it is turned
+  off. All, as the one at fault cannot always be told. The setting stays as it
+  is until the user changes it.
 - **Program controls** (plugin API 4) follow the foreground job in the
   active pane. The header menu and a scrollable bottom bar share actions
   with the palette. Users can hide either or both. Only the header menu shows

@@ -286,6 +286,15 @@ if peas.found() and host_machine.system() == 'linux'
     timeout: 120,
     is_parallel: false,
   )
+  # One that crashes or freezes flickterm as it is loaded.
+  test('plugin-crash', python,
+    args: [files('plugin_crash.py'), flickterm_exe, meson.project_build_root() / 'data',
+           meson.project_source_root()],
+    env: plugins_env,
+    suite: 'gui',
+    timeout: 180,
+    is_parallel: false,
+  )
   # The path bar, with the Folders plugin and without.
   foreach part : ['alone', 'folders']
     test('path-bar-' + part, python,

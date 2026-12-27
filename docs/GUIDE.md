@@ -260,6 +260,11 @@ If a plugin runs into a problem, Flickterm says so above the terminals, with
 a button to turn that plugin off. Your terminals are not affected. It says it
 once for a plugin, and again only after the plugin was off.
 
+If Flickterm crashes or freezes while it starts its plugins, or in the first
+seconds after, the next start leaves them all off and says so. Your terminals
+work as usual. **Turn On** starts them again. To find the one at fault, turn them on
+one by one in Preferences > Plugins instead.
+
 To make one, see [Writing plugins](PLUGINS.md).
 
 ### Program controls
