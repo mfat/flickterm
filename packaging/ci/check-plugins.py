@@ -70,7 +70,9 @@ def main() -> int:
         file.write(f"[io/github/mfat/flickterm]\nenabled-plugins={enabled!r}\n")
     result, log = os.path.join(home, "result"), os.path.join(home, "log")
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", XDG_DATA_HOME=os.path.join(home, "data"),
-               XDG_CONFIG_HOME=os.path.join(home, "config"), FLICKTERM_CHECK_RESULT=result, G_MESSAGES_DEBUG="flickterm")
+               XDG_CONFIG_HOME=os.path.join(home, "config"), FLICKTERM_CHECK_RESULT=result, G_MESSAGES_DEBUG="flickterm",
+               # Not that of a flickterm killed before: the next one starts without plugins.
+               XDG_STATE_HOME=os.path.join(home, "state"))
     program = options.program[1:] if options.program[:1] == ["--"] else options.program
     with open(log, "wb") as out:
         process = subprocess.Popen([*program, "--new-process"], env=env, stdout=out, stderr=out)
