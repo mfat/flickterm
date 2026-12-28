@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.15
+Version:        0.1.16
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,7 +89,7 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
-* Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.15-1
+* Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.16-1
 - A link that goes on over several lines opens whole, from any of them
 - Shift+click extends the selection; a double click on a link selects all
   of it
@@ -98,6 +98,7 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
   from another terminal, and hear of a dark or light theme
 - A half-typed accent no longer waits while you use another window
 - Ghostty's core 1.1.0, with its fixes for crashes and resizing
+- The diagnostic info notes a freeze also on a busy computer
 
 * Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.14-1
 - Links are safer: a file that can run is shown in its folder instead of
