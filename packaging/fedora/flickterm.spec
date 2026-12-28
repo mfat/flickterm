@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.12
+Version:        0.1.13
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,10 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.13-1
+- The terminal's menu and the main menu close when you click elsewhere,
+  also after one of their submenus was open
+
 * Sun Dec 27 2026 Mehdi <mah.fat@gmail.com> - 0.1.12-1
 - A plugin that crashes or freezes flickterm at the start no longer locks
   you out: the next start is without plugins, and says so
