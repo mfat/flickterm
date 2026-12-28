@@ -177,6 +177,11 @@ def links(test: Test) -> None:
         test.check(f"row {row + 1} of a wrapped address opens all of it",
                    wait_for(lambda: test.opens()[count:] == [long]))
         test.settled()
+    test.point(1)
+    xdo("click", "--repeat", "2", "--delay", "60", "1")
+    test.check("a double click selects all of it", wait_for(lambda: subprocess.run(
+        ["xclip", "-o", "-selection", "primary"], capture_output=True, text=True, timeout=10).stdout == long))
+    test.settled()
     count = len(test.opens())
     test.ctrl_click(5)
     test.check("the second row of a file's name opens the file",

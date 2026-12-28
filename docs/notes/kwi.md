@@ -53,6 +53,7 @@ Found with them, fixed and tested:
 - A wrapped address or file name is a link as a whole (`terminalinputtest`:
   clippedLinks, linkSelectionAcrossViewport).
 - Shift+click extends the selection (shiftClick...).
+- A double click selects all of an address (linkSelection).
 - `COLUMNS`, `LINES` and `TERMCAP` of the terminal flickterm was started from
   do not reach its shells (`ptyprocesstest`: terminalEnvironmentPolicy).
 - The question about a paste writes out characters that turn the direction of
@@ -72,8 +73,6 @@ of a last long output (drainsOutputBeforeExit).
 
 Not taken:
 
-- A double click selects a whole address (linkSelection). Here it still
-  selects the part between punctuation. Worth having.
 - Names of files without a folder, as `ls` prints them (`terminallinkstest`).
   Ghostty's cases say that `baz.txt` alone is no link.
 - Programs that ask for Shift+clicks (XTSHIFTESCAPE, mouseShiftCapture):

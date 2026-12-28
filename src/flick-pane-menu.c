@@ -403,6 +403,17 @@ on_click (GtkGestureClick *click, int n_press, double x, double y, Menu *menu)
     open_uri (menu, uri);
 }
 
+/* A double click on a link selects all of it. */
+static gboolean
+on_select_word (GtkGhosttyTerminal *terminal, double x, double y, Menu *menu)
+{
+  Place place;
+  gboolean is_file;
+  g_autofree char *uri = link_at (menu, x, y, &place, &is_file);
+
+  return uri != NULL && gtk_ghostty_terminal_select_rows (terminal, y, place.before, place.start, place.rows, place.end);
+}
+
 /* The menu. */
 
 static void
@@ -541,6 +552,7 @@ flick_pane_menu_attach (GtkWidget *pane, GtkGhosttyTerminal *terminal)
 
   gtk_ghostty_terminal_set_context_menu_model (terminal, placeholder);
   g_signal_connect (terminal, "setup-context-menu", G_CALLBACK (on_setup_context_menu), menu);
+  g_signal_connect (terminal, "select-word", G_CALLBACK (on_select_word), menu);
 
   motion = gtk_event_controller_motion_new ();
   g_signal_connect (motion, "motion", G_CALLBACK (on_motion), menu);

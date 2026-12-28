@@ -156,6 +156,8 @@ struct _GtkGhosttyTerminal
   guint hover_start, hover_end;   /* columns, end exclusive; the end in the last row */
   guint hover_rows;               /* how many it goes on for, wrapped */
   gboolean gesture_selection;     /* the selection is the mouse's, so Shift+click extends it */
+  gboolean own_word;              /* the application chose what a double click selected: */
+  GhosttyPointCoordinate word_start, word_end;   /* on the screen, history included */
   gboolean wheel_reported;        /* where the remainders of scrolling were meant for */
   gboolean dark;                  /* what programs were last told of the background */
 
@@ -220,6 +222,7 @@ enum
 {
   SIGNAL_INPUT,
   SIGNAL_REPLY,
+  SIGNAL_SELECT_WORD,
   SIGNAL_SIZE_CHANGED,
   SIGNAL_BELL,
   SIGNAL_CONTENTS_CHANGED,
@@ -773,6 +776,7 @@ apply_grid_size (GtkGhosttyTerminal *self, guint columns, guint n_rows)
   ghostty_terminal_resize (self->terminal, columns, n_rows,
                            MAX (1, self->cell_width), MAX (1, self->cell_height));
   self->hover_row = -1;  /* reflow moved the text it was on */
+  self->own_word = FALSE;
   g_ptr_array_set_size (self->row_cache, 0);
   flush_effects (self);
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_COLUMNS]);
@@ -2943,6 +2947,7 @@ on_selection_check (gpointer data)
 static void
 before_output (GtkGhosttyTerminal *self)
 {
+  self->own_word = FALSE;   /* rows can leave the history: its place is no longer sure */
   if (self->selected_before == NULL && !self->selecting)
     self->selected_before = selected_text (self);
 }
@@ -3032,6 +3037,8 @@ gesture_geometry (GtkGhosttyTerminal *self)
 
 static void stop_autoscroll (GtkGhosttyTerminal *self);
 
+static void keep_own_word (GtkGhosttyTerminal *self, GhosttySelection *selection);
+
 static gboolean
 autoscroll_tick (gpointer data)
 {
@@ -3054,6 +3061,7 @@ autoscroll_tick (gpointer data)
       self->autoscroll_id = 0;  /* the gesture cancelled itself */
       return G_SOURCE_REMOVE;
     }
+  keep_own_word (self, &selection);
   set_selection (self, &selection);
   update_adjustment (self);
   return G_SOURCE_CONTINUE;
@@ -3155,6 +3163,38 @@ set_rectangle (GhosttySelectionGestureEvent event, GdkModifierType state)
   ghostty_selection_gesture_event_set (event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_RECTANGLE, &rectangle);
 }
 
+static gboolean
+is_before (GhosttyPointCoordinate a, GhosttyPointCoordinate b)
+{
+  return a.y < b.y || (a.y == b.y && a.x < b.x);
+}
+
+static gboolean
+screen_ref (GtkGhosttyTerminal *self, GhosttyPointCoordinate where, GhosttyGridRef *ref)
+{
+  GhosttyPoint point = { GHOSTTY_POINT_TAG_SCREEN };
+  point.value.coordinate = where;
+  return ghostty_terminal_grid_ref (self->terminal, point, ref) == GHOSTTY_SUCCESS;
+}
+
+/* The word the application chose stays whole while words are added to it. */
+static void
+keep_own_word (GtkGhosttyTerminal *self, GhosttySelection *selection)
+{
+  GhosttyPointCoordinate start = { 0 }, end = { 0 };
+
+  if (!self->own_word || selection->rectangle
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection->start, GHOSTTY_POINT_TAG_SCREEN, &start)
+           != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection->end, GHOSTTY_POINT_TAG_SCREEN, &end)
+           != GHOSTTY_SUCCESS)
+    return;
+  if (is_before (self->word_start, start))
+    screen_ref (self, self->word_start, &selection->start);
+  if (is_before (end, self->word_end))
+    screen_ref (self, self->word_end, &selection->end);
+}
+
 static void
 drag_selection (GtkGhosttyTerminal *self, double x, double y, GdkModifierType state)
 {
@@ -3173,7 +3213,10 @@ drag_selection (GtkGhosttyTerminal *self, double x, double y, GdkModifierType st
   set_rectangle (self->gesture_tick, state);   /* scrolling on by itself, as last dragged */
   if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_drag, &selection)
       == GHOSTTY_SUCCESS)
-    set_selection (self, &selection);
+    {
+      keep_own_word (self, &selection);
+      set_selection (self, &selection);
+    }
   ghostty_selection_gesture_get (self->gesture, self->terminal, GHOSTTY_SELECTION_GESTURE_DATA_AUTOSCROLL,
                                  &autoscroll);
   if (autoscroll != GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE && self->autoscroll_id == 0)
@@ -3280,9 +3323,26 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
       /* A single press only anchors; double and triple clicks select word and line. */
       if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_press, &selection)
           == GHOSTTY_SUCCESS)
-        set_selection (self, &selection);
+        {
+          GhosttySelectionGestureBehavior behavior = GHOSTTY_SELECTION_GESTURE_BEHAVIOR_CELL;
+          gboolean handled = FALSE;
+          self->own_word = FALSE;
+          ghostty_selection_gesture_get (self->gesture, self->terminal, GHOSTTY_SELECTION_GESTURE_DATA_BEHAVIOR, &behavior);
+          if (behavior == GHOSTTY_SELECTION_GESTURE_BEHAVIOR_WORD)
+            g_signal_emit (self, signals[SIGNAL_SELECT_WORD], 0, widget_x, widget_y, &handled);
+          if (!handled)
+            set_selection (self, &selection);
+          else if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS)
+            self->own_word = ghostty_terminal_point_from_grid_ref (self->terminal, &selection.start,
+                                                                   GHOSTTY_POINT_TAG_SCREEN, &self->word_start) == GHOSTTY_SUCCESS
+                             && ghostty_terminal_point_from_grid_ref (self->terminal, &selection.end,
+                                                                      GHOSTTY_POINT_TAG_SCREEN, &self->word_end) == GHOSTTY_SUCCESS;
+        }
       else
-        set_selection (self, NULL);
+        {
+          self->own_word = FALSE;
+          set_selection (self, NULL);
+        }
     }
   else if (button == GDK_BUTTON_MIDDLE)
     paste_from (self, gtk_widget_get_primary_clipboard (GTK_WIDGET (self)));
@@ -4285,6 +4345,50 @@ gtk_ghostty_terminal_set_hovered_link_rows (GtkGhosttyTerminal *self, double y, 
   self->hover_start = start_column;
   self->hover_end = end_column;
   gtk_widget_queue_draw (GTK_WIDGET (self));
+}
+
+/**
+ * gtk_ghostty_terminal_select_rows:
+ * @self: the terminal
+ * @y: widget y of a point in the text
+ * @rows_before: how many rows above that point the text begins
+ * @start_column: its first column there
+ * @rows: how many rows it takes, at least 1
+ * @end_column: the column after its last one, in the last row
+ *
+ * Selects text by its place, which is given as to [method@GtkGhostty.Terminal.set_hovered_link_rows].
+ *
+ * Returns: `FALSE` if there is no such place, and nothing changed
+ *
+ * Since: 0.13.0
+ */
+gboolean
+gtk_ghostty_terminal_select_rows (GtkGhosttyTerminal *self, double y, guint rows_before, guint start_column,
+                                  guint rows, guint end_column)
+{
+  GhosttyTerminalScrollbar bar = { 0 };
+  GhosttyPoint from = { GHOSTTY_POINT_TAG_SCREEN }, to = { GHOSTTY_POINT_TAG_SCREEN };
+  GhosttySelection selection = { 0 };
+  guint column, row;
+  gint64 first;
+
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  viewport_cell (self, 0, y - self->padding_y, &column, &row);
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
+    bar.offset = 0;
+  first = (gint64) bar.offset + row - rows_before;
+  if (rows == 0 || first < 0 || start_column >= self->columns || end_column == 0 || end_column > self->columns
+      || (rows == 1 && end_column <= start_column))
+    return FALSE;
+  from.value.coordinate.x = (uint16_t) start_column;
+  from.value.coordinate.y = (uint32_t) first;
+  to.value.coordinate.x = (uint16_t) (end_column - 1);
+  to.value.coordinate.y = (uint32_t) (first + rows - 1);
+  if (ghostty_terminal_grid_ref (self->terminal, from, &selection.start) != GHOSTTY_SUCCESS
+      || ghostty_terminal_grid_ref (self->terminal, to, &selection.end) != GHOSTTY_SUCCESS)
+    return FALSE;
+  set_selection (self, &selection);
+  return TRUE;
 }
 
 /**
@@ -5959,6 +6063,24 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
                                                G_SIGNAL_RUN_LAST, 0,
                                                g_signal_accumulator_true_handled, NULL, NULL,
                                                G_TYPE_BOOLEAN, 1, G_TYPE_STRING);
+
+  /**
+   * GtkGhosttyTerminal::select-word:
+   * @self: the terminal
+   * @x: widget x of the pointer
+   * @y: widget y of the pointer
+   *
+   * A double click is about to select the word under the pointer. An application that knows better what
+   * belongs together there, a link for example, selects it with [method@GtkGhostty.Terminal.select_rows]
+   * and returns `TRUE`.
+   *
+   * Returns: `TRUE` if the application selected something itself
+   *
+   * Since: 0.13.0
+   */
+  signals[SIGNAL_SELECT_WORD] = g_signal_new ("select-word", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST, 0,
+                                              g_signal_accumulator_true_handled, NULL, NULL,
+                                              G_TYPE_BOOLEAN, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
 
   /* Process-wide: PNG images for every terminal. */
   ghostty_sys_set (GHOSTTY_SYS_OPT_DECODE_PNG, (const void *) decode_png);

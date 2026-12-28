@@ -297,6 +297,13 @@ void        gtk_ghostty_terminal_set_hovered_link_rows (GtkGhosttyTerminal      
                                                      guint                       rows,
                                                      guint                       end_column);
 GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_select_rows        (GtkGhosttyTerminal         *self,
+                                                     double                      y,
+                                                     guint                       rows_before,
+                                                     guint                       start_column,
+                                                     guint                       rows,
+                                                     guint                       end_column);
+GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal         *self);
 
 GTK_GHOSTTY_API
