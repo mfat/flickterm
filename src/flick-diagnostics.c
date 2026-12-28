@@ -357,7 +357,16 @@ watch (gpointer data)
       if (beat == 0)
         continue;
       if (now - looked > 2 * beat_ms * G_GINT64_CONSTANT (1000))
-        beat = drawn = now;   /* this thread slept too: so did the computer */
+        {
+          /* This thread slept too, so the computer did: that time does not
+           * count. What passed before does, or a busy computer's short
+           * pauses would hide a freeze. */
+          gint64 slept = now - looked - beat_ms * G_GINT64_CONSTANT (1000);
+          beat = MIN (beat + slept, now);
+          drawn = MIN (drawn + slept, now);
+          if (frozen_since != 0)
+            frozen_since += slept;
+        }
       looked = now;
 
       gint64 oldest = MIN (beat, drawn);

@@ -29,7 +29,7 @@ TESTS = {
     "program-controls", "plugin-controls", "plugin-errors", "plugin-crash", "path-bar-alone", "path-bar-folders", "quiet-cd", "progress",
     "file-manager", "file-manager-ssh", "ssh-command",
     "plugin-defaults", "folders-menu-copies", "bash-resize", "file-browser", "diagnostics",
-    "esctest", "replay-output", "security-links", "security-output",
+    "esctest", "replay-output", "freeze-busy", "security-links", "security-output",
 }
 
 

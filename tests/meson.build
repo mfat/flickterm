@@ -38,11 +38,16 @@ test('smoke', python,
   is_parallel: false,
 )
 
-test('units', executable('test-units', 'test-units.c',
+test_units = executable('test-units', 'test-units.c',
   include_directories: include_directories('../src'),
   link_with: flick_units_lib,
   dependencies: [gtk],
-), env: env)
+)
+# Some of them wait for seconds: more time than meson's 30, for a slow computer.
+test('units', test_units, env: env, timeout: 90)
+if host_machine.system() != 'windows'
+  test('freeze-busy', python, args: [files('freeze_busy.py'), test_units], env: env, timeout: 120)
+endif
 
 # The scripts of the Packages workflow (POSIX shell).
 if host_machine.system() != 'windows'
