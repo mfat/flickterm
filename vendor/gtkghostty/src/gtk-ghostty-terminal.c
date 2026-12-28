@@ -111,6 +111,7 @@ struct _GtkGhosttyTerminal
   GtkGhosttyProgressState progress_state;   /* OSC 9;4 */
   int progress;                   /* 0 to 100, -1 if the program gave none */
   GhosttyMouseShape pointer_shape;   /* OSC 22 */
+  GhosttyMods pointer_mods;          /* held: they can change what dragging does */
   GArray *pending_events;         /* PendingEvent: prompts, commands, notifications */
   char *current_directory_uri;    /* OSC 7 / 9 / 1337 CurrentDir, raw */
   guint blink_source;             /* cursor blink timer, 0 when not blinking */
@@ -450,6 +451,28 @@ pointer_shape_name (GhosttyMouseShape shape)
   return (gsize) shape < G_N_ELEMENTS (pointer_shapes) ? pointer_shapes[shape] : "text";
 }
 
+/* The program's pointer, or what dragging would do with the modifiers held:
+ * a cross for a rectangle, the text pointer where Shift selects. */
+static void
+update_pointer (GtkGhosttyTerminal *self)
+{
+  bool tracking = false;
+  gboolean shift = (self->pointer_mods & GHOSTTY_MODS_SHIFT) != 0, rectangle;
+
+  if (self->hover_row >= 0)
+    return;   /* on a link the pointer is the host's */
+#ifdef __APPLE__
+  rectangle = (self->pointer_mods & GHOSTTY_MODS_ALT) != 0;
+#else
+  rectangle = (self->pointer_mods & (GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SUPER)) != 0
+              && (self->pointer_mods & GHOSTTY_MODS_ALT) != 0;
+#endif
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+  gtk_widget_set_cursor_from_name (GTK_WIDGET (self),
+                                   rectangle && (shift || !tracking) ? "crosshair"
+                                   : shift ? "text" : pointer_shape_name (self->pointer_shape));
+}
+
 static void
 on_bell (GhosttyTerminal terminal, void *userdata)
 {
@@ -611,7 +634,7 @@ flush_effects (GtkGhosttyTerminal *self)
         && shape != self->pointer_shape)
       {
         self->pointer_shape = shape;
-        gtk_widget_set_cursor_from_name (GTK_WIDGET (self), pointer_shape_name (shape));
+        update_pointer (self);
         g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_POINTER_SHAPE]);
       }
   }
@@ -2019,7 +2042,7 @@ own_modifier (GhosttyKey key, GhosttyMods *side)
     }
 }
 
-/* The key at a place on the keyboard, for those that type characters: named
+/* The key at a place on the keyboard, mostly for those that type characters: named
  * by what a US keyboard has there. On a Cyrillic, Greek or Persian layout
  * this is how Ctrl and the key marked C is still Ctrl+C. */
 static GhosttyKey
@@ -2040,6 +2063,12 @@ physical_key (guint keycode)
     { 10, "1234567890-=" }, { 24, "qwertyuiop[]" }, { 38, "asdfghjkl;'`" }, { 51, "\\zxcvbnm,./" },
 #endif
   };
+#ifndef __APPLE__
+  /* F13 to F18, which keyboard maps name XF86Tools, XF86Launch5 and so on.
+   * Not the ones after: laptops have their touchpad and microphone there. */
+  if (keycode >= 191 && keycode <= 196)
+    return (GhosttyKey) (GHOSTTY_KEY_F13 + (keycode - 191));
+#endif
   for (guint i = 0; i < G_N_ELEMENTS (rows); i++)
     if (keycode >= rows[i].first && keycode < rows[i].first + strlen (rows[i].characters))
       return gtk_ghostty_key_from_name (gdk_keyval_name (
@@ -2167,8 +2196,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
     mods = action == GHOSTTY_KEY_ACTION_RELEASE ? mods & ~own : mods | own | own_side;
   if (utf8 != NULL && utf8[0] != '\0')
     text = g_utf8_get_char (utf8);
-  else if (action != GHOSTTY_KEY_ACTION_RELEASE)
-    text = gdk_keyval_to_unicode (keyval);
+  else
+    text = gdk_keyval_to_unicode (keyval);   /* of a release too: kitty's shifted key */
   if (text < 0x20 || text == 0x7f)
     text = 0;  /* control characters are the encoder's job */
 #ifdef __APPLE__
@@ -2188,6 +2217,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
       && !g_unichar_isalpha (text) && g_unichar_isprint (text))
     mods &= ~(GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT);
 #endif
+  if (key == GHOSTTY_KEY_UNIDENTIFIED && text == 0 && !is_modifier_key (keyval))
+    key = physical_key (keycode);
   if (key == GHOSTTY_KEY_UNIDENTIFIED && text == 0)
     return FALSE;
   if (text != 0)
@@ -2206,7 +2237,7 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
   if (option_text && option_means_alt (self) && key == GHOSTTY_KEY_UNIDENTIFIED)
     key = gtk_ghostty_key_from_name (gdk_keyval_name (base_keyval (controller, keycode, keyval)));
   /* A character no key is named after: by its place. */
-  if (key == GHOSTTY_KEY_UNIDENTIFIED && !option_text && gdk_keyval_to_unicode (keyval) != 0)
+  if (key == GHOSTTY_KEY_UNIDENTIFIED && !option_text && !is_modifier_key (keyval))
     key = physical_key (keycode);
 
   if (ghostty_key_event_new (NULL, &event) != GHOSTTY_SUCCESS)
@@ -2323,6 +2354,20 @@ key_released (GtkGhosttyTerminal *self, guint keycode)
       }
 }
 
+/* The modifiers held once @keyval is pressed or released, for the pointer. */
+static void
+note_modifiers (GtkGhosttyTerminal *self, guint keyval, GdkModifierType state, gboolean pressed)
+{
+  GhosttyMods side, own = own_modifier (modifier_key (keyval), &side);
+  GhosttyMods mods = pressed ? mods_from_state (state) | own : mods_from_state (state) & ~own;
+
+  mods &= GHOSTTY_MODS_SHIFT | GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT | GHOSTTY_MODS_SUPER;
+  if (own == 0 || mods == self->pointer_mods)
+    return;
+  self->pointer_mods = mods;
+  update_pointer (self);
+}
+
 static gboolean
 on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
                 GdkModifierType state, GtkGhosttyTerminal *self)
@@ -2330,6 +2375,7 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
   gboolean raw_sent, repeat, handled;
   char *text = NULL;
 
+  note_modifiers (self, keyval, state, TRUE);
   if (filter_through_im (self, GTK_EVENT_CONTROLLER (controller), &raw_sent, &text) && text == NULL)
     return TRUE;  /* composing, or the composition already went out */
   if (raw_sent)
@@ -2360,6 +2406,7 @@ on_key_released (GtkEventControllerKey *controller, guint keyval, guint keycode,
   gboolean raw_sent, was_held = key_is_held (self, keycode);
   char *text = NULL;
 
+  note_modifiers (self, keyval, state, FALSE);
   filter_through_im (self, GTK_EVENT_CONTROLLER (controller), &raw_sent, &text);
   g_free (text);
   key_released (self, keycode);
@@ -2410,6 +2457,11 @@ static void
 on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
 {
   self->focused = FALSE;
+  if (self->pointer_mods != 0)
+    {
+      self->pointer_mods = 0;   /* their release goes elsewhere */
+      update_pointer (self);
+    }
   restart_blink (self);  /* stops: no blinking without focus */
   gtk_im_context_focus_out (self->im);
   send_focus (self, GHOSTTY_FOCUS_LOST);
@@ -3132,6 +3184,16 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
           ghostty_selection_gesture_event_set (self->gesture_press,
                                                GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_DISTANCE, &max_distance);
         }
+      {
+        /* Three clicks select the line, or with Control a command's output
+         * (shell integration), as in Ghostty. */
+        GhosttySelectionGestureBehaviors behaviors = {
+          GHOSTTY_SELECTION_GESTURE_BEHAVIOR_CELL, GHOSTTY_SELECTION_GESTURE_BEHAVIOR_WORD,
+          mods_from_state (state) & (GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SUPER)
+            ? GHOSTTY_SELECTION_GESTURE_BEHAVIOR_OUTPUT : GHOSTTY_SELECTION_GESTURE_BEHAVIOR_LINE,
+        };
+        ghostty_selection_gesture_event_set (self->gesture_press, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_BEHAVIORS, &behaviors);
+      }
       self->selecting = TRUE;
       hold_output (self);
       /* A single press only anchors; double and triple clicks select word and line. */
@@ -3246,6 +3308,8 @@ on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTermi
           held = mouse_button (b);
       report_mouse (self, GHOSTTY_MOUSE_ACTION_MOTION, held, x, y, state);
     }
+  else
+    self->report_column = self->report_row = G_MAXUINT;   /* the next program hears of this cell again */
 }
 
 static void
