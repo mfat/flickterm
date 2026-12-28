@@ -5,6 +5,7 @@
 
 #include <glib/gi18n.h>
 
+#include "flick-link.h"
 #include "flick-host.h"
 #include "flick-theme-preview.h"
 #include "flick-plugin-host.h"
@@ -1181,6 +1182,17 @@ on_page_detached (AdwTabView *view, AdwTabPage *page, int position, FlickWindow 
   g_signal_emit (self, signals[SIGNAL_PANES], 0);
 }
 
+static gboolean
+title_to_tooltip (GBinding *binding, const GValue *from, GValue *to, gpointer data)
+{
+  const char *title = g_value_get_string (from);
+  g_autofree char *shown = flick_text_shown (title != NULL ? title : "", 300);
+
+  g_value_take_string (to, g_markup_escape_text (shown, -1));
+  g_debug ("tab tooltip: %s", g_value_get_string (to));
+  return TRUE;
+}
+
 static AdwTabPage *
 add_tab_widget (FlickWindow *self, FlickTab *tab)
 {
@@ -1189,7 +1201,8 @@ add_tab_widget (FlickWindow *self, FlickTab *tab)
                                             adw_tab_view_get_selected_page (self->view));
 
   g_object_bind_property (tab, "title", page, "title", G_BINDING_SYNC_CREATE);
-  g_object_bind_property (tab, "title", page, "tooltip", G_BINDING_SYNC_CREATE);
+  /* Which reads markup, and programs set the title. */
+  g_object_bind_property_full (tab, "title", page, "tooltip", G_BINDING_SYNC_CREATE, title_to_tooltip, NULL, NULL, NULL);
   adw_tab_view_set_selected_page (self->view, page);
   return page;
 }

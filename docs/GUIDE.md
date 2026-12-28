@@ -27,7 +27,9 @@ Preferences > Behavior > Separate Process for Each Window.
 
 - On Linux, a middle click pastes the last text you selected.
 - Ctrl+click opens a link, or a file or folder named in the output. A file
-  that can run is shown in its folder instead.
+  that can run is shown in its folder instead. Links for apps Flickterm does
+  not know ask first.
+- Point at a link behind other text to see where it leads.
 - Ctrl+Alt and dragging selects a rectangle. Ctrl and three clicks select all
   output of a command (with shell integration).
 - Preferences > Behavior has settings to copy text as you select it, and to

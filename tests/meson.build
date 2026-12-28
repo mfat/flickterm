@@ -364,6 +364,19 @@ test('images', python,
   is_parallel: false,
 )
 
+# Linux, each on its own X display: what a hostile program can print.
+if host_machine.system() == 'linux'
+  foreach part : ['links', 'output']
+    test('security-' + part, python,
+      args: [files('security.py'), part, flickterm_exe, meson.project_build_root() / 'data'],
+      env: env,
+      suite: 'gui',
+      timeout: 150,
+      is_parallel: false,
+    )
+  endforeach
+endif
+
 # Linux: what Ghostty's fuzzing found worth keeping, shown in the widget. Most
 # use in the build with the sanitizers.
 if host_machine.system() == 'linux'

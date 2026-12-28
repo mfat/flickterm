@@ -449,6 +449,96 @@ test_link_files (void)
   g_rmdir (folder);
 }
 
+static void
+test_link_verdicts (void)
+{
+  g_autofree char *own = g_strconcat ("file://", g_get_host_name (), "/etc/a%20b", NULL);
+  g_autofree char *padding = g_strnfill (9000, 'a');
+  g_autofree char *endless = g_strconcat ("https://", padding, NULL);
+  const struct { const char *uri; FlickLinkVerdict verdict; const char *path; } cases[] = {
+    { "https://example.com/?q=1#x", FLICK_LINK_OPEN, NULL },
+    { "HTTPS://example.com", FLICK_LINK_OPEN, NULL },
+    { "mailto:a@example.com", FLICK_LINK_OPEN, NULL },
+#ifndef G_OS_WIN32
+    { "file:///etc/hosts", FLICK_LINK_FILE, "/etc/hosts" },
+    { "FILE:/etc/hosts", FLICK_LINK_FILE, "/etc/hosts" },
+    { "file://localhost/etc/hosts#L3", FLICK_LINK_FILE, "/etc/hosts" },
+    { own, FLICK_LINK_FILE, "/etc/a b" },
+#endif
+    { "file://other.example/etc/hosts", FLICK_LINK_REFUSE, NULL },
+    { "file:////server/share/x", FLICK_LINK_REFUSE, NULL },
+    { "file:///%5c%5cserver/share", FLICK_LINK_REFUSE, NULL },
+    { "file:x", FLICK_LINK_REFUSE, NULL },
+    { "ssh://-oProxyCommand=x/", FLICK_LINK_REFUSE, NULL },
+    { "tel:-x", FLICK_LINK_REFUSE, NULL },
+    { "ms-msdt:/id", FLICK_LINK_ASK, NULL },
+    { "javascript:alert(1)", FLICK_LINK_ASK, NULL },
+    { "vscode://file/x", FLICK_LINK_ASK, NULL },
+    { "https://exa\nmple.com", FLICK_LINK_REFUSE, NULL },
+    { "https://example.com/a b", FLICK_LINK_REFUSE, NULL },
+    { "https://example.com/\u202Egpj.exe", FLICK_LINK_REFUSE, NULL },
+    { "https://\xff", FLICK_LINK_REFUSE, NULL },
+    { endless, FLICK_LINK_REFUSE, NULL },
+    { "/etc/hosts", FLICK_LINK_REFUSE, NULL },
+    { "https:", FLICK_LINK_REFUSE, NULL },
+    { "", FLICK_LINK_REFUSE, NULL },
+  };
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *path = NULL;
+#ifdef G_OS_WIN32
+      if (cases[i].verdict == FLICK_LINK_FILE)
+        continue;
+#endif
+      g_test_message ("%.60s", cases[i].uri);
+      g_assert_cmpint (flick_link_judge (cases[i].uri, &path), ==, cases[i].verdict);
+      g_assert_cmpstr (path, ==, cases[i].path);
+    }
+}
+
+static void
+test_link_can_run (void)
+{
+  g_autofree char *folder = g_dir_make_tmp ("flickterm-links-XXXXXX", NULL);
+  static const struct { const char *name; int mode; gboolean runs; } cases[] = {
+    { "notes.txt", 0600, FALSE }, { "App.DESKTOP", 0600, TRUE }, { "x.jar", 0600, TRUE }, { "setup.exe", 0600, TRUE },
+#ifndef G_OS_WIN32
+    { "tool", 0700, TRUE },
+#endif
+  };
+  g_assert_false (flick_link_can_run (folder));
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *path = g_build_filename (folder, cases[i].name, NULL);
+      g_assert_true (g_file_set_contents (path, "", 0, NULL));
+      g_assert_cmpint (g_chmod (path, cases[i].mode), ==, 0);
+      g_assert_cmpint (flick_link_can_run (path), ==, cases[i].runs);
+#ifndef G_OS_WIN32
+      g_autofree char *disguise = g_build_filename (folder, "holiday.jpg", NULL);
+      g_autoptr (GFile) link = g_file_new_for_path (disguise);
+      g_assert_true (g_file_make_symbolic_link (link, path, NULL, NULL));
+      g_assert_cmpint (flick_link_can_run (disguise), ==, cases[i].runs);
+      g_unlink (disguise);
+#endif
+      g_unlink (path);
+    }
+  g_rmdir (folder);
+}
+
+static void
+test_text_shown (void)
+{
+  static const struct { const char *text, *shown; } cases[] = {
+    { "plain", "plain" }, { "two\nlines\x1b[1m", "two lines [1m" }, { "a\u202Egpj", "agpj" },
+    { "می\u200cخواهم 👨\u200d👩", "می\u200cخواهم 👨\u200d👩" }, { "0123456789ab", "0123456789…" }, { "\xff", "\uFFFD" },
+  };
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *shown = flick_text_shown (cases[i].text, i < 4 ? 100 : 10);
+      g_assert_cmpstr (shown, ==, cases[i].shown);
+    }
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -468,6 +558,9 @@ main (int argc, char *argv[])
   g_test_add_func ("/link/more", test_more_links);
   g_test_add_func ("/link/long-line", test_link_in_a_long_line);
   g_test_add_func ("/link/file", test_link_files);
+  g_test_add_func ("/link/judge", test_link_verdicts);
+  g_test_add_func ("/link/can-run", test_link_can_run);
+  g_test_add_func ("/link/shown", test_text_shown);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

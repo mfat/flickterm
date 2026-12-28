@@ -31,6 +31,7 @@ Use the [Meson registrations](../tests/meson.build) to find a test's arguments, 
 | Plugin API, UI or unloading | [plugin driver](../tests/plugin_driver.py), [API tests](../tests/plugin_api.py), [C contract](../tests/plugin-c/contract.c), [controls probe](../tests/plugin-py/controls/controls.py) | Check load, action, effect, unload and re-enable. Verify that old handlers and controls disappear. |
 | File browser or SSH | [ssh-command](../tests/ssh_command.py), [file-manager-ssh](../tests/file_manager_ssh.py) | Test argument parsing separately. Exercise the integration against the disposable loopback server with fixture keys and files. |
 | What programs print | [esctest](../tests/esctest.py), [replay-output](../tests/replay_output.py) | See [Ghostty's tests](#ghosttys-tests). |
+| Links, titles, notifications from programs | [security](../tests/security.py), [C units](../tests/test-units.c) | See [Hostile output](#hostile-output). |
 | Pending callbacks when a pane closes | [teardown](../tests/teardown.py) | Close the intended terminal while work is pending. Confirm the process stays alive, the surviving pane works and no late callback reaches the closed pane. |
 
 ## Check the transition and the result
@@ -65,6 +66,10 @@ Ghostty's core is libghostty-vt, which we use unchanged, so its unit tests are n
 - **Links** are tested in the units, with all of Ghostty's cases ([ghostty-links.h](../tests/ghostty-links.h)).
 
 A newer libghostty-vt can pass more of esctest: raise `AT_LEAST` in the test then.
+
+## Hostile output
+
+Anything a program or a remote machine prints may be an attack. [security.py](../tests/security.py) prints such things in a real window: links that run something, lie or belong elsewhere, and titles and notifications with markup or without end. [flick-link.c](../src/flick-link.c) decides about addresses and has its cases in the units. Files as images, the title typed back, checksums, memory and disguised pastes are the widget's: gtkghostty's `tests/test_security.py`. New text from a program that reaches a label, tooltip or notification goes through `flick_text_shown()`, and `g_markup_escape_text()` where markup is read.
 
 ## Keep CI coverage explicit
 

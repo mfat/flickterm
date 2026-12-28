@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+from private_session import private_session   # noqa: E402
 from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for, xdo   # noqa: E402
 
@@ -69,41 +70,13 @@ def main() -> int:
         return 77
     flickterm, schemas = os.path.abspath(sys.argv[1]), sys.argv[2]
     home = throwaway_folder(prefix="flickterm-menu-")
-    # The only https handler flickterm can find: writes the URL to a file.
-    opened = os.path.join(home, "opened")
-    apps = os.path.join(home, "share", "applications")
-    os.makedirs(apps)
-    fake = os.path.join(home, "fake-browser")
-    with open(fake, "w") as f:
-        f.write(f'#!/bin/sh\necho "$1" > {opened}\n')
-    os.chmod(fake, 0o755)
-    with open(os.path.join(apps, "fake-browser.desktop"), "w") as f:
-        f.write("[Desktop Entry]\nType=Application\nName=Fake Browser\n"
-                f"Exec={fake} %u\nMimeType=x-scheme-handler/https;inode/directory;text/plain;application/octet-stream;\n")
-    with open(os.path.join(apps, "mimeapps.list"), "w") as f:
-        f.write("[Default Applications]\n"
-                + "".join(f"{kind}=fake-browser.desktop\n" for kind in
-                          ("x-scheme-handler/https", "inode/directory", "text/plain", "application/octet-stream")))
+    env, session, opened = private_session(home, schemas)
     # Files the output names, and one that could run.
     os.makedirs(os.path.join(home, "src"))
     for name in ("notes.txt", "tool.sh", "other.txt"):
         with open(os.path.join(home, "src", name), "w") as f:
             f.write("text\n")
     os.chmod(os.path.join(home, "src", "tool.sh"), 0o755)
-    env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
-               XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
-               XDG_DATA_HOME=os.path.join(home, "share"), XDG_DATA_DIRS=os.path.join(home, "share"),
-               G_MESSAGES_DEBUG="flickterm", GTK_USE_PORTAL="0", GDK_DEBUG="no-portals")
-    for name in ("BROWSER", "GIO_LAUNCHED_DESKTOP_FILE"):
-        env.pop(name, None)
-    # A bus that can start nothing: no portal, so no way to the user's browser.
-    bus_config = os.path.join(home, "bus.conf")
-    with open(bus_config, "w") as f:
-        f.write('<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"'
-                ' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">\n'
-                f"<busconfig><type>session</type><listen>unix:tmpdir={home}</listen><auth>EXTERNAL</auth>"
-                '<policy context="default"><allow send_destination="*" eavesdrop="true"/>'
-                '<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>\n')
     log_path = os.path.join(home, "log")
     failures = []
 
@@ -126,7 +99,7 @@ def main() -> int:
     with open(log_path, "w") as out:
         # A D-Bus session of its own: opening a link must never reach the
         # desktop's portal (and so the user's real browser).
-        proc = subprocess.Popen(["dbus-run-session", f"--config-file={bus_config}", "--", flickterm, f"--gapplication-app-id={app}",
+        proc = subprocess.Popen([*session, flickterm, f"--gapplication-app-id={app}",
                                  "-e", "sh", "-c", script],
                                 env=env, cwd=home, stdout=out, stderr=subprocess.STDOUT)
     try:
@@ -183,7 +156,7 @@ def main() -> int:
         check("a right click on a file's name opens the menu with it", wait_for(lambda: f"link {notes}\n" in log()))
         xdo("key", "Escape")
         says.input_done()
-        os.unlink(opened)
+        open(opened, "w").close()
         xdo("mousemove", *on_line(4), "keydown", "ctrl", "click", "1", "keyup", "ctrl")
         check("Ctrl+click opens the file", wait_for(lambda: os.path.exists(opened)
                                                    and open(opened).read().strip().endswith("/src/notes.txt")))
@@ -194,7 +167,7 @@ def main() -> int:
         count = log().count("context menu at")
         xdo("mousemove", *on_line(8), "click", "3")
         check("and one that is not there is plain text", wait_for(lambda: log().count("context menu at") == count + 1)
-              and "missing.txt" not in log())
+              and "/missing.txt\n" not in log())
         xdo("key", "Escape")
         says.input_done()
         menus = log().count("context menu at")
@@ -217,7 +190,7 @@ def main() -> int:
         menus = log().count("context menu at")
         xdo("mousemove", *on_line(12), "click", "3")
         check("a file's name printed over SSH is plain text", wait_for(lambda: log().count("context menu at") == menus + 1)
-              and "other.txt" not in log())
+              and "link " + os.path.join(home, "src", "other.txt") not in log())
         xdo("key", "Escape")
         says.input_done()
 

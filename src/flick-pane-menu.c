@@ -18,6 +18,7 @@ typedef struct
   GSimpleActionGroup *actions;   /* "pane": open-link, copy-link */
   char *menu_link;               /* under the menu while it is open */
   gboolean menu_link_is_file;
+  gboolean hidden;               /* the link last found is behind other text (OSC 8) */
   /* The file name last looked up. In a Flatpak finding its folder asks the
    * host, too slow for every movement of the pointer. */
   char *seen_text, *seen_file;
@@ -73,6 +74,29 @@ find_file (Menu *menu, const char *text)
   return menu->seen_file;
 }
 
+/* A program's address as a link: itself, or for a file here its path. NULL
+ * if it is none we would open. */
+static char *
+as_link (Menu *menu, const char *uri, gboolean *is_file)
+{
+  g_autofree char *path = NULL;
+  const char *file;
+
+  switch (flick_link_judge (uri, &path))
+    {
+    case FLICK_LINK_OPEN:
+    case FLICK_LINK_ASK:
+      return g_strdup (uri);
+    case FLICK_LINK_FILE:
+      file = find_file (menu, path);
+      *is_file = TRUE;
+      return file != NULL && menu->seen_skipped == 0 && menu->seen_used == strlen (path) ? g_strdup (file) : NULL;
+    case FLICK_LINK_REFUSE:
+    default:
+      return NULL;
+    }
+}
+
 /* The URL in @line covering @column, or the file: its path in full. */
 static char *
 plain_link (Menu *menu, const char *line, guint column, guint *start, guint *end, gboolean *is_file)
@@ -93,7 +117,7 @@ plain_link (Menu *menu, const char *line, guint column, guint *start, guint *end
         continue;
       *is_file = kind == FLICK_LINK_PATH;
       if (!*is_file)
-        return g_steal_pointer (&text);
+        return as_link (menu, text, is_file);
       file = find_file (menu, text);
       if (file == NULL)
         return NULL;
@@ -109,29 +133,80 @@ plain_link (Menu *menu, const char *line, guint column, guint *start, guint *end
 static char *
 link_at (Menu *menu, double x, double y, guint *start, guint *end, gboolean *is_file)
 {
-  char *uri = gtk_ghostty_terminal_hyperlink_at (menu->terminal, x, y);
+  g_autofree char *uri = gtk_ghostty_terminal_hyperlink_at (menu->terminal, x, y);
   guint column = 0;
   g_autofree char *line = NULL;
 
   *is_file = FALSE;
+  menu->hidden = uri != NULL;
   if (uri != NULL)
     {
       if (!gtk_ghostty_terminal_hyperlink_extent_at (menu->terminal, x, y, start, end))
         *start = *end = 0;
-      return uri;
+      return as_link (menu, uri, is_file);
     }
   line = gtk_ghostty_terminal_get_line_at (menu->terminal, x, y, &column);
   return line != NULL ? plain_link (menu, line, column, start, end, is_file) : NULL;
 }
 
 static void
-open_uri (Menu *menu, const char *uri)
+launch_uri (GtkWidget *pane, const char *uri)
 {
   g_autoptr (GtkUriLauncher) launcher = gtk_uri_launcher_new (uri);
-  GtkRoot *root = gtk_widget_get_root (menu->pane);
+  GtkRoot *root = gtk_widget_get_root (pane);
 
   gtk_uri_launcher_launch (launcher, GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL, NULL, NULL, NULL);
   g_debug ("link opened: %s", uri);
+}
+
+typedef struct
+{
+  GtkWidget *pane;   /* weak */
+  char *uri;
+} Question;
+
+static void
+on_link_response (GObject *source, GAsyncResult *result, gpointer data)
+{
+  Question *question = data;
+  const char *response = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
+
+  g_debug ("link: %s", response);
+  if (question->pane != NULL && g_str_equal (response, "open"))
+    launch_uri (question->pane, question->uri);
+  g_clear_weak_pointer (&question->pane);
+  g_free (question->uri);
+  g_free (question);
+}
+
+/* An address no browser or mail program takes: some app would, and do with
+ * it whatever it does. */
+static void
+open_uri (Menu *menu, const char *uri)
+{
+  g_autofree char *path = NULL, *shown = flick_text_shown (uri, 300);
+  FlickLinkVerdict verdict = flick_link_judge (uri, &path);
+
+  if (verdict == FLICK_LINK_OPEN)
+    launch_uri (menu->pane, uri);
+  if (verdict != FLICK_LINK_ASK)
+    return;
+
+  AdwDialog *dialog = adw_alert_dialog_new (_("Open This Link?"), _("Another app would open it."));
+  GtkWidget *label = gtk_label_new (shown);
+  Question *question = g_new0 (Question, 1);
+
+  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
+  gtk_label_set_wrap_mode (GTK_LABEL (label), PANGO_WRAP_CHAR);
+  gtk_label_set_max_width_chars (GTK_LABEL (label), 40);
+  adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), label);
+  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog), "cancel", _("_Cancel"), "open", _("_Open"), NULL);
+  adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "cancel");
+  adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
+  g_set_weak_pointer (&question->pane, menu->pane);
+  question->uri = g_strdup (uri);
+  g_debug ("link: asking");
+  adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), menu->pane, NULL, on_link_response, question);
 }
 
 /* Any program can print a file's name, so what could run is shown in its
@@ -143,8 +218,7 @@ open_file (Menu *menu, const char *path)
   g_autoptr (GtkFileLauncher) launcher = gtk_file_launcher_new (file);
   GtkRoot *root = gtk_widget_get_root (menu->pane);
   GtkWindow *window = GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL;
-  gboolean runs = !g_file_test (path, G_FILE_TEST_IS_DIR)
-                  && (g_file_test (path, G_FILE_TEST_IS_EXECUTABLE) || g_str_has_suffix (path, ".desktop"));
+  gboolean runs = flick_link_can_run (path);
 
   if (runs)
     gtk_file_launcher_open_containing_folder (launcher, window, NULL, NULL, NULL);
@@ -160,6 +234,7 @@ stop_hover (Menu *menu)
     return;
   menu->hovering = FALSE;
   gtk_ghostty_terminal_clear_hovered_link (menu->terminal);
+  gtk_widget_set_tooltip_text (GTK_WIDGET (menu->terminal), NULL);
   /* The program's own pointer, the text one unless it chose another. */
   gtk_widget_set_cursor_from_name (GTK_WIDGET (menu->terminal),
                                    gtk_ghostty_terminal_get_pointer_shape (menu->terminal));
@@ -185,6 +260,15 @@ on_motion (GtkEventControllerMotion *motion, double x, double y, Menu *menu)
   menu->hover_start = start;
   menu->hover_end = end;
   gtk_ghostty_terminal_set_hovered_link (menu->terminal, y, start, end);
+  if (menu->hidden)
+    {
+      /* The text can say anything: this is where it leads. */
+      g_autofree char *shown = flick_text_shown (uri, 300);
+      gtk_widget_set_tooltip_text (GTK_WIDGET (menu->terminal), shown);
+      g_debug ("link leads to: %s", shown);
+    }
+  else
+    gtk_widget_set_tooltip_text (GTK_WIDGET (menu->terminal), NULL);
   gtk_widget_set_cursor_from_name (GTK_WIDGET (menu->terminal), "pointer");
 }
 

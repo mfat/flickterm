@@ -4,6 +4,7 @@
 #include <glib/gi18n.h>
 #include <gtkghostty.h>
 
+#include "flick-link.h"
 #include "flick-application.h"
 #include "flick-autostart.h"
 #include "flick-appearance.h"
@@ -611,11 +612,28 @@ session_restore (FlickApplication *self, const char * const *envp)
 /* Notifications name their terminal by an id, not a pointer: clicking one
  * comes back through D-Bus (app.show-terminal), where only ids we handed
  * out are accepted. */
-static void
-weak_ref_free (gpointer data)
+typedef struct
 {
-  g_weak_ref_clear (data);
-  g_free (data);
+  FlickApplication *app;
+  char *id;
+  GWeakRef pane;
+  gint64 since;           /* when the second began in which @sent were */
+  guint sent;
+  guint timer;            /* for the latest of those that were too many: */
+  char *title, *body;
+} Notified;
+
+static void
+notified_free (gpointer data)
+{
+  Notified *notified = data;
+
+  g_weak_ref_clear (&notified->pane);
+  g_clear_handle_id (&notified->timer, g_source_remove);
+  g_free (notified->id);
+  g_free (notified->title);
+  g_free (notified->body);
+  g_free (notified);
 }
 
 gboolean
@@ -625,13 +643,9 @@ flick_application_is_spare (FlickApplication *self,
   return self->spare == window;
 }
 
-void
-flick_application_notify (FlickApplication *self,
-                          FlickPane        *pane,
-                          const char       *title,
-                          const char       *body)
+static void
+send_notification (FlickApplication *self, const char *id, const char *title, const char *body)
 {
-  g_autofree char *id = g_strdup_printf ("terminal-%p", (void *) pane);
   g_autoptr (GNotification) notification = NULL;
 
   /* Tests: log instead of showing (the session's notifications are the
@@ -641,27 +655,89 @@ flick_application_notify (FlickApplication *self,
       g_debug ("notification: %s | %s", title, body);
       return;
     }
-  if (self->notified == NULL)
-    self->notified = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, weak_ref_free);
-  if (!g_hash_table_contains (self->notified, id))
-    {
-      GWeakRef *ref = g_new0 (GWeakRef, 1);
-      g_weak_ref_init (ref, pane);
-      g_hash_table_insert (self->notified, g_strdup (id), ref);
-    }
   notification = g_notification_new (title);
   g_notification_set_body (notification, body);
   g_notification_set_default_action_and_target (notification, "app.show-terminal", "s", id);
   g_application_send_notification (G_APPLICATION (self), id, notification);
 }
 
+static gboolean
+send_latest (gpointer data)
+{
+  Notified *notified = data;
+  g_autoptr (FlickPane) pane = g_weak_ref_get (&notified->pane);
+
+  notified->timer = 0;
+  notified->since = g_get_monotonic_time ();
+  notified->sent = 1;
+  if (pane != NULL)
+    send_notification (notified->app, notified->id, notified->title, notified->body);
+  return G_SOURCE_REMOVE;
+}
+
+void
+flick_application_notify (FlickApplication *self,
+                          FlickPane        *pane,
+                          const char       *title,
+                          const char       *body)
+{
+  enum { AT_ONCE = 3 };
+  g_autofree char *id = g_strdup_printf ("terminal-%p", (void *) pane);
+  g_autofree char *shown_title = flick_text_shown (title, 200);
+  g_autofree char *shown_body = NULL;
+  g_autoptr (GString) plain = g_string_new (NULL);
+  Notified *notified;
+  gint64 now = g_get_monotonic_time ();
+
+  /* Some desktops read markup in it (links, pictures), others show what we
+   * would escape: so what looks like a tag starts with another character. */
+  for (const char *p = body; *p != '\0'; p++)
+    if (*p == '<' && (g_ascii_isalpha (p[1]) || p[1] == '/' || p[1] == '!'))
+      g_string_append (plain, "‹");
+    else
+      g_string_append_c (plain, *p);
+  shown_body = flick_text_shown (plain->str, 1000);
+
+  if (self->notified == NULL)
+    self->notified = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, notified_free);
+  notified = g_hash_table_lookup (self->notified, id);
+  if (notified == NULL)
+    {
+      notified = g_new0 (Notified, 1);
+      notified->app = self;
+      notified->id = g_strdup (id);
+      g_weak_ref_init (&notified->pane, pane);
+      g_hash_table_insert (self->notified, g_strdup (id), notified);
+    }
+  /* A terminal has one notification, which a new one replaces. From a
+   * program that sends them without end only a few and then the latest of
+   * each second are shown. */
+  if (now - notified->since > G_USEC_PER_SEC && notified->timer == 0)
+    {
+      notified->since = now;
+      notified->sent = 0;
+    }
+  if (notified->sent < AT_ONCE && notified->timer == 0)
+    {
+      notified->sent++;
+      send_notification (self, id, shown_title, shown_body);
+      return;
+    }
+  g_free (notified->title);
+  g_free (notified->body);
+  notified->title = g_steal_pointer (&shown_title);
+  notified->body = g_steal_pointer (&shown_body);
+  if (notified->timer == 0)
+    notified->timer = g_timeout_add_seconds (1, send_latest, notified);
+}
+
 static void
 show_terminal_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 {
   FlickApplication *self = FLICK_APPLICATION (app);
-  GWeakRef *ref = self->notified != NULL ? g_hash_table_lookup (self->notified, g_variant_get_string (parameter, NULL))
-                                         : NULL;
-  g_autoptr (FlickPane) pane = ref != NULL ? g_weak_ref_get (ref) : NULL;
+  Notified *notified = self->notified != NULL
+                       ? g_hash_table_lookup (self->notified, g_variant_get_string (parameter, NULL)) : NULL;
+  g_autoptr (FlickPane) pane = notified != NULL ? g_weak_ref_get (&notified->pane) : NULL;
   GtkRoot *root = pane != NULL ? gtk_widget_get_root (GTK_WIDGET (pane)) : NULL;
 
   if (FLICK_IS_WINDOW (root))

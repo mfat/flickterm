@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "flick-link.h"
@@ -166,4 +167,138 @@ flick_link_find_file (const char *text, const char *directory, gsize *skipped, g
         return NULL;
       *space = '\0';
     }
+}
+
+static gboolean
+turns_direction (gunichar c)
+{
+  return (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069);
+}
+
+char *
+flick_text_shown (const char *text, guint max)
+{
+  g_autofree char *valid = g_utf8_make_valid (text, -1);
+  GString *shown = g_string_new (NULL);
+  guint n = 0;
+
+  for (const char *p = valid; *p != '\0'; p = g_utf8_next_char (p))
+    {
+      gunichar c = g_utf8_get_char (p);
+      if (turns_direction (c))
+        continue;
+      if (n++ == max)
+        {
+          g_string_append (shown, "…");
+          break;
+        }
+      if (g_unichar_iscntrl (c) || c == 0x2028 || c == 0x2029)
+        c = ' ';
+      g_string_append_unichar (shown, c);
+    }
+  return g_string_free (shown, FALSE);
+}
+
+/* The path of a file: URI on this machine. The host is taken off here:
+ * g_filename_from_uri() refuses names that machines do have ("my_pc"). */
+static char *
+path_here (const char *after_scheme)
+{
+  const char *path = after_scheme;
+  g_autofree char *local = NULL;
+  char *file, *end;
+
+  if (g_str_has_prefix (path, "//"))
+    {
+      path = strchr (path + 2, '/');
+      if (path == NULL)
+        return NULL;
+      g_autofree char *host = g_strndup (after_scheme + 2, path - after_scheme - 2);
+      if (*host != '\0' && g_ascii_strcasecmp (host, "localhost") != 0
+          && g_ascii_strcasecmp (host, g_get_host_name ()) != 0)
+        return NULL;
+    }
+  if (*path != '/')
+    return NULL;
+  local = g_strconcat ("file://", path, NULL);
+  end = strchr (local, '#');   /* a line, in some programs' links */
+  if (end != NULL)
+    *end = '\0';
+  file = g_filename_from_uri (local, NULL, NULL);
+  /* On Windows this names another machine, which would be sent the user's
+   * name and password hash. */
+  if (file != NULL && ((file[0] == '/' || file[0] == '\\') && (file[1] == '/' || file[1] == '\\')))
+    g_clear_pointer (&file, g_free);
+  return file;
+}
+
+FlickLinkVerdict
+flick_link_judge (const char *uri, char **path)
+{
+  static const char * const known[] = {
+    "http", "https", "ftp", "sftp", "ssh", "git", "mailto", "tel", "magnet", "news",
+    "ipfs", "ipns", "gemini", "gopher", NULL };
+  gsize length = strlen (uri);
+  g_autofree char *scheme = NULL;
+  const char *rest;
+
+  *path = NULL;
+  if (length > 8192 || !g_utf8_validate (uri, -1, NULL))
+    return FLICK_LINK_REFUSE;
+  for (const char *p = uri; *p != '\0'; p = g_utf8_next_char (p))
+    {
+      gunichar c = g_utf8_get_char (p);
+      if (g_unichar_iscntrl (c) || g_unichar_isspace (c) || turns_direction (c))
+        return FLICK_LINK_REFUSE;
+    }
+  scheme = g_uri_parse_scheme (uri);
+  if (scheme == NULL)
+    return FLICK_LINK_REFUSE;
+  rest = uri + strlen (scheme) + 1;
+  if (g_ascii_strcasecmp (scheme, "file") == 0)
+    {
+      *path = path_here (rest);
+      return *path != NULL ? FLICK_LINK_FILE : FLICK_LINK_REFUSE;
+    }
+  /* "ssh://-oProxyCommand=...": an option to the program that gets it. */
+  if (*rest == '\0' || *rest == '-' || g_str_has_prefix (rest, "//-"))
+    return FLICK_LINK_REFUSE;
+  for (guint i = 0; known[i] != NULL; i++)
+    if (g_ascii_strcasecmp (scheme, known[i]) == 0)
+      return FLICK_LINK_OPEN;
+  return FLICK_LINK_ASK;
+}
+
+gboolean
+flick_link_can_run (const char *path)
+{
+  static const char * const kinds[] = {
+    ".desktop", ".jar", ".exe", ".com", ".scr", ".msi", ".lnk", ".url", ".bat", ".cmd", ".appimage",
+#ifdef G_OS_WIN32
+    ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".cpl", ".msc", ".pif", ".reg", ".chm",
+    ".py", ".pyw", ".application", ".appref-ms", ".msix", ".appx", ".settingcontent-ms", ".search-ms", ".library-ms",
+#endif
+#ifdef __APPLE__
+    ".app", ".command", ".tool", ".terminal", ".workflow", ".action", ".scpt", ".applescript", ".pkg", ".mpkg",
+    ".prefpane", ".fileloc", ".inetloc", ".webloc",
+#endif
+    NULL };
+  g_autofree char *lower = NULL, *target = NULL;
+
+#ifndef G_OS_WIN32
+  char *real = realpath (path, NULL);   /* what a symbolic link leads to */
+  target = g_strdup (real != NULL ? real : path);
+  free (real);
+#else
+  target = g_strdup (path);
+  /* Windows ignores dots and spaces at the end: "x.exe." is x.exe. */
+  g_strchomp (target);
+  while (g_str_has_suffix (target, ".") || g_str_has_suffix (target, " "))
+    target[strlen (target) - 1] = '\0';
+#endif
+  lower = g_ascii_strdown (target, -1);
+  for (guint i = 0; kinds[i] != NULL; i++)
+    if (g_str_has_suffix (lower, kinds[i]))
+      return TRUE;
+  return !g_file_test (target, G_FILE_TEST_IS_DIR) && g_file_test (target, G_FILE_TEST_IS_EXECUTABLE);
 }
