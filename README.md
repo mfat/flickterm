@@ -36,7 +36,7 @@ These links always give the latest version. All versions are available on the
 | Any Linux with Flatpak | [x86_64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.flatpak), [aarch64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.flatpak) |
 | Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
 | Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe), [x86_64 portable .exe](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-portable.exe) |
-| macOS, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
+| macOS 15 or newer, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
 
 On Arch Linux, install it from the AUR with an AUR helper such as yay:
 
