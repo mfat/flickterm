@@ -2138,6 +2138,26 @@ build_style_switcher (void)
   return box;
 }
 
+/* A press outside a menu closes it, also after a submenu of it was open:
+ * GTK stops noticing such presses then, and sends them to the menu instead
+ * (as in gtkghostty's on_menu_event(), for the terminal's menu). */
+static gboolean
+on_menu_event (GtkEventControllerLegacy *controller, GdkEvent *event, gpointer data)
+{
+  GtkWidget *menu = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller));
+  GdkEventType type = gdk_event_get_event_type (event);
+  GdkSurface *surface = gdk_event_get_surface (event);
+  GtkNative *native;
+
+  if ((type != GDK_BUTTON_PRESS && type != GDK_TOUCH_BEGIN) || surface == NULL)
+    return GDK_EVENT_PROPAGATE;
+  native = gtk_native_get_for_surface (surface);
+  if (native != NULL && (GTK_WIDGET (native) == menu || gtk_widget_is_ancestor (GTK_WIDGET (native), menu)))
+    return GDK_EVENT_PROPAGATE;   /* in the menu, or a submenu */
+  gtk_popover_popdown (GTK_POPOVER (menu));
+  return GDK_EVENT_STOP;
+}
+
 static GtkWidget *
 build_menu_button (FlickWindow *self)
 {
@@ -2191,6 +2211,10 @@ build_menu_button (FlickWindow *self)
   gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (button), "open-menu-symbolic");
   /* Submenus open beside it, as in the terminal's menu. */
   GtkWidget *popover = gtk_popover_menu_new_from_model_full (G_MENU_MODEL (menu), GTK_POPOVER_MENU_NESTED);
+  GtkEventController *outside = gtk_event_controller_legacy_new ();
+  gtk_event_controller_set_propagation_phase (outside, GTK_PHASE_CAPTURE);
+  g_signal_connect (outside, "event", G_CALLBACK (on_menu_event), NULL);
+  gtk_widget_add_controller (popover, outside);
   gtk_popover_menu_add_child (GTK_POPOVER_MENU (popover), build_style_switcher (), "style-switcher");
   gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
   watch_menu (self, button);

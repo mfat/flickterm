@@ -4,7 +4,8 @@
 and keys from xdotool), with throwaway settings: a right click opens the
 menu, with the link items over a URL; a program that asked for the mouse
 gets the click instead, unless Shift is held; Ctrl+click opens a link (with
-a stand-in handler, so no browser starts); Clear erases the screen.
+a stand-in handler, so no browser starts); Clear erases the screen. A click
+away closes the menu, and the main menu, also after a submenu was open.
 
     context_menu.py path/to/flickterm path/to/compiled/schemas
 """
@@ -20,6 +21,45 @@ from throwaway import throwaway_folder   # noqa: E402
 from waiting import Log, wait_for, xdo   # noqa: E402
 
 URL = "https://github.com/mfat/flickterm"
+
+
+def windows() -> list[str]:
+    """What is on the display: flickterm's window, its menus and submenus."""
+    return xdo("search", "--onlyvisible", "--maxdepth", "1", "--name", "").split()
+
+
+def geometry_of(window: str) -> dict[str, int]:
+    lines = xdo("getwindowgeometry", "--shell", window).splitlines()
+    return {name: int(value) for name, value in (line.split("=") for line in lines)}
+
+
+def closes_after_submenu(open_menu, away: tuple[int, int]) -> str:
+    """Open a menu, a submenu of it, leave that for another item, and click
+    away. Returns what went wrong, if anything."""
+    before = windows()
+    open_menu()
+    if not wait_for(lambda: len(windows()) == len(before) + 1):
+        return "the menu did not open"
+    menu = next(w for w in windows() if w not in before)
+    area = geometry_of(menu)
+    x = area["X"] + area["WIDTH"] // 2
+    # Down the menu, to the first item with a submenu.
+    for y in range(area["Y"] + 20, area["Y"] + area["HEIGHT"] - 10, 12):
+        xdo("mousemove", str(x), str(y))
+        if wait_for(lambda: len(windows()) == len(before) + 2, 0.4):
+            break
+    else:
+        return "no submenu opened"
+    # Back up, item by item, until the submenu is gone.
+    for y in range(y, area["Y"] + 20, -12):
+        xdo("mousemove", str(x), str(y))
+        if wait_for(lambda: len(windows()) == len(before) + 1, 0.4):
+            break
+    else:
+        return "the submenu did not close"
+    xdo("mousemove", *map(str, away))
+    xdo("click", "1")
+    return "" if wait_for(lambda: windows() == before, 5) else "the menu stayed open"
 
 
 def main() -> int:
@@ -100,6 +140,22 @@ def main() -> int:
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
 
+        def right_click() -> None:
+            xdo("mousemove", str(x0 + 300), str(y0 + 142))
+            xdo("click", "3")
+
+        def main_menu() -> None:
+            xdo("mousemove", str(x0 + int(geometry["WIDTH"]) - 143), str(y0 + 28))   # its button
+            xdo("click", "1")
+
+        for name, open_menu in (("terminal's menu", right_click), ("main menu", main_menu)):
+            wrong = closes_after_submenu(open_menu, on_text)
+            check(f"a click away closes the {name} after a submenu was open{wrong and ': ' + wrong}", not wrong)
+            if wrong:
+                xdo("key", "Escape")
+            says.input_done()
+        menus = log().count("context menu at")
+
         xdo("mousemove", *map(str, on_url))
         xdo("keydown", "ctrl", "click", "1", "keyup", "ctrl")
         check("Ctrl+click opens the link", wait_for(lambda: os.path.exists(opened)
@@ -112,9 +168,9 @@ def main() -> int:
         xdo("mousemove", *map(str, on_text))
         xdo("click", "3")
         says.input_done()
-        check("a program that wants the mouse gets the right click", log().count("context menu at") == 2)
+        check("a program that wants the mouse gets the right click", log().count("context menu at") == menus)
         xdo("keydown", "shift", "click", "3", "keyup", "shift")
-        check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == 3))
+        check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == menus + 1))
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
 

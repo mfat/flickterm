@@ -2928,6 +2928,27 @@ end_selecting (GtkGhosttyTerminal *self)
   stop_autoscroll (self);
 }
 
+/* A press outside the menu closes it. GTK does that itself only until a
+ * submenu has been open: the submenu takes over the grab that tells GTK of
+ * such presses, and takes it along when it closes. The presses then come
+ * here, as the menu is still what GTK sends all input to. */
+static gboolean
+on_menu_event (GtkEventControllerLegacy *controller, GdkEvent *event, gpointer data)
+{
+  GtkWidget *menu = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller));
+  GdkEventType type = gdk_event_get_event_type (event);
+  GdkSurface *surface = gdk_event_get_surface (event);
+  GtkNative *native;
+
+  if ((type != GDK_BUTTON_PRESS && type != GDK_TOUCH_BEGIN) || surface == NULL)
+    return GDK_EVENT_PROPAGATE;
+  native = gtk_native_get_for_surface (surface);
+  if (native != NULL && (GTK_WIDGET (native) == menu || gtk_widget_is_ancestor (GTK_WIDGET (native), menu)))
+    return GDK_EVENT_PROPAGATE;   /* in the menu, or a submenu */
+  gtk_popover_popdown (GTK_POPOVER (menu));
+  return GDK_EVENT_STOP;
+}
+
 /* The context menu at (x, y), after the host has had its say. */
 static gboolean
 popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
@@ -2939,11 +2960,15 @@ popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
   g_signal_emit (self, signals[SIGNAL_SETUP_CONTEXT_MENU], 0, x, y);
   if (self->context_menu == NULL)
     {
+      GtkEventController *outside = gtk_event_controller_legacy_new ();
       /* Submenus open beside it, as in Ghostty, not in its place. */
       self->context_menu = gtk_popover_menu_new_from_model_full (self->context_menu_model, GTK_POPOVER_MENU_NESTED);
       gtk_widget_set_parent (self->context_menu, GTK_WIDGET (self));
       gtk_popover_set_has_arrow (GTK_POPOVER (self->context_menu), FALSE);
       gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
+      gtk_event_controller_set_propagation_phase (outside, GTK_PHASE_CAPTURE);
+      g_signal_connect (outside, "event", G_CALLBACK (on_menu_event), NULL);
+      gtk_widget_add_controller (self->context_menu, outside);
     }
   gtk_popover_set_pointing_to (GTK_POPOVER (self->context_menu), &where);
   gtk_popover_popup (GTK_POPOVER (self->context_menu));
