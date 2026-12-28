@@ -20,9 +20,9 @@ sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
 
 ESCTEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_deps", "esctest", "esctest")
-# With libghostty-vt 1.0.0 it is 395. Far fewer means esctest did not really
+# With libghostty-vt 1.1.0 it is 404. Far fewer means esctest did not really
 # run, and a comparison with it would prove nothing.
-AT_LEAST = 380
+AT_LEAST = 395
 
 # In the window: esctest's screen is 80x25, so wait until it is laid out so.
 WHEN_LAID_OUT = r"""

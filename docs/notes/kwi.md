@@ -76,7 +76,7 @@ Not taken:
 - Names of files without a folder, as `ls` prints them (`terminallinkstest`).
   Ghostty's cases say that `baz.txt` alone is no link.
 - Programs that ask for Shift+clicks (XTSHIFTESCAPE, mouseShiftCapture):
-  needs libghostty-vt 1.1.
+  possible since libghostty-vt 1.1.0, which is in use now.
 - A closed terminal's program that ignores the hangup is killed after a while
   (closesStubbornChildAndReaps). As in other terminals it goes on here: that
   is what `nohup` is for.

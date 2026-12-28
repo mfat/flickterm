@@ -36,7 +36,7 @@ permissions:
 env:
   # gtkghostty's pinned libghostty-vt build (Zig, SHA-256-checked downloads),
   # from the same release as vendor/gtkghostty (see its VENDORED file).
-  GTKGHOSTTY_COMMIT: 05e4fef9fd03544da5b7ff963669038194244629
+  GTKGHOSTTY_COMMIT: 6f03c6916f986002d4fbbb09180a38dac6bc64b7
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.platforms }}

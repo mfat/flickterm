@@ -8,14 +8,14 @@
 #   PKG_CONFIG_PATH=PREFIX/lib/pkgconfig meson setup build
 set -eu
 
-VERSION=1.0.0
-RELEASE=https://github.com/mfat/gtkghostty/releases/download/v0.2.0
+VERSION=1.1.0
+RELEASE=https://github.com/mfat/gtkghostty/releases/download/v0.13.0
 
 case "$(uname -m)" in
   x86_64|amd64)  ARCH=x86_64
-                 SHA256=1f89ef0ca0dc329c5b6b782d37f97492e3a9deb44b112dd4f4a4e58e74d67b9a ;;
+                 SHA256=dc6c29fef85c8fa61af49891698bcd48e0090d8850b548e61d9b32778541d4a7 ;;
   aarch64|arm64) ARCH=aarch64
-                 SHA256=5f1f47b6f2b415a80e482076e0cf259d904de5d0481290d37dbf792c290267f3 ;;
+                 SHA256=4d7215ed8562c2a1b5bffc98ec54a720fd4fb50785a24bde68fa09fe93f284a4 ;;
   *) echo "no prebuilt libghostty-vt for $(uname -m)" >&2; exit 1 ;;
 esac
 
