@@ -3,6 +3,8 @@ name: macOS fallback (GetMac)
 
 # Manual only: no release publication. Mirror macOS jobs in ci.yml and
 # packages.yml; keep their dependency pins, build and tests in sync.
+# These machines have macOS 26, so an app built here needs that; the one from
+# packages.yml runs on macOS 15 too.
 on:
   workflow_dispatch:
     inputs:

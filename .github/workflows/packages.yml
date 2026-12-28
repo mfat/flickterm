@@ -372,7 +372,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     # packaging/macos/build-app.sh: flickterm.app in a .dmg, then started
     # from the mounted image to check it runs a command in a terminal.
-    runs-on: macos-latest
+    # The app needs the macOS it is built on, or newer: 15 is the oldest that
+    # Homebrew has bottles for and GitHub has machines with.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -416,6 +418,14 @@ jobs:
           otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib > otool.txt
           otool -L "$APP/Contents/MacOS/flickterm"
           packaging/ci/check-text.sh forbid "^[[:space:]]+/(opt/homebrew|usr/local)/" otool.txt
+          # Nothing in it needs a newer macOS than the README says.
+          plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist" | tee minimum.txt
+          packaging/ci/check-text.sh require "^15\.0$" minimum.txt
+          find "$APP" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) | while read -r f; do
+            otool -l "$f" 2>/dev/null | awk -v f="${f##*/}" '$1 == "minos" {print $2, f}'
+          done > minos.txt
+          cut -d' ' -f1 minos.txt | sort | uniq -c
+          packaging/ci/check-text.sh forbid "^(1[6-9]|[2-9][0-9])\." minos.txt
           OUT=$RUNNER_TEMP/ran
           "$APP/Contents/MacOS/flickterm" --gapplication-app-id=io.github.mfat.flickterm.AppCheck \
             -e sh -c "env > $OUT" &
