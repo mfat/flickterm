@@ -273,6 +273,12 @@ char       *gtk_ghostty_terminal_get_line_at        (GtkGhosttyTerminal         
                                                      double                      y,
                                                      guint                      *column);
 GTK_GHOSTTY_API
+char       *gtk_ghostty_terminal_get_wrapped_line_at (GtkGhosttyTerminal        *self,
+                                                     double                      x,
+                                                     double                      y,
+                                                     guint                      *row,
+                                                     guint                      *column);
+GTK_GHOSTTY_API
 gboolean    gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal        *self,
                                                      double                      x,
                                                      double                      y,
@@ -282,6 +288,13 @@ GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_hovered_link   (GtkGhosttyTerminal         *self,
                                                      double                      y,
                                                      guint                       start_column,
+                                                     guint                       end_column);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_hovered_link_rows (GtkGhosttyTerminal      *self,
+                                                     double                      y,
+                                                     guint                       rows_before,
+                                                     guint                       start_column,
+                                                     guint                       rows,
                                                      guint                       end_column);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal         *self);
