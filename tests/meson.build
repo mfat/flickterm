@@ -364,6 +364,38 @@ test('images', python,
   is_parallel: false,
 )
 
+# Linux: what Ghostty's fuzzing found worth keeping, shown in the widget. Most
+# use in the build with the sanitizers.
+if host_machine.system() == 'linux'
+  test('replay-output', python,
+    args: [files('replay_output.py'), executable('replay-output', 'replay-output.c', dependencies: [gtkghostty_dep])],
+    env: env,
+    suite: 'gui',
+    timeout: 300,
+    is_parallel: false,
+  )
+endif
+
+# Linux: esctest, a conformance suite, finds nothing in a window that it does
+# not find in the library alone. Skipped until scripts/fetch-esctest.sh ran.
+if host_machine.system() == 'linux'
+  # Preloaded into programs without the sanitizers too.
+  esctest_options = ['b_sanitize=none']
+  test('esctest', python,
+    args: [files('esctest.py'), flickterm_exe, meson.project_build_root() / 'data',
+      executable('esctest-windowless', 'esctest-windowless.c',
+        dependencies: [libghostty_vt, meson.get_compiler('c').find_library('util', required: false)],
+        override_options: esctest_options),
+      shared_module('esctest-checksums', 'esctest-checksums.c', name_prefix: '',
+        dependencies: [libghostty_vt, dependency('dl')],
+        override_options: esctest_options)],
+    env: env,
+    suite: 'gui',
+    timeout: 300,
+    is_parallel: false,
+  )
+endif
+
 # Linux, on its own X display: Backspace and Delete settings, the bell.
 test('keys-and-bell', python,
   args: [files('keys_and_bell.py'), flickterm_exe, meson.project_build_root() / 'data'],

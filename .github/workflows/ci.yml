@@ -78,6 +78,9 @@ jobs:
       - name: libghostty-vt (prebuilt, pinned)
         run: scripts/fetch-libghostty-vt.sh
 
+      - name: esctest (pinned, for the test of that name)
+        run: scripts/fetch-esctest.sh
+
       - name: Build
         run: |
           export PKG_CONFIG_PATH=$PWD/_deps/libghostty-vt/lib/pkgconfig
