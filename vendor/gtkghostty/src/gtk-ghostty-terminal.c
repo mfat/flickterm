@@ -171,7 +171,8 @@ struct _GtkGhosttyTerminal
   GByteArray *held_output;      /* fed while selecting, shown after; NULL when not holding */
   guint buttons_down;           /* bit per GDK button reported to the program */
   double pointer_x, pointer_y;
-  double scroll_remainder;
+  double scroll_remainder, scroll_remainder_x;
+  guint report_column, report_row;   /* the cell last reported to the program */
   guint autoscroll_id;
 };
 
@@ -1973,6 +1974,80 @@ is_modifier_key (guint keyval)
     }
 }
 
+/* A modifier or lock key by itself, which kitty's "report all keys" tells programs of. */
+static GhosttyKey
+modifier_key (guint keyval)
+{
+  switch (keyval)
+    {
+    case GDK_KEY_Shift_L: return GHOSTTY_KEY_SHIFT_LEFT;
+    case GDK_KEY_Shift_R: return GHOSTTY_KEY_SHIFT_RIGHT;
+    case GDK_KEY_Control_L: return GHOSTTY_KEY_CONTROL_LEFT;
+    case GDK_KEY_Control_R: return GHOSTTY_KEY_CONTROL_RIGHT;
+    case GDK_KEY_Alt_L: return GHOSTTY_KEY_ALT_LEFT;
+    case GDK_KEY_Alt_R: return GHOSTTY_KEY_ALT_RIGHT;
+    case GDK_KEY_Super_L: return GHOSTTY_KEY_META_LEFT;
+    case GDK_KEY_Super_R: return GHOSTTY_KEY_META_RIGHT;
+#ifdef __APPLE__
+    case GDK_KEY_Meta_L: return GHOSTTY_KEY_META_LEFT;   /* Command */
+    case GDK_KEY_Meta_R: return GHOSTTY_KEY_META_RIGHT;
+#endif
+    case GDK_KEY_Caps_Lock: return GHOSTTY_KEY_CAPS_LOCK;
+    case GDK_KEY_Num_Lock: return GHOSTTY_KEY_NUM_LOCK;
+    case GDK_KEY_Scroll_Lock: return GHOSTTY_KEY_SCROLL_LOCK;
+    default: return GHOSTTY_KEY_UNIDENTIFIED;
+    }
+}
+
+/* The modifier a key is, with its side: GDK's state has it only after the
+ * press, and still at the release. */
+static GhosttyMods
+own_modifier (GhosttyKey key, GhosttyMods *side)
+{
+  *side = 0;
+  switch (key)
+    {
+    case GHOSTTY_KEY_SHIFT_RIGHT: *side = GHOSTTY_MODS_SHIFT_SIDE; return GHOSTTY_MODS_SHIFT;
+    case GHOSTTY_KEY_SHIFT_LEFT: return GHOSTTY_MODS_SHIFT;
+    case GHOSTTY_KEY_CONTROL_RIGHT: *side = GHOSTTY_MODS_CTRL_SIDE; return GHOSTTY_MODS_CTRL;
+    case GHOSTTY_KEY_CONTROL_LEFT: return GHOSTTY_MODS_CTRL;
+    case GHOSTTY_KEY_ALT_RIGHT: *side = GHOSTTY_MODS_ALT_SIDE; return GHOSTTY_MODS_ALT;
+    case GHOSTTY_KEY_ALT_LEFT: return GHOSTTY_MODS_ALT;
+    case GHOSTTY_KEY_META_RIGHT: *side = GHOSTTY_MODS_SUPER_SIDE; return GHOSTTY_MODS_SUPER;
+    case GHOSTTY_KEY_META_LEFT: return GHOSTTY_MODS_SUPER;
+    default: return 0;
+    }
+}
+
+/* The key at a place on the keyboard, for those that type characters: named
+ * by what a US keyboard has there. On a Cyrillic, Greek or Persian layout
+ * this is how Ctrl and the key marked C is still Ctrl+C. */
+static GhosttyKey
+physical_key (guint keycode)
+{
+#if defined (G_OS_WIN32)
+  /* Virtual key codes: letters and digits are their own. */
+  if (keycode >= 'A' && keycode <= 'Z')
+    return (GhosttyKey) (GHOSTTY_KEY_A + (keycode - 'A'));
+  if (keycode >= '0' && keycode <= '9')
+    return (GhosttyKey) (GHOSTTY_KEY_DIGIT_0 + (keycode - '0'));
+  return GHOSTTY_KEY_UNIDENTIFIED;
+#else
+  static const struct { guint first; const char *characters; } rows[] = {
+#ifdef __APPLE__
+    { 0, "asdfhgzxcv" }, { 11, "bqweryt123465=97-80]ou[ip" }, { 37, "lj'k;\\,/nm." }, { 50, "`" },
+#else   /* evdev's codes and 8, on X11 and Wayland alike */
+    { 10, "1234567890-=" }, { 24, "qwertyuiop[]" }, { 38, "asdfghjkl;'`" }, { 51, "\\zxcvbnm,./" },
+#endif
+  };
+  for (guint i = 0; i < G_N_ELEMENTS (rows); i++)
+    if (keycode >= rows[i].first && keycode < rows[i].first + strlen (rows[i].characters))
+      return gtk_ghostty_key_from_name (gdk_keyval_name (
+        gdk_unicode_to_keyval ((guchar) rows[i].characters[keycode - rows[i].first])));
+  return GHOSTTY_KEY_UNIDENTIFIED;
+#endif
+}
+
 /* The keyval of the physical key without modifiers (kitty's unshifted codepoint). */
 /* GTK's macOS backend reports Option as layout group 1, so the key's text
  * already is what Option makes of it ("¬" for Option+L, "|" for
@@ -2044,7 +2119,7 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
 {
   GhosttyKeyEvent event = NULL;
   GhosttyKey key;
-  GhosttyMods mods;
+  GhosttyMods mods, own, own_side;
   gunichar text = 0, unshifted;
   gboolean option_text;
   GhosttyMods consumed;
@@ -2077,10 +2152,19 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
         }
     }
 
-  key = gtk_ghostty_key_from_name (gdk_keyval_name (keyval));
+  key = is_modifier_key (keyval) ? modifier_key (keyval) : gtk_ghostty_key_from_name (gdk_keyval_name (keyval));
   mods = mods_from_state (state);
+  {
+    GdkEvent *current = gtk_event_controller_get_current_event (controller);
+    GdkDevice *device = current != NULL ? gdk_event_get_device (current) : NULL;
+    if (device != NULL && gdk_device_get_num_lock_state (device))
+      mods |= GHOSTTY_MODS_NUM_LOCK;
+  }
   if ((mods & GHOSTTY_MODS_ALT) && self->alt_right)
     mods |= GHOSTTY_MODS_ALT_SIDE;
+  own = own_modifier (key, &own_side);
+  if (own != 0)
+    mods = action == GHOSTTY_KEY_ACTION_RELEASE ? mods & ~own : mods | own | own_side;
   if (utf8 != NULL && utf8[0] != '\0')
     text = g_utf8_get_char (utf8);
   else if (action != GHOSTTY_KEY_ACTION_RELEASE)
@@ -2121,6 +2205,9 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
    * what it is without Option (Option+B is Alt+B, not the key for "∫"). */
   if (option_text && option_means_alt (self) && key == GHOSTTY_KEY_UNIDENTIFIED)
     key = gtk_ghostty_key_from_name (gdk_keyval_name (base_keyval (controller, keycode, keyval)));
+  /* A character no key is named after: by its place. */
+  if (key == GHOSTTY_KEY_UNIDENTIFIED && !option_text && gdk_keyval_to_unicode (keyval) != 0)
+    key = physical_key (keycode);
 
   if (ghostty_key_event_new (NULL, &event) != GHOSTTY_SUCCESS)
     return FALSE;
@@ -2166,7 +2253,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
       g_free (big);
     }
   ghostty_key_event_free (event);
-  return TRUE;
+  /* A modifier alone is the application's too, unless the program wanted it. */
+  return written > 0 || !is_modifier_key (keyval);
 }
 
 static gboolean
@@ -2254,8 +2342,7 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
       if (keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R || keyval == GDK_KEY_Meta_L
           || keyval == GDK_KEY_Meta_R)
         self->alt_right = keyval == GDK_KEY_Alt_R || keyval == GDK_KEY_Meta_R;
-      g_free (text);
-      return FALSE;
+      g_clear_pointer (&text, g_free);
     }
   repeat = key_is_held (self, keycode);
   handled = encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
@@ -2278,7 +2365,7 @@ on_key_released (GtkEventControllerKey *controller, guint keyval, guint keycode,
   key_released (self, keycode);
   /* Only keys whose press went out get a release (the encoder sends it only
    * when the program asked for event types). */
-  if (was_held && !raw_sent && !is_modifier_key (keyval))
+  if (was_held && !raw_sent)
     encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
                 GHOSTTY_KEY_ACTION_RELEASE, NULL);
 }
@@ -2679,8 +2766,11 @@ report_mouse (GtkGhosttyTerminal *self, GhosttyMouseAction action, GhosttyMouseB
   ghostty_mouse_event_set_mods (self->mouse_event, mods_from_state (state));
   ghostty_mouse_event_set_position (self->mouse_event, (GhosttyMousePosition) { (float) x, (float) y });
   if (ghostty_mouse_encoder_encode (self->mouse_encoder, self->mouse_event, buf, sizeof buf, &written)
-      == GHOSTTY_SUCCESS)
-    emit_input (self, buf, written);
+      == GHOSTTY_SUCCESS && written > 0)
+    {
+      viewport_cell (self, x, y, &self->report_column, &self->report_row);
+      emit_input (self, buf, written);
+    }
 }
 
 static void
@@ -3094,6 +3184,18 @@ on_click_cancel (GtkGesture *click, GdkEventSequence *sequence, GtkGhosttyTermin
   release_output (self);
 }
 
+/* Control and Alt (macOS: Option) held while dragging select a rectangle, as in Ghostty. */
+static void
+set_rectangle (GhosttySelectionGestureEvent event, GdkModifierType state)
+{
+#ifdef __APPLE__
+  bool rectangle = (state & GDK_ALT_MASK) != 0;
+#else
+  bool rectangle = (state & (GDK_CONTROL_MASK | GDK_SUPER_MASK)) != 0 && (state & GDK_ALT_MASK) != 0;
+#endif
+  ghostty_selection_gesture_event_set (event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_RECTANGLE, &rectangle);
+}
+
 static void
 on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTerminal *self)
 {
@@ -3114,6 +3216,8 @@ on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTermi
       ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
       ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position);
       ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geometry);
+      set_rectangle (self->gesture_drag, state);
+      set_rectangle (self->gesture_tick, state);   /* scrolling on by itself, as last dragged */
       if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_drag, &selection)
           == GHOSTTY_SUCCESS)
         set_selection (self, &selection);
@@ -3129,6 +3233,14 @@ on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTermi
   if (reporting_mouse (self, state))
     {
       GhosttyMouseButton held = GHOSTTY_MOUSE_BUTTON_UNKNOWN;
+      guint column, row;
+      /* Once per cell, unless the program counts in pixels (1016). The
+       * encoder can do this too, but libghostty-vt 1.0.0 forgets the cell
+       * each time it is told the terminal's modes. */
+      viewport_cell (self, x, y, &column, &row);
+      if (column == self->report_column && row == self->report_row
+          && !mode_enabled (self, ghostty_mode_new (1016, false)))
+        return;
       for (guint b = 1; b <= 9 && held == GHOSTTY_MOUSE_BUTTON_UNKNOWN; b++)
         if (self->buttons_down & (1u << b))
           held = mouse_button (b);
@@ -3164,7 +3276,21 @@ on_scroll (GtkEventControllerScroll *controller, double dx, double dy, GtkGhostt
   GdkScrollUnit unit = gtk_event_controller_scroll_get_unit (controller);
   double rows = unit == GDK_SCROLL_UNIT_WHEEL ? dy * self->wheel_lines
                                                  : dy * self->touchpad_speed / MAX (1, self->cell_height);
+  double columns = unit == GDK_SCROLL_UNIT_WHEEL ? dx : dx / MAX (1, self->cell_width);
   int steps;
+
+  /* Sideways there is nothing to scroll here, but programs with the mouse are told. */
+  if (dx != 0 && reporting_mouse (self, state))
+    {
+      GhosttyMouseButton wheel = dx < 0 ? GHOSTTY_MOUSE_BUTTON_SIX : GHOSTTY_MOUSE_BUTTON_SEVEN;
+      self->scroll_remainder_x += columns;
+      steps = (int) self->scroll_remainder_x;
+      self->scroll_remainder_x -= steps;
+      for (int i = 0; i < ABS (steps); i++)
+        report_mouse (self, GHOSTTY_MOUSE_ACTION_PRESS, wheel, self->pointer_x, self->pointer_y, state);
+    }
+  else if (dx != 0 && dy == 0)
+    return GDK_EVENT_PROPAGATE;
 
   self->scroll_remainder += rows;
   steps = (int) self->scroll_remainder;
@@ -5601,6 +5727,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->natural_columns = DEFAULT_COLUMNS;
   self->natural_rows = DEFAULT_ROWS;
   self->hover_row = -1;
+  self->report_column = self->report_row = G_MAXUINT;
   self->pull_history_on_grow = TRUE;
   self->progress = -1;
   self->pointer_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
@@ -5713,7 +5840,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   g_signal_connect (motion, "motion", G_CALLBACK (on_motion), self);
   gtk_widget_add_controller (GTK_WIDGET (self), motion);
 
-  scroll = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+  scroll = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
   g_signal_connect (scroll, "scroll", G_CALLBACK (on_scroll), self);
   gtk_widget_add_controller (GTK_WIDGET (self), scroll);
 

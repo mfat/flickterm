@@ -1,3 +1,3 @@
 https://github.com/mfat/gtkghostty
-ee5e164eea0a0b1117d02c16b419f89c26acbc7e
-v0.12.0 and the context menu's click-away fix after it. CI builds libghostty-vt with v0.9.0's build script, which is the same.
+bd0b19bff0cc836942e620abd51681a490b9dddf
+v0.12.0 and fixes after it, up to keys on layouts without Latin letters and rectangular selection. CI builds libghostty-vt with v0.9.0's build script, which is the same.
