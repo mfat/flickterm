@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.13
+Version:        0.1.14
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,21 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.14-1
+- Links are safer: a file that can run is shown in its folder instead of
+  opened, unknown kinds of links ask first, and a link behind other text
+  shows where it leads
+- Ctrl and a letter work on Persian, Russian, Greek and other keyboards
+  without Latin letters
+- Ctrl+click opens files and folders named in the output
+- Ctrl+Alt and dragging selects a rectangle; Ctrl and three clicks select
+  the output of a command
+- A program can no longer flood you with notifications, nor style its title
+  or notifications
+- Programs are told of sideways scrolling, of modifier keys by themselves
+  and of Num Lock; F13 to F18 work
+- macOS: the app runs on macOS 15 too
+
 * Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.13-1
 - The terminal's menu and the main menu close when you click elsewhere,
   also after one of their submenus was open
