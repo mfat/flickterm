@@ -71,6 +71,17 @@ typedef struct
   GPtrArray *chars;       /* char * per column, for the block cursor */
 } Row;
 
+/* A key pressed and not yet released, with what its release is made of. */
+typedef struct
+{
+  guint keycode;
+  gboolean encoded;       /* its press went through the encoder */
+  GhosttyKey key;
+  GhosttyMods mods, consumed;
+  gunichar unshifted;
+  char utf8[8];
+} HeldKey;
+
 struct _GtkGhosttyTerminal
 {
   GtkWidget parent_instance;
@@ -105,6 +116,7 @@ struct _GtkGhosttyTerminal
 
   guint columns, n_rows;
   GPtrArray *row_cache;   /* Row *, per viewport row */
+  GdkRGBA row_fg, row_bg; /* the default colours the cached rows were built with */
 
   GByteArray *pending_reply;
   gboolean pending_bell, pending_title, pending_pwd, pending_progress, pending_pointer_reset;
@@ -143,7 +155,7 @@ struct _GtkGhosttyTerminal
   gboolean cursor_blink;
   gboolean cursor_reset_pending;  /* waiting for the parser to reach ground */
   GString *key_commit;          /* IM text committed while filtering a key */
-  GArray *held_keys;            /* keycodes pressed and not yet released */
+  GArray *held_keys;            /* HeldKey, in the order pressed */
   GhosttySearch plain_search;   /* libghostty search for plain, caseless text */
   GtkGhosttyAccessible *accessible;   /* the text screen readers get */
   guint accessible_id;
@@ -1878,6 +1890,15 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
   fg = rgba (colors.foreground);
   bg = rgba (colors.background);
 
+  /* The rows hold resolved colours, and a program that changes the default
+   * ones (OSC 10 and 11) does not make them dirty. */
+  if (!gdk_rgba_equal (&fg, &self->row_fg) || !gdk_rgba_equal (&bg, &self->row_bg))
+    {
+      g_ptr_array_set_size (self->row_cache, 0);
+      self->row_fg = fg;
+      self->row_bg = bg;
+    }
+
   /* Rebuild only dirty rows; Pango shaping is the expensive part, and on
    * Windows font fallback makes it far more so. */
   ghostty_render_state_get (self->render_state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &self->rows);
@@ -2151,14 +2172,53 @@ base_keyval (GtkEventController *controller, guint keycode, guint keyval)
   return gdk_keyval_to_lower (keyval);
 }
 
+/* Encodes @event as the program asked for and sends it: how many bytes. */
+static gsize
+send_key_event (GtkGhosttyTerminal *self, GhosttyKeyEvent event)
+{
+  GhosttyOptionAsAlt as_alt;
+  uint8_t buf[128];
+  size_t written = 0;
+  GhosttyResult result;
+
+  ghostty_key_encoder_set_from_terminal (self->key_encoder, self->terminal);
+  if (self->legacy_keyboard)
+    {
+      /* ConPTY forwards a program's kitty request but cannot parse kitty keys. */
+      GhosttyKittyKeyFlags flags = GHOSTTY_KITTY_KEY_DISABLED;
+      ghostty_key_encoder_set (self->key_encoder, GHOSTTY_KEY_ENCODER_OPT_KITTY_FLAGS, &flags);
+    }
+  /* Only a macOS build of libghostty-vt reads this. */
+  as_alt = (GhosttyOptionAsAlt) self->option_as_alt;
+  ghostty_key_encoder_set (self->key_encoder, GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &as_alt);
+  result = ghostty_key_encoder_encode (self->key_encoder, event, buf, sizeof buf, &written);
+  if (written > 0 && ghostty_key_event_get_action (event) != GHOSTTY_KEY_ACTION_RELEASE)
+    {
+      if (self->scroll_on_keystroke)
+        scroll_to_bottom (self);  /* typing jumps back to the prompt */
+      restart_blink (self);
+    }
+  if (result == GHOSTTY_SUCCESS)
+    emit_input (self, buf, written);
+  else if (result == GHOSTTY_OUT_OF_SPACE)
+    {
+      uint8_t *big = g_malloc (written);
+      if (ghostty_key_encoder_encode (self->key_encoder, event, big, written, &written) == GHOSTTY_SUCCESS)
+        emit_input (self, big, written);
+      g_free (big);
+    }
+  return written;
+}
+
 /* Encodes one key event with libghostty's encoder, which follows the
  * protocol the program asked for (legacy, or kitty with its flags). @utf8
  * is the text the key produced, from the input method when it committed
- * one; releases carry none. FALSE for a key it has nothing for, so the
- * event can go on to the application. */
+ * one; releases carry none. @held, if any, gets what a later release needs.
+ * FALSE for a key it has nothing for, so the event can go on to the
+ * application. */
 static gboolean
 encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyval, guint keycode,
-            GdkModifierType state, GhosttyKeyAction action, const char *utf8)
+            GdkModifierType state, GhosttyKeyAction action, const char *utf8, HeldKey *held)
 {
   GhosttyKeyEvent event = NULL;
   GhosttyKey key;
@@ -2166,12 +2226,9 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
   gunichar text = 0, unshifted;
   gboolean option_text;
   GhosttyMods consumed;
-  GhosttyOptionAsAlt as_alt;
   char own_utf8[8];
   size_t utf8_len = 0;
-  uint8_t buf[128];
-  size_t written = 0;
-  GhosttyResult result;
+  gsize written = 0;
 
   /* Backspace and Delete as set (not with Control, which programs read). */
   if (action != GHOSTTY_KEY_ACTION_RELEASE && !(state & GDK_CONTROL_MASK))
@@ -2271,32 +2328,17 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
   if (utf8_len > 0)
     ghostty_key_event_set_utf8 (event, (GhosttyString) { (const uint8_t *) utf8, utf8_len });
 
-  ghostty_key_encoder_set_from_terminal (self->key_encoder, self->terminal);
-  if (self->legacy_keyboard)
+  if (held != NULL)
     {
-      /* ConPTY forwards a program's kitty request but cannot parse kitty keys. */
-      GhosttyKittyKeyFlags flags = GHOSTTY_KITTY_KEY_DISABLED;
-      ghostty_key_encoder_set (self->key_encoder, GHOSTTY_KEY_ENCODER_OPT_KITTY_FLAGS, &flags);
+      held->encoded = TRUE;
+      held->key = key;
+      held->mods = mods & ~own;
+      held->consumed = consumed;
+      held->unshifted = unshifted;
+      if (text != 0)
+        held->utf8[g_unichar_to_utf8 (text, held->utf8)] = '\0';
     }
-  /* Only a macOS build of libghostty-vt reads this. */
-  as_alt = (GhosttyOptionAsAlt) self->option_as_alt;
-  ghostty_key_encoder_set (self->key_encoder, GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &as_alt);
-  result = ghostty_key_encoder_encode (self->key_encoder, event, buf, sizeof buf, &written);
-  if (written > 0 && action != GHOSTTY_KEY_ACTION_RELEASE)
-    {
-      if (self->scroll_on_keystroke)
-        scroll_to_bottom (self);  /* typing jumps back to the prompt */
-      restart_blink (self);
-    }
-  if (result == GHOSTTY_SUCCESS)
-    emit_input (self, buf, written);
-  else if (result == GHOSTTY_OUT_OF_SPACE)
-    {
-      uint8_t *big = g_malloc (written);
-      if (ghostty_key_encoder_encode (self->key_encoder, event, big, written, &written) == GHOSTTY_SUCCESS)
-        emit_input (self, big, written);
-      g_free (big);
-    }
+  written = send_key_event (self, event);
   ghostty_key_event_free (event);
   /* A modifier alone is the application's too, unless the program wanted it. */
   return written > 0 || !is_modifier_key (keyval);
@@ -2352,7 +2394,7 @@ static gboolean
 key_is_held (GtkGhosttyTerminal *self, guint keycode)
 {
   for (guint i = 0; i < self->held_keys->len; i++)
-    if (g_array_index (self->held_keys, guint, i) == keycode)
+    if (g_array_index (self->held_keys, HeldKey, i).keycode == keycode)
       return TRUE;
   return FALSE;
 }
@@ -2361,11 +2403,38 @@ static void
 key_released (GtkGhosttyTerminal *self, guint keycode)
 {
   for (guint i = 0; i < self->held_keys->len; i++)
-    if (g_array_index (self->held_keys, guint, i) == keycode)
+    if (g_array_index (self->held_keys, HeldKey, i).keycode == keycode)
       {
-        g_array_remove_index_fast (self->held_keys, i);
+        g_array_remove_index (self->held_keys, i);
         return;
       }
+}
+
+/* Keys held while the focus goes are released elsewhere: the program is told
+ * now, the last one pressed first, or it takes them for held for ever and
+ * their next press for a repeat. */
+static void
+release_held_keys (GtkGhosttyTerminal *self)
+{
+  while (self->held_keys->len > 0)
+    {
+      HeldKey held = g_array_index (self->held_keys, HeldKey, self->held_keys->len - 1);
+      GhosttyKeyEvent event = NULL;
+
+      g_array_set_size (self->held_keys, self->held_keys->len - 1);
+      if (!held.encoded || ghostty_key_event_new (NULL, &event) != GHOSTTY_SUCCESS)
+        continue;
+      ghostty_key_event_set_action (event, GHOSTTY_KEY_ACTION_RELEASE);
+      ghostty_key_event_set_key (event, held.key);
+      ghostty_key_event_set_mods (event, held.mods);
+      ghostty_key_event_set_consumed_mods (event, held.consumed);
+      if (held.unshifted >= 0x20)
+        ghostty_key_event_set_unshifted_codepoint (event, held.unshifted);
+      if (held.utf8[0] != '\0')
+        ghostty_key_event_set_utf8 (event, (GhosttyString) { (const uint8_t *) held.utf8, strlen (held.utf8) });
+      send_key_event (self, event);
+      ghostty_key_event_free (event);
+    }
 }
 
 /* The modifiers held once @keyval is pressed or released, for the pointer. */
@@ -2387,6 +2456,7 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
                 GdkModifierType state, GtkGhosttyTerminal *self)
 {
   gboolean raw_sent, repeat, handled;
+  HeldKey held = { .keycode = keycode };
   char *text = NULL;
 
   note_modifiers (self, keyval, state, TRUE);
@@ -2406,9 +2476,9 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
     }
   repeat = key_is_held (self, keycode);
   handled = encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
-                        repeat ? GHOSTTY_KEY_ACTION_REPEAT : GHOSTTY_KEY_ACTION_PRESS, text);
+                        repeat ? GHOSTTY_KEY_ACTION_REPEAT : GHOSTTY_KEY_ACTION_PRESS, text, &held);
   if (handled && !repeat)
-    g_array_append_val (self->held_keys, keycode);
+    g_array_append_val (self->held_keys, held);
   g_free (text);
   return handled;
 }
@@ -2428,7 +2498,7 @@ on_key_released (GtkEventControllerKey *controller, guint keyval, guint keycode,
    * when the program asked for event types). */
   if (was_held && !raw_sent)
     encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
-                GHOSTTY_KEY_ACTION_RELEASE, NULL);
+                GHOSTTY_KEY_ACTION_RELEASE, NULL, NULL);
 }
 
 static void
@@ -2479,6 +2549,7 @@ on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
   restart_blink (self);  /* stops: no blinking without focus */
   gtk_im_context_reset (self->im);   /* half a composition does not wait here */
   gtk_im_context_focus_out (self->im);
+  release_held_keys (self);
   send_focus (self, GHOSTTY_FOCUS_LOST);
   gtk_widget_queue_draw (GTK_WIDGET (self));
 }
@@ -6114,7 +6185,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->touchpad_speed = 1.0;
   self->decoder = self->encoder = (GIConv) -1;
   self->undecoded = g_byte_array_new ();
-  self->held_keys = g_array_new (FALSE, FALSE, sizeof (guint));
+  self->held_keys = g_array_new (FALSE, FALSE, sizeof (HeldKey));
   self->search_row = self->search_column = -1;
   self->pending_reply = g_byte_array_new ();
   self->pending_events = g_array_new (FALSE, FALSE, sizeof (PendingEvent));

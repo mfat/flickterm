@@ -1,3 +1,3 @@
 https://github.com/mfat/gtkghostty
-6f03c6916f986002d4fbbb09180a38dac6bc64b7
-v0.13.0. CI builds libghostty-vt with its build script, too.
+4b0fc72fccf4bda512a0beb4da94b2870a8006d4
+v0.13.0 and the fixes after it. CI builds libghostty-vt with its build script, too.
