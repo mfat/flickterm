@@ -77,7 +77,10 @@ def main() -> int:
     # In a build with the address sanitizer, which would rather be first.
     env["ASAN_OPTIONS"] = ":".join(filter(None, [env.get("ASAN_OPTIONS"), "verify_asan_link_order=0"]))
     settings = {key: value for key, value in env.items() if key != "LD_PRELOAD"}
-    for key, value in (("default-columns", "80"), ("default-rows", "25"), ("restore-window-size", "false")):
+    # A small font, as Xvfb's own screen is 640x480: too narrow for 80 columns
+    # of the usual one, so the window would lose some again after a moment.
+    for key, value in (("default-columns", "80"), ("default-rows", "25"), ("restore-window-size", "false"),
+                       ("font", "Monospace 6")):
         subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", key, value], env=settings, check=True)
 
     # What the library does not answer costs the whole timeout: a short one.

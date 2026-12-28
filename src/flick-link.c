@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef _WIN32
+# define _DEFAULT_SOURCE 1   /* realpath() */
+# define _DARWIN_C_SOURCE 1
+#endif
+
 #include "config.h"
 
 #include <stdlib.h>
