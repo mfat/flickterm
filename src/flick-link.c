@@ -204,6 +204,24 @@ flick_text_shown (const char *text, guint max)
   return g_string_free (shown, FALSE);
 }
 
+char *
+flick_text_revealed (const char *text)
+{
+  g_autofree char *valid = g_utf8_make_valid (text, -1);
+  GString *shown = g_string_new (NULL);
+
+  for (const char *p = valid; *p != '\0'; p = g_utf8_next_char (p))
+    {
+      gunichar c = g_utf8_get_char (p);
+      if (turns_direction (c) || c == 0x061C || c == 0x200E || c == 0x200F || c == 0x2028 || c == 0x2029
+          || (g_unichar_iscntrl (c) && c != '\n' && c != '\r' && c != '\t'))
+        g_string_append_printf (shown, "\\u%04x", c);
+      else
+        g_string_append_unichar (shown, c);
+    }
+  return g_string_free (shown, FALSE);
+}
+
 /* The path of a file: URI on this machine. The host is taken off here:
  * g_filename_from_uri() refuses names that machines do have ("my_pc"). */
 static char *

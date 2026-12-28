@@ -35,6 +35,10 @@ gboolean      flick_link_can_run (const char *path);
  * of what follows. */
 char         *flick_text_shown (const char *text, guint max);
 
+/* @text with the characters that hide or reorder others written out, as
+ * "\u202e": for showing what is about to be pasted. */
+char         *flick_text_revealed (const char *text);
+
 /* The file that @text, a path as flick_link_find() found it, names in
  * @directory (NULL: unknown, so only absolute paths). It has to exist. What
  * follows the name is left out: a line number, more words, the a/ and b/ of

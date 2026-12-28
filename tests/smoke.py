@@ -36,6 +36,7 @@ def command(status: int = 0, sleep: int = 0, check_env: bool = False) -> list[st
     script = f"sleep {sleep}; " if sleep else ""
     if check_env:
         script += 'test "$TERM_PROGRAM" = flickterm || exit 1; '
+        script += 'test -z "$COLUMNS$LINES$TERMCAP" || exit 1; '   # those of the terminal it was started from
     return ["sh", "-c", script + f"exit {status}"]
 
 
@@ -112,6 +113,7 @@ def expect(name: str, process: subprocess.Popen, status: int,
 
 
 def main() -> int:
+    os.environ.update(COLUMNS="11", LINES="7", TERMCAP="x")   # started from a small terminal
     flickterm = sys.argv[1]
     results = []
 

@@ -30,6 +30,7 @@ Preferences > Behavior > Separate Process for Each Window.
   that can run is shown in its folder instead. Links for apps Flickterm does
   not know ask first.
 - Point at a link behind other text to see where it leads.
+- Shift+click extends the selection to where you click.
 - Ctrl+Alt and dragging selects a rectangle. Ctrl and three clicks select all
   output of a command (with shell integration).
 - Preferences > Behavior has settings to copy text as you select it, and to

@@ -12,6 +12,7 @@
 #include <glib/gi18n.h>
 #include <glib/gstdio.h>
 
+#include "flick-link.h"
 #include "flick-appearance.h"
 #include "flick-host.h"
 #include "flick-bundle.h"
@@ -101,6 +102,10 @@ child_environment (const char * const *envp)
   /* A bundle (AppImage, .app) points GTK at its own files; the shell gets
    * the user's values back, so what runs in it doesn't load the bundle's. */
   env = flick_bundle_child_environment (env);
+  /* The size and abilities of the terminal flickterm was started from. */
+  env = g_environ_unsetenv (env, "COLUMNS");
+  env = g_environ_unsetenv (env, "LINES");
+  env = g_environ_unsetenv (env, "TERMCAP");
   env = g_environ_setenv (env, "TERM", "xterm-256color", TRUE);
   env = g_environ_setenv (env, "COLORTERM", "truecolor", TRUE);
   env = g_environ_setenv (env, "TERM_PROGRAM", "flickterm", TRUE);
@@ -878,7 +883,8 @@ on_unsafe_paste (GtkGhosttyTerminal *terminal, const char *text, FlickPane *self
   GtkWidget *scrolled = gtk_scrolled_window_new ();
   gboolean cut = g_utf8_strlen (text, -1) > PREVIEW_CHARS;
   g_autofree char *start = cut ? g_utf8_substring (text, 0, PREVIEW_CHARS) : g_strdup (text);
-  g_autofree char *preview = g_strconcat (start, cut ? "…" : "", NULL);
+  g_autofree char *shown = flick_text_revealed (start);
+  g_autofree char *preview = g_strconcat (shown, cut ? "…" : "", NULL);
   Paste *paste = g_new0 (Paste, 1);
 
   gtk_text_buffer_set_text (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view)), preview, -1);

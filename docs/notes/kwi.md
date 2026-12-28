@@ -42,6 +42,49 @@ move to new window, close others, close).
 - **Scripting**: each shell gets `KWI_SESSION_ID`; `--split <dir> --target
   <id>` splits a given pane from the command line.
 
+## Its tests
+
+Read 2026-12-28 at 063bc0e (`autotests/`, `libs/*/autotests/`). They test the
+layer around libghostty-vt, which Ghostty's own tests do not. Ours are written
+anew, with real input; only the cases are Kwi's.
+
+Found with them, fixed and tested:
+
+- A wrapped address or file name is a link as a whole (`terminalinputtest`:
+  clippedLinks, linkSelectionAcrossViewport).
+- Shift+click extends the selection (shiftClick...).
+- `COLUMNS`, `LINES` and `TERMCAP` of the terminal flickterm was started from
+  do not reach its shells (`ptyprocesstest`: terminalEnvironmentPolicy).
+- The question about a paste writes out characters that turn the direction of
+  text, and control characters (`applicationtest`: pastePreview).
+- Dark and light are told to programs that ask, mode 2031 (`terminaltest`:
+  colorSchemeChangesReportedWhenRequested).
+- A composition does not outlive the focus (`imetest`: focusSessionAndReadOnly).
+- Half a wheel step scrolled here is not reported to a program
+  (wheelReportsDropLocalRemainders). By reading only: xdotool has no half steps.
+- A paused progress keeps its percentage (progressReports).
+- Screen readers get no blank for a cell a wide character left free
+  (`accessibilitytest`: logicalText).
+
+Right already, and tested now: search while output comes, after a resize, in
+a history that lost lines and on the other screen (`terminalsearchtest`); all
+of a last long output (drainsOutputBeforeExit).
+
+Not taken:
+
+- A double click selects a whole address (linkSelection). Here it still
+  selects the part between punctuation. Worth having.
+- Names of files without a folder, as `ls` prints them (`terminallinkstest`).
+  Ghostty's cases say that `baz.txt` alone is no link.
+- Programs that ask for Shift+clicks (XTSHIFTESCAPE, mouseShiftCapture):
+  needs libghostty-vt 1.1.
+- A closed terminal's program that ignores the hangup is killed after a while
+  (closesStubbornChildAndReaps). As in other terminals it goes on here: that
+  is what `nohup` is for.
+- The tab of a program that crashed stays (preservesCrashedSession).
+- Selecting with the keyboard, read-only terminals, saving the output,
+  sessions that detach: flickterm has none of these.
+
 ## Not taken
 
 - systemd scope per shell with the child waiting (up to 5 s) for the scope

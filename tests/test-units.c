@@ -539,6 +539,24 @@ test_text_shown (void)
     }
 }
 
+static void
+test_text_revealed (void)
+{
+  static const struct { const char *text, *shown; } cases[] = {
+    { "<b>printf</b> 'x'\n\tdone\r\n", "<b>printf</b> 'x'\n\tdone\r\n" },
+    { "echo 'سلام שלום'\n", "echo 'سلام שלום'\n" },
+    { "می\u200cخواهم 👩\u200d💻 e\u0301", "می\u200cخواهم 👩\u200d💻 e\u0301" },
+    { "x=\u202E;clac\n", "x=\\u202e;clac\n" },
+    { "a\u2066b\u202Cc\u2069\u061C\u200E\u200F", "a\\u2066b\\u202cc\\u2069\\u061c\\u200e\\u200f" },
+    { "ls\x1b[8m; rm", "ls\\u001b[8m; rm" },
+  };
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *shown = flick_text_revealed (cases[i].text);
+      g_assert_cmpstr (shown, ==, cases[i].shown);
+    }
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -561,6 +579,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/link/judge", test_link_verdicts);
   g_test_add_func ("/link/can-run", test_link_can_run);
   g_test_add_func ("/link/shown", test_text_shown);
+  g_test_add_func ("/link/revealed", test_text_revealed);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

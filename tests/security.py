@@ -26,6 +26,7 @@ from waiting import Log, wait_for, xdo   # noqa: E402
 PROGRAM = r"""
 import os, sys, time, tty
 tty.setraw(0)
+print(os.get_terminal_size(0).columns, file=open(os.path.join(sys.argv[1], "size"), "w"), flush=True)
 while True:
     name = b""
     while not name.endswith(b"\r"):
@@ -162,6 +163,26 @@ def links(test: Test) -> None:
     test.check("none of them is opened, nor asked about",
                before == (test.opens(), log().count("file shown"), log().count("link: asking")))
 
+    # An address over three rows is opened whole, from each of them, and so is a file's name.
+    deep = os.path.join(folder, "d" * 60, "e" * 60)
+    os.makedirs(deep)
+    with open(os.path.join(deep, "long.txt"), "w") as f:
+        f.write("text\n")
+    columns = int(open(os.path.join(test.home, "size")).read())
+    long = "https://example.com/" + "/".join(f"part{n}" for n in range(200))[:columns * 3 - 40]
+    test.check("a long address is shown", test.show(long + "\r\n\r\n" + f"{deep}/long.txt"))
+    for row in range(3):
+        count = len(test.opens())
+        test.ctrl_click(row)
+        test.check(f"row {row + 1} of a wrapped address opens all of it",
+                   wait_for(lambda: test.opens()[count:] == [long]))
+        test.settled()
+    count = len(test.opens())
+    test.ctrl_click(5)
+    test.check("the second row of a file's name opens the file",
+               wait_for(lambda: len(test.opens()) == count + 1 and test.opens()[-1].endswith("/long.txt")))
+    test.settled()
+
     # Where a link leads can be seen, and an unknown app is asked about.
     test.show(hidden("https://evil.example/login", "https://bank.example/") + "\r\n\r\nhttps://bank.example/\r\n\r\n"
               + hidden("odd:do/something?<b>now</b>"))
@@ -175,12 +196,12 @@ def links(test: Test) -> None:
     test.check("which goes with it", wait_for(lambda: windows() == alone))
     count = len(test.opens())
     test.ctrl_click(4)
-    test.check("an unknown app's link asks", says.wait("link: asking"))
+    test.check("an unknown app's link asks", says.wait("link: question ready"))
     test.check("Escape cancels", says.then("link: cancel", lambda: xdo("key", "Escape")))
     test.settled()
     test.check("then it is not opened", len(test.opens()) == count)
     test.ctrl_click(6)   # elsewhere, or the next one would be a double click
-    test.check("asked again", says.then("link: asking", lambda: test.ctrl_click(4)))
+    test.check("asked again", says.then("link: question ready", lambda: test.ctrl_click(4)))
     test.check("Open opens it", says.then("link: open", lambda: xdo("key", "alt+o"))
                and wait_for(lambda: test.opens()[count:] == ["odd:do/something?<b>now</b>"]))
     test.settled()
