@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: macOS fallback (GetMac)
 
-# Manual only: no release publication. Mirror macOS jobs in ci.yml and
-# packages.yml; keep their dependency pins, build and tests in sync.
+# Manual only: no release publication. The tests are ci.yml's. The package
+# mirrors the macOS job in packages.yml: keep its pins and steps in sync.
 # These machines have macOS 26, so an app built here needs that; the one from
 # packages.yml runs on macOS 15 too.
 on:
@@ -26,83 +26,12 @@ env:
 
 jobs:
   tests:
-    # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
-    # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
     if: inputs.task == 'tests'
-    runs-on: getmac-tahoe
-    timeout-minutes: 90
-    steps:
-      - name: Verify Apple Silicon runner
-        run: |
-          test "$(uname -m)" = arm64
-          sw_vers
-
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Dependencies
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        run: brew install meson ninja pkgconf gtk4 libadwaita desktop-file-utils libpeas pygobject3 gobject-introspection
-
-      - name: Cache libghostty-vt
-        id: vt-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/deps/ghostty-vt
-          key: ghostty-vt-getmac-tahoe-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
-
-      - name: gtkghostty (for its libghostty-vt build script)
-        if: steps.vt-cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: mfat/gtkghostty
-          ref: ${{ env.GTKGHOSTTY_COMMIT }}
-          path: _gtkghostty
-          persist-credentials: false
-
-      - name: Build libghostty-vt
-        if: steps.vt-cache.outputs.cache-hit != 'true'
-        run: python3 _gtkghostty/packaging/windows/build-libghostty-vt.py --target native --prefix ~/deps/ghostty-vt
-
-      - name: Build
-        run: |
-          export PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
-          meson setup build --werror -Dplugins=enabled
-          meson compile -C build
-
-      - name: Test
-        env:
-          MACOS_TESTS: ${{ inputs.macos_tests }}
-        run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          names = os.environ['MACOS_TESTS'].split()
-          if names:
-              registered = json.loads(subprocess.check_output(['meson', 'introspect', '--tests', 'build']))
-              unknown = set(names) - {test['name'] for test in registered}
-              if unknown or any(name.startswith('-') for name in names):
-                  raise SystemExit(f'Invalid macOS test selection: {names}')
-          subprocess.run(['meson', 'test', '-C', 'build', '--print-errorlogs', '--verbose', *names], check=True)
-          PY
-
-      - name: Logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: getmac-test-logs-macos
-          path: build/meson-logs/
-
-      - name: Crash reports
-        # A crash on macOS leaves its stack in a report: show it.
-        if: failure()
-        run: |
-          for f in ~/Library/Logs/DiagnosticReports/flickterm*; do
-            [ -e "$f" ] || continue
-            echo "== $f"; head -c 30000 "$f"; echo
-          done
+    uses: ./.github/workflows/ci.yml
+    with:
+      platforms: macos
+      macos_tests: ${{ inputs.macos_tests }}
+      mac_runner: getmac-tahoe
 
   package:
     if: inputs.task == 'package'

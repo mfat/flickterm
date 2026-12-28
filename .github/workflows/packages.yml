@@ -461,6 +461,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       platforms: all
+      # GitHub's Macs can be taken for hours. The app is still built there:
+      # GetMac's have macOS 26, which it would then need.
+      mac_runner: getmac-tahoe
     permissions:
       contents: read
 

@@ -19,6 +19,11 @@ on:
       macos_tests:
         type: string
         description: Space-separated Meson names on macOS (blank runs all)
+      mac_runner:
+        type: choice
+        description: Whose Mac (GitHub's are often all taken)
+        options: [getmac-tahoe, macos-latest]
+        default: getmac-tahoe
   # Called by the path-filtered macOS check and by Packages for tags.
   workflow_call:
     inputs:
@@ -29,6 +34,10 @@ on:
       macos_tests:
         type: string
         default: ''
+      mac_runner:
+        description: getmac-tahoe or macos-latest
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -132,9 +141,13 @@ jobs:
     # Homebrew GTK 4 and libadwaita; libghostty-vt built with gtkghostty's
     # pinned Zig script, from gtkghostty at GTKGHOSTTY_COMMIT.
     if: github.event_name == 'schedule' || inputs.platforms == 'macos' || inputs.platforms == 'all'
-    runs-on: macos-latest
+    # GitHub's for the nightly run, which has no inputs.
+    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Dependencies
         env:
@@ -147,7 +160,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/deps/ghostty-vt
-          key: ghostty-vt-macos-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
+          # Not shared: what GetMac's build does not go into the app that
+          # packages.yml makes on GitHub's.
+          key: ghostty-vt-${{ inputs.mac_runner == 'getmac-tahoe' && 'getmac-tahoe' || 'macos' }}-${{ runner.arch }}-${{ env.GTKGHOSTTY_COMMIT }}
 
       - name: gtkghostty (for its libghostty-vt build script)
         if: steps.vt-cache.outputs.cache-hit != 'true'
