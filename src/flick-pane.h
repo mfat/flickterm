@@ -68,6 +68,10 @@ gboolean            flick_pane_get_exit_status   (GtkGhosttyTerminal *terminal,
 gboolean            flick_pane_is_busy           (FlickPane          *self,
                                                   char              **program);
 
+/* Its program runs on another machine (ssh and the like), so that the files
+ * it names are not here. */
+gboolean            flick_pane_is_elsewhere      (FlickPane          *self);
+
 /* Erase the screen and the history / reset the terminal in full; a shell
  * at its prompt draws it again. */
 void                flick_pane_clear             (FlickPane          *self);

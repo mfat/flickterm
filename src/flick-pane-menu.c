@@ -5,6 +5,8 @@
 
 #include <glib/gi18n.h>
 
+#include "flick-link.h"
+#include "flick-pane.h"
 #include "flick-pane-menu.h"
 #include "flick-shortcuts.h"
 #include "flick-window.h"
@@ -15,6 +17,12 @@ typedef struct
   GtkGhosttyTerminal *terminal;
   GSimpleActionGroup *actions;   /* "pane": open-link, copy-link */
   char *menu_link;               /* under the menu while it is open */
+  gboolean menu_link_is_file;
+  /* The file name last looked up. In a Flatpak finding its folder asks the
+   * host, too slow for every movement of the pointer. */
+  char *seen_text, *seen_file;
+  gsize seen_skipped, seen_used;
+  gint64 seen_at;
   double hover_y;
   guint hover_start, hover_end;
   gboolean hovering;
@@ -26,6 +34,8 @@ menu_free (gpointer data)
   Menu *menu = data;
   g_clear_object (&menu->actions);
   g_free (menu->menu_link);
+  g_free (menu->seen_text);
+  g_free (menu->seen_file);
   g_free (menu);
 }
 
@@ -42,62 +52,76 @@ column_of (const char *line, gssize offset)
   return column;
 }
 
-/* A plain-text URL in @line covering @column. */
-static char *
-plain_link (const char *line, guint column, guint *start, guint *end)
+/* The file @text names, if it is there and on this machine. */
+static const char *
+find_file (Menu *menu, const char *text)
 {
-  static GRegex *regex;
-  g_autoptr (GMatchInfo) match = NULL;
+  FlickPane *pane = FLICK_PANE (menu->pane);
+  gint64 now = g_get_monotonic_time ();
+  g_autofree char *directory = NULL;
 
-  if (regex == NULL)
-    regex = g_regex_new ("(?:https?|ftp|file)://[^\\s<>\"'`]+|mailto:[^\\s<>\"'`]+", G_REGEX_OPTIMIZE, 0, NULL);
-  for (g_regex_match (regex, line, 0, &match); g_match_info_matches (match); g_match_info_next (match, NULL))
+  if (g_strcmp0 (text, menu->seen_text) == 0 && now - menu->seen_at < G_USEC_PER_SEC)
+    return menu->seen_file;
+  g_free (menu->seen_text);
+  g_free (menu->seen_file);
+  menu->seen_text = g_strdup (text);
+  directory = flick_pane_get_directory (pane);
+  menu->seen_file = flick_link_find_file (text, directory, &menu->seen_skipped, &menu->seen_used);
+  if (menu->seen_file != NULL && flick_pane_is_elsewhere (pane))
+    g_clear_pointer (&menu->seen_file, g_free);
+  menu->seen_at = g_get_monotonic_time ();
+  return menu->seen_file;
+}
+
+/* The URL in @line covering @column, or the file: its path in full. */
+static char *
+plain_link (Menu *menu, const char *line, guint column, guint *start, guint *end, gboolean *is_file)
+{
+  gsize from, to;
+  FlickLinkKind kind;
+
+  for (gsize at = 0; (kind = flick_link_find (line, at, &from, &to)) != FLICK_LINK_NONE; at = MAX (to, from + 1))
     {
-      int from, to;
-      g_autofree char *url = NULL;
-      gsize length;
-      int open = 0;
+      g_autofree char *text = g_strndup (line + from, to - from);
+      const char *file;
 
-      g_match_info_fetch_pos (match, 0, &from, &to);
-      url = g_strndup (line + from, to - from);
-      /* Punctuation after a URL is the sentence's, a closing bracket too
-       * unless the URL opened it (Wikipedia's "Foo_(bar)"). */
-      for (const char *p = url; *p != '\0'; p++)
-        open += *p == '(' ? 1 : *p == ')' ? -1 : 0;
-      length = strlen (url);
-      while (length > 0 && (strchr (".,;:!?'\"]}>", url[length - 1]) != NULL
-                            || (url[length - 1] == ')' && open < 0)))
-        {
-          if (url[length - 1] == ')')
-            open++;
-          url[--length] = '\0';
-        }
-      if (length == 0)
-        continue;
       *start = column_of (line, from);
-      *end = column_of (line, from + (gssize) length);
-      if (column >= *start && column < *end)
-        return g_steal_pointer (&url);
+      *end = column_of (line, to);
+      if (column < *start)
+        return NULL;
+      if (column >= *end)
+        continue;
+      *is_file = kind == FLICK_LINK_PATH;
+      if (!*is_file)
+        return g_steal_pointer (&text);
+      file = find_file (menu, text);
+      if (file == NULL)
+        return NULL;
+      *start = column_of (line, from + menu->seen_skipped);
+      *end = column_of (line, from + menu->seen_skipped + menu->seen_used);
+      return column >= *start && column < *end ? g_strdup (file) : NULL;
     }
   return NULL;
 }
 
-/* The link under (x, y), OSC 8 or plain, and the columns it covers. */
+/* The link under (x, y), OSC 8 or plain, and the columns it covers. A file
+ * in plain text is its path, not a URI. */
 static char *
-link_at (GtkGhosttyTerminal *terminal, double x, double y, guint *start, guint *end)
+link_at (Menu *menu, double x, double y, guint *start, guint *end, gboolean *is_file)
 {
-  char *uri = gtk_ghostty_terminal_hyperlink_at (terminal, x, y);
+  char *uri = gtk_ghostty_terminal_hyperlink_at (menu->terminal, x, y);
   guint column = 0;
   g_autofree char *line = NULL;
 
+  *is_file = FALSE;
   if (uri != NULL)
     {
-      if (!gtk_ghostty_terminal_hyperlink_extent_at (terminal, x, y, start, end))
+      if (!gtk_ghostty_terminal_hyperlink_extent_at (menu->terminal, x, y, start, end))
         *start = *end = 0;
       return uri;
     }
-  line = gtk_ghostty_terminal_get_line_at (terminal, x, y, &column);
-  return line != NULL ? plain_link (line, column, start, end) : NULL;
+  line = gtk_ghostty_terminal_get_line_at (menu->terminal, x, y, &column);
+  return line != NULL ? plain_link (menu, line, column, start, end, is_file) : NULL;
 }
 
 static void
@@ -108,6 +132,25 @@ open_uri (Menu *menu, const char *uri)
 
   gtk_uri_launcher_launch (launcher, GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL, NULL, NULL, NULL);
   g_debug ("link opened: %s", uri);
+}
+
+/* Any program can print a file's name, so what could run is shown in its
+ * folder instead of started. */
+static void
+open_file (Menu *menu, const char *path)
+{
+  g_autoptr (GFile) file = g_file_new_for_path (path);
+  g_autoptr (GtkFileLauncher) launcher = gtk_file_launcher_new (file);
+  GtkRoot *root = gtk_widget_get_root (menu->pane);
+  GtkWindow *window = GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL;
+  gboolean runs = !g_file_test (path, G_FILE_TEST_IS_DIR)
+                  && (g_file_test (path, G_FILE_TEST_IS_EXECUTABLE) || g_str_has_suffix (path, ".desktop"));
+
+  if (runs)
+    gtk_file_launcher_open_containing_folder (launcher, window, NULL, NULL, NULL);
+  else
+    gtk_file_launcher_launch (launcher, window, NULL, NULL, NULL);
+  g_debug ("%s: %s", runs ? "file shown" : "file opened", path);
 }
 
 static void
@@ -126,7 +169,8 @@ static void
 on_motion (GtkEventControllerMotion *motion, double x, double y, Menu *menu)
 {
   guint start = 0, end = 0;
-  g_autofree char *uri = link_at (menu->terminal, x, y, &start, &end);
+  gboolean is_file;
+  g_autofree char *uri = link_at (menu, x, y, &start, &end, &is_file);
 
   if (uri == NULL || end <= start)
     {
@@ -156,15 +200,19 @@ on_click (GtkGestureClick *click, int n_press, double x, double y, Menu *menu)
 {
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (click));
   guint start, end;
+  gboolean is_file;
   g_autofree char *uri = NULL;
 
   if (!(state & FLICK_PRIMARY_MASK) || n_press != 1)
     return;
-  uri = link_at (menu->terminal, x, y, &start, &end);
+  uri = link_at (menu, x, y, &start, &end, &is_file);
   if (uri == NULL)
     return;
   gtk_gesture_set_state (GTK_GESTURE (click), GTK_EVENT_SEQUENCE_CLAIMED);
-  open_uri (menu, uri);
+  if (is_file)
+    open_file (menu, uri);
+  else
+    open_uri (menu, uri);
 }
 
 /* The menu. */
@@ -173,7 +221,9 @@ static void
 open_link_activated (GSimpleAction *action, GVariant *parameter, gpointer data)
 {
   Menu *menu = data;
-  if (menu->menu_link != NULL)
+  if (menu->menu_link != NULL && menu->menu_link_is_file)
+    open_file (menu, menu->menu_link);
+  else if (menu->menu_link != NULL)
     open_uri (menu, menu->menu_link);
 }
 
@@ -214,7 +264,7 @@ add_all (GMenu *section, GMenu *plugins)
 
 /* @splits: what plugins open next to a terminal. */
 static GMenuModel *
-build_menu (gboolean link, GMenu *plugins, GMenu *splits)
+build_menu (gboolean link, gboolean is_file, GMenu *plugins, GMenu *splits)
 {
   GMenu *menu = g_menu_new ();
   g_autoptr (GMenu) links = g_menu_new ();
@@ -229,8 +279,8 @@ build_menu (gboolean link, GMenu *plugins, GMenu *splits)
 
   if (link)
     {
-      add (links, _("_Open Link"), "pane.open-link");
-      add (links, _("Copy _Link"), "pane.copy-link");
+      add (links, is_file ? _("_Open File") : _("_Open Link"), "pane.open-link");
+      add (links, is_file ? _("Copy _Location") : _("Copy _Link"), "pane.copy-link");
       g_menu_append_section (menu, NULL, G_MENU_MODEL (links));
     }
   add (clipboard, _("_Copy"), "win.copy");
@@ -272,9 +322,9 @@ on_setup_context_menu (GtkGhosttyTerminal *terminal, double x, double y, Menu *m
   GtkRoot *root = gtk_widget_get_root (menu->pane);
 
   g_free (menu->menu_link);
-  menu->menu_link = link_at (terminal, x, y, &start, &end);
+  menu->menu_link = link_at (menu, x, y, &start, &end, &menu->menu_link_is_file);
   FlickWindow *window = FLICK_IS_WINDOW (root) ? FLICK_WINDOW (root) : NULL;
-  model = build_menu (menu->menu_link != NULL,
+  model = build_menu (menu->menu_link != NULL, menu->menu_link_is_file,
                       window != NULL ? flick_window_get_plugin_menu (window, FLICKTERM_MENU_TERMINAL) : NULL,
                       window != NULL ? flick_window_get_plugin_menu (window, FLICKTERM_MENU_SPLIT) : NULL);
   gtk_ghostty_terminal_set_context_menu_model (terminal, model);
@@ -290,7 +340,7 @@ flick_pane_menu_attach (GtkWidget *pane, GtkGhosttyTerminal *terminal)
     { .name = "copy-link", .activate = copy_link_activated },
   };
   Menu *menu = g_new0 (Menu, 1);
-  g_autoptr (GMenuModel) placeholder = build_menu (FALSE, NULL, NULL);
+  g_autoptr (GMenuModel) placeholder = build_menu (FALSE, FALSE, NULL, NULL);
   GtkEventController *motion;
   GtkGesture *click;
 

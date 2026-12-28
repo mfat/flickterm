@@ -1312,6 +1312,29 @@ flick_pane_is_busy (FlickPane *self,
   return flick_process_is_busy (self->pty, program);
 }
 
+gboolean
+flick_pane_is_elsewhere (FlickPane *self)
+{
+  static const char * const names[] = { "ssh", "mosh", "mosh-client", "telnet", "et", "ssh.exe", NULL };
+  const char *directory = gtk_ghostty_terminal_get_current_directory_uri (self->terminal);
+  g_autofree char *reported = local_path_from_uri (directory);
+  g_autofree char *program = NULL;
+  guint64 started;
+
+  if (directory != NULL && reported == NULL)
+    return TRUE;   /* its shell said so */
+  if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
+    return FALSE;
+  if (flick_process_foreground (self->pty, &program, &started) <= 0 && !flick_process_is_busy (self->pty, &program)
+      && self->launch_command != NULL)
+    {
+      /* Started as the terminal's program, where the system does not tell. */
+      g_auto (GStrv) words = g_strsplit (self->launch_command, " ", 2);
+      program = words[0] != NULL ? g_path_get_basename (words[0]) : NULL;
+    }
+  return program != NULL && g_strv_contains (names, program);
+}
+
 void
 flick_pane_terminate (FlickPane *self)
 {

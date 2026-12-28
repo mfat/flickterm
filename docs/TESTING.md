@@ -61,7 +61,8 @@ Ghostty's core is libghostty-vt, which we use unchanged, so its unit tests are n
 
 - **esctest** runs a conformance suite for terminals twice: in a bare libghostty-vt terminal ([esctest-windowless](../tests/esctest-windowless.c)) and in a flickterm window. Whatever passes in the first has to pass in the second. Get it once with `scripts/fetch-esctest.sh`; without it the test is skipped. `ESCTEST_INCLUDE=DECSTBM` runs only the tests whose names match. It reads the screen through checksums that flickterm never answers by itself: the test preloads [a library](../tests/esctest-checksums.c) that turns them on.
 - **replay-output** shows the inputs that Ghostty's fuzzing kept, in the widget, and selects, resizes and searches after each. It says most in the sanitizer build. To repeat one, pass part of its name: `tests/replay_output.py build/tests/replay-output id_005795`.
-- **Keys and the mouse** are tested in gtkghostty (`tests/test_input.py`), with cases from Ghostty's encoder tests. A new one belongs there.
+- **Keys and the mouse** are tested in gtkghostty (`tests/test_input.py`), with cases from Ghostty's tests; its `docs/GHOSTTY_TESTS.md` says where each is. A new one belongs there.
+- **Links** are tested in the units, with all of Ghostty's cases ([ghostty-links.h](../tests/ghostty-links.h)).
 
 A newer libghostty-vt can pass more of esctest: raise `AT_LEAST` in the test then.
 

@@ -90,6 +90,7 @@ flickterm_exe = executable('flickterm',
   'flick-instance.c',
   'flick-pane.c',
   'flick-pane-menu.c',
+  'flick-link.c',
   'flick-path.c',
   'flick-plugins.c',
   'flick-plugins-guard.c',
@@ -142,7 +143,7 @@ flick_theme_lib = static_library('flick-theme', 'flick-theme.c', resources,
 
 # Without the windows, for tests/test-units.c.
 flick_units_lib = static_library('flick-units',
-  'flick-diagnostics.c', 'flick-path.c', 'flick-profile.c', 'flick-resources.c', 'flick-shell-integration.c', 'flick-shortcuts-table.c',
+  'flick-diagnostics.c', 'flick-link.c', 'flick-path.c', 'flick-profile.c', 'flick-resources.c', 'flick-shell-integration.c', 'flick-shortcuts-table.c',
   resources,
   dependencies: [gtk],
 )

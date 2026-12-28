@@ -3,6 +3,7 @@
 #include <glib/gstdio.h>
 
 #include "flick-diagnostics.h"
+#include "flick-link.h"
 #include "flick-path.h"
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
@@ -335,6 +336,119 @@ test_path_as_word (void)
   g_assert_null (flick_path_as_word ("/\xff"));
 }
 
+static char *
+first_link (const char *text)
+{
+  gsize start, end;
+  return flick_link_find (text, 0, &start, &end) == FLICK_LINK_NONE ? NULL : g_strndup (text + start, end - start);
+}
+
+#include "ghostty-links.h"
+
+static void
+test_links_as_ghostty (void)
+{
+  for (guint i = 0; i < G_N_ELEMENTS (ghostty_links); i++)
+    {
+      g_autofree char *link = first_link (ghostty_links[i].text);
+      if (g_strcmp0 (link, ghostty_links[i].link) != 0)
+        {
+          g_test_message ("\"%s\": \"%s\", not \"%s\"", ghostty_links[i].text, link, ghostty_links[i].link);
+          g_test_fail ();
+        }
+    }
+  for (guint i = 0; i < G_N_ELEMENTS (ghostty_no_links); i++)
+    {
+      g_autofree char *link = first_link (ghostty_no_links[i]);
+      if (link != NULL)
+        {
+          g_test_message ("\"%s\": \"%s\", not none", ghostty_no_links[i], link);
+          g_test_fail ();
+        }
+    }
+}
+
+static void
+test_more_links (void)
+{
+  static const struct { const char *text, *link; } cases[] = {
+    { "see https://en.wikipedia.org/wiki/Foo_(a-b).", "https://en.wikipedia.org/wiki/Foo_(a-b)" },
+    { "(see https://en.wikipedia.org/wiki/Foo_(a))", "https://en.wikipedia.org/wiki/Foo_(a)" },
+    { "https://example.com/{id}|x", "https://example.com/{id}|x" },
+    { "<https://ja.wikipedia.org/wiki/日本>", "https://ja.wikipedia.org/wiki/日本" },
+    { "hotel:5 profile:x http://", NULL },
+    { "", NULL },
+  };
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      g_autofree char *link = first_link (cases[i].text);
+      g_assert_cmpstr (link, ==, cases[i].link);
+    }
+}
+
+/* It is looked for at every movement of the pointer. */
+static void
+test_link_in_a_long_line (void)
+{
+  static const char * const parts[] = { "a", "a/", "a ", "/", "./a ", "$", "$a/", "a.", "(", "https://" };
+  for (guint i = 0; i < G_N_ELEMENTS (parts); i++)
+    {
+      g_autoptr (GString) line = g_string_new (NULL);
+      gint64 before = g_get_monotonic_time ();
+      gsize from = 0, start, end;
+      while (line->len < 1000)
+        g_string_append (line, parts[i]);
+      while (flick_link_find (line->str, from, &start, &end) != FLICK_LINK_NONE)
+        from = MAX (end, start + 1);
+      g_test_message ("%s: %d ms", parts[i], (int) ((g_get_monotonic_time () - before) / 1000));
+      g_assert_cmpint (g_get_monotonic_time () - before, <, 500 * 1000);
+    }
+}
+
+static void
+test_link_files (void)
+{
+  g_autofree char *folder = g_dir_make_tmp ("flickterm-links-XXXXXX", NULL);
+  g_autofree char *source = g_build_filename (folder, "src", NULL);
+  g_autofree char *file = g_build_filename (source, "main.c", NULL);
+  g_autofree char *spaced = g_build_filename (folder, "my notes.txt", NULL);
+  g_autofree char *absolute = g_strconcat (file, ":7", NULL);
+  const struct { const char *text, *directory, *file; gsize skipped, used; } cases[] = {
+    { "src/main.c", folder, file, 0, 10 },
+    { "./src/main.c", folder, file, 0, 12 },
+    { "src/main.c:12", folder, file, 0, 10 },
+    { "src/main.c:12:5", folder, file, 0, 10 },
+    { "b/src/main.c", folder, file, 2, 10 },
+    { "./my notes.txt", folder, spaced, 0, 14 },
+    { "./src/main.c is new.", folder, file, 0, 12 },
+    { "./src/main.c:3 is new.", folder, file, 0, 12 },
+    { "$PWD/src/main.c", folder, file, 0, 15 },
+    { absolute, NULL, file, 0, strlen (file) },
+    { "src/main.c", NULL, NULL, 0, 0 },
+    { "src/other.c", folder, NULL, 0, 0 },
+    { "src/main.c:x", folder, NULL, 0, 0 },
+  };
+
+  g_assert_cmpint (g_mkdir (source, 0700), ==, 0);
+  g_assert_true (g_file_set_contents (file, "", 0, NULL));
+  g_assert_true (g_file_set_contents (spaced, "", 0, NULL));
+  for (guint i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+      gsize skipped, used;
+      g_autofree char *found = flick_link_find_file (cases[i].text, cases[i].directory, &skipped, &used);
+      g_assert_cmpstr (found, ==, cases[i].file);
+      if (found != NULL)
+        {
+          g_assert_cmpuint (skipped, ==, cases[i].skipped);
+          g_assert_cmpuint (used, ==, cases[i].used);
+        }
+    }
+  g_unlink (file);
+  g_unlink (spaced);
+  g_rmdir (source);
+  g_rmdir (folder);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -350,6 +464,10 @@ main (int argc, char *argv[])
   g_test_add_func ("/path/windows", test_windows_paths);
   g_test_add_func ("/path/cd", test_cd_input);
   g_test_add_func ("/path/word", test_path_as_word);
+  g_test_add_func ("/link/ghostty", test_links_as_ghostty);
+  g_test_add_func ("/link/more", test_more_links);
+  g_test_add_func ("/link/long-line", test_link_in_a_long_line);
+  g_test_add_func ("/link/file", test_link_files);
   g_test_add_func ("/shell/login", test_login_shells);
   g_test_add_func ("/shell/integration", test_integration);
   return g_test_run ();

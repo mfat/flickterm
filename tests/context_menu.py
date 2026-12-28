@@ -79,9 +79,17 @@ def main() -> int:
     os.chmod(fake, 0o755)
     with open(os.path.join(apps, "fake-browser.desktop"), "w") as f:
         f.write("[Desktop Entry]\nType=Application\nName=Fake Browser\n"
-                f"Exec={fake} %u\nMimeType=x-scheme-handler/https;\n")
+                f"Exec={fake} %u\nMimeType=x-scheme-handler/https;inode/directory;text/plain;application/octet-stream;\n")
     with open(os.path.join(apps, "mimeapps.list"), "w") as f:
-        f.write("[Default Applications]\nx-scheme-handler/https=fake-browser.desktop\n")
+        f.write("[Default Applications]\n"
+                + "".join(f"{kind}=fake-browser.desktop\n" for kind in
+                          ("x-scheme-handler/https", "inode/directory", "text/plain", "application/octet-stream")))
+    # Files the output names, and one that could run.
+    os.makedirs(os.path.join(home, "src"))
+    for name in ("notes.txt", "tool.sh", "other.txt"):
+        with open(os.path.join(home, "src", name), "w") as f:
+            f.write("text\n")
+    os.chmod(os.path.join(home, "src", "tool.sh"), 0o755)
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=schemas, SHELL="/bin/sh",
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"),
                XDG_DATA_HOME=os.path.join(home, "share"), XDG_DATA_DIRS=os.path.join(home, "share"),
@@ -108,8 +116,12 @@ def main() -> int:
     log = says.read
 
     # Row 1: a URL; then, on a key from the test, a program that wants the mouse.
-    script = (f'printf "Docs at {URL}, see there.\\n\\nplain text\\n"; '
-              'read go; printf "\\033[?1000h\\033]2;mouse\\007"; sleep 60')
+    script = (f'printf "Docs at {URL}, see there.\\n\\nplain text\\n\\n'
+              'src/notes.txt:3: warning\\n\\nsrc/tool.sh\\n\\nsrc/missing.txt\\n"; '
+              'read go; printf "\\033[?1000h\\033]2;mouse\\007"; '
+              # At last what looks like a shell on another machine.
+              f'read go; printf "\\033[?1000l\\033[13;1Hsrc/other.txt\\033]2;elsewhere\\007"; exec {home}/ssh -c "read end"')
+    shutil.copy("/bin/sh", os.path.join(home, "ssh"))
     app = f"io.github.mfat.flickterm.Menu{os.getpid()}"
     with open(log_path, "w") as out:
         # A D-Bus session of its own: opening a link must never reach the
@@ -161,6 +173,32 @@ def main() -> int:
         check("Ctrl+click opens the link", wait_for(lambda: os.path.exists(opened)
                                                    and open(opened).read().strip() == URL))
 
+        # Files, by the lines after: where the text is, then 40 pixels each.
+        def on_line(n: int) -> list[str]:
+            return [str(x0 + 60), str(y0 + 102 + n * line)]
+
+        line = (on_text[1] - on_url[1]) // 2
+        notes, tool = os.path.join(home, "src", "notes.txt"), os.path.join(home, "src", "tool.sh")
+        xdo("mousemove", *on_line(4), "click", "3")
+        check("a right click on a file's name opens the menu with it", wait_for(lambda: f"link {notes}\n" in log()))
+        xdo("key", "Escape")
+        says.input_done()
+        os.unlink(opened)
+        xdo("mousemove", *on_line(4), "keydown", "ctrl", "click", "1", "keyup", "ctrl")
+        check("Ctrl+click opens the file", wait_for(lambda: os.path.exists(opened)
+                                                   and open(opened).read().strip().endswith("/src/notes.txt")))
+        xdo("windowfocus", "--sync", window)
+        xdo("mousemove", *on_line(6), "keydown", "ctrl", "click", "1", "keyup", "ctrl")
+        check("but one that can run is only shown", wait_for(lambda: f"file shown: {tool}" in log()))
+        xdo("windowfocus", "--sync", window)
+        count = log().count("context menu at")
+        xdo("mousemove", *on_line(8), "click", "3")
+        check("and one that is not there is plain text", wait_for(lambda: log().count("context menu at") == count + 1)
+              and "missing.txt" not in log())
+        xdo("key", "Escape")
+        says.input_done()
+        menus = log().count("context menu at")
+
         # The program asks for mouse reports: the click is its own now.
         xdo("windowfocus", "--sync", window)
         xdo("key", "Return")
@@ -173,6 +211,15 @@ def main() -> int:
         check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == menus + 1))
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
+
+        xdo("key", "Return")
+        wait_for(lambda: xdo("getwindowname", window) == "elsewhere")
+        menus = log().count("context menu at")
+        xdo("mousemove", *on_line(12), "click", "3")
+        check("a file's name printed over SSH is plain text", wait_for(lambda: log().count("context menu at") == menus + 1)
+              and "other.txt" not in log())
+        xdo("key", "Escape")
+        says.input_done()
 
         xdo("key", "ctrl+shift+k")
         check("Ctrl+Shift+K clears the terminal", wait_for(lambda: "terminal cleared" in log()))
