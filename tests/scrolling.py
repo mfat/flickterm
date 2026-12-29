@@ -44,20 +44,20 @@ def main() -> int:
         d.wait_for(lambda: os.path.exists(out) and b"\x1b[?" in open(out, "rb").read())
         d.xdo("mousemove", "300", "300")
         d.xdo("click", "4")
-        d.check("a step of the wheel is as many lines as set", d.wait_for(lambda: steps() == 7))
+        d.check("a step of the wheel is as many lines as set", d.happens(lambda: steps() == 7))
         for key, value in (("wheel-scroll-lines", "2"), ("touchpad-scroll-speed", "300")):
             d.says.then(f"setting changed: {key}\n", lambda: d.gsettings("set", key, value))
         d.xdo("click", "4")
         d.says.input_done()
-        d.check("a change applies at once, and the touchpad's speed is apart", d.wait_for(lambda: steps() >= 9)
+        d.check("a change applies at once, and the touchpad's speed is apart", d.happens(lambda: steps() >= 9)
                 and steps() == 9)
         d.preferences()
-        d.check("the wheel is in Preferences", d.setting("wheel", "Lines per Mouse Wheel Step"))
+        d.check("the wheel is in Preferences", d.finds("wheel", "Lines per Mouse Wheel Step"))
         d.xdo("key", "Up")
-        d.check("and changes there", d.wait_for(lambda: d.gsettings("get", "wheel-scroll-lines").split()[-1] == "3"))
-        d.check("so is the touchpad", d.setting("touchpad", "Touchpad Speed (%)"))
+        d.check("and changes there", d.happens(lambda: d.gsettings("get", "wheel-scroll-lines").split()[-1] == "3"))
+        d.check("so is the touchpad", d.finds("touchpad", "Touchpad Speed (%)"))
         d.xdo("key", "Up")
-        d.check("and changes there", d.wait_for(lambda: d.gsettings("get", "touchpad-scroll-speed").split()[-1] == "310"))
+        d.check("and changes there", d.happens(lambda: d.gsettings("get", "touchpad-scroll-speed").split()[-1] == "310"))
     return 1 if driver.failures else 0
 
 

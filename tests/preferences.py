@@ -18,7 +18,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for, xdo   # noqa: E402
+from waiting import Log, happens, wait_for, xdo   # noqa: E402
 
 
 def main() -> int:
@@ -68,26 +68,26 @@ def main() -> int:
         xdo("search", "--sync", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         says.ready()
         xdo("key", "ctrl+comma")
-        check("it opens on the first page", says.wait("preferences has the keyboard") and last("page") == "Appearance")
+        check("it opens on the first page", says.happens("preferences has the keyboard") and last("page") == "Appearance")
         xdo("key", "Down")
-        check("the sidebar has the focus: Down is the next page", wait_for(lambda: last("page") == "Behavior"))
+        check("the sidebar has the focus: Down is the next page", happens(lambda: last("page") == "Behavior"))
 
         search("right-click")
-        check("search goes to a setting", wait_for(lambda: last("setting") == "Paste with Right-Click"))
+        check("search goes to a setting", happens(lambda: last("setting") == "Paste with Right-Click"))
         search("tab bar")
-        check("the tab bar's too", wait_for(lambda: last("setting") == "Always Show Tab Bar"))
+        check("the tab bar's too", happens(lambda: last("setting") == "Always Show Tab Bar"))
         search("SHORTC")
-        check("and to a page, in any case", wait_for(lambda: last("page") == "Shortcuts"))
+        check("and to a page, in any case", happens(lambda: last("page") == "Shortcuts"))
         search("work command")
-        check("and into a profile", wait_for(lambda: last("setting") == "Command") and last("page") == "Profiles")
+        check("and into a profile", happens(lambda: last("setting") == "Command") and last("page") == "Profiles")
         xdo("type", "--delay", "20", "htop")
-        check("typing in a setting stays there", wait_for(lambda: "'command': <'htop'>" in profiles()))
+        check("typing in a setting stays there", happens(lambda: "'command': <'htop'>" in profiles()))
         search("select all")
-        check("the closest title comes first", wait_for(lambda: last("setting") == "Select All"))
+        check("the closest title comes first", happens(lambda: last("setting") == "Select All"))
         says.then("preferences dialog ready", lambda: xdo("key", "Tab", "space"))   # its Change button
         closed = says.count("preferences dialog closed")
         xdo("key", "ctrl+alt+j")
-        check("a shortcut is recorded", wait_for(lambda: "<Control><Alt>j" in subprocess.run(
+        check("a shortcut is recorded", happens(lambda: "<Control><Alt>j" in subprocess.run(
             ["gsettings", "get", "io.github.mfat.flickterm", "shortcuts"], env=env, capture_output=True,
             text=True).stdout))
         wait_for(lambda: says.count("preferences dialog closed") > closed)
@@ -98,8 +98,8 @@ def main() -> int:
         check("the window can be resized", "minimum size" in hints and not limits)
         open_windows = lambda: xdo("search", "--onlyvisible", "--name", "^Preferences$").split()
         # The search first, and the window at once, not only when the search has slid away.
-        check("Escape closes it", says.then("preferences closed", lambda: xdo("key", "ctrl+f", "Escape", "Escape"))
-              and wait_for(lambda: not open_windows()))
+        check("Escape closes it", says.follows("preferences closed", lambda: xdo("key", "ctrl+f", "Escape", "Escape"))
+              and happens(lambda: not open_windows()))
         check("and Flickterm goes on", proc.poll() is None)
         # CI's containers have no accessibility bus, which GTK mentions.
         warnings = [line for line in log().splitlines() if "accessibility bus" not in line

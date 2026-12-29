@@ -66,14 +66,14 @@ def main() -> int:
         typed = os.path.join(d.home, "typed")
         d.xdo("type", "--delay", "15", f"echo {SECRET} > {typed}")
         d.xdo("key", "Return")
-        d.check("a command ran", d.wait_for(lambda: os.path.exists(typed)))
+        d.check("a command ran", d.happens(lambda: os.path.exists(typed)))
         d.gsettings("set", "scrollback-lines", "4321")
         d.palette("share diagnostic")
-        d.check("the dialog opens", d.wait_for("diagnostics ready"))
+        d.check("the dialog opens", d.happens("diagnostics ready"))
         # Copy has the keyboard. The clipboard is empty until it is pressed.
         d.check("nothing is copied by itself", "Version:" not in clipboard())
         d.xdo("key", "space")
-        d.check("Copy copies it", d.wait_for(lambda: "## Events" in clipboard()))
+        d.check("Copy copies it", d.happens(lambda: "## Events" in clipboard()))
         report = clipboard()
         if "FLICKTERM_SHOW_REPORT" in os.environ:
             print(report)
@@ -87,7 +87,7 @@ def main() -> int:
         d.check("it fits in a GitHub issue", len(report) < 60000)
         # The first Escape can be for the "Copied" note.
         escape = lambda: d.xdo("key", "Escape")   # noqa: E731
-        d.check("Escape closes it", d.says.then("diagnostics gone", escape, 2) or d.says.then("diagnostics gone", escape))
+        d.check("Escape closes it", d.says.follows("diagnostics gone", escape, 2) or d.says.follows("diagnostics gone", escape))
         d.says.input_done()
         d.xdo("type", "--delay", "15", "exit")
         d.xdo("key", "Return")

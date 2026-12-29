@@ -17,7 +17,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for   # noqa: E402
+from waiting import Log, happens   # noqa: E402
 
 APP = f"io.github.mfat.flickterm.Bg{os.getpid()}"
 SCHEMA = "io.github.mfat.flickterm"
@@ -60,7 +60,7 @@ def main() -> int:
     instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "--background"], env=env, stderr=err)
     try:
         check("--background starts an instance without a window and keeps it running",
-              log.wait("instance started") and answers() and log.count("window shown") == 0)
+              log.happens("instance started") and answers() and log.count("window shown") == 0)
 
         times = []
         for _ in range(3):
@@ -71,10 +71,10 @@ def main() -> int:
 
         gsettings("set", SCHEMA, "run-in-background", "true")
         check("turning the setting on writes the login item",
-              wait_for(lambda: os.path.exists(autostart)) and "--background" in open(autostart).read())
+              happens(lambda: os.path.exists(autostart)) and "--background" in open(autostart).read())
         gsettings("set", SCHEMA, "run-in-background", "false")
-        check("turning it off removes the login item", wait_for(lambda: not os.path.exists(autostart)))
-        check("and the instance, holding no window, leaves", wait_for(lambda: instance.poll() is not None))
+        check("turning it off removes the login item", happens(lambda: not os.path.exists(autostart)))
+        check("and the instance, holding no window, leaves", happens(lambda: instance.poll() is not None))
 
         # With the setting on, a normal launch stays resident; Quit still quits.
         gsettings("set", SCHEMA, "run-in-background", "true")
@@ -82,14 +82,14 @@ def main() -> int:
         go = os.path.join(home, "go")
         instance = subprocess.Popen([flickterm, f"--gapplication-app-id={APP}", "-e", "sh", "-c",
                                      f"while [ ! -e {go} ]; do sleep 0.1; done"], env=env, stderr=err)
-        check("a window opens", wait_for(lambda: on_bus("call", window, "--method", "org.gtk.Actions.List")))
+        check("a window opens", happens(lambda: on_bus("call", window, "--method", "org.gtk.Actions.List")))
         open(go, "w").close()   # its command ends, and the window with it
         check("with the setting on, an instance stays after its last window",
-              wait_for(lambda: not on_bus("call", window, "--method", "org.gtk.Actions.List")) and answers())
+              happens(lambda: not on_bus("call", window, "--method", "org.gtk.Actions.List")) and answers())
         subprocess.run(["gdbus", "call", "--session", "--dest", APP, "--object-path", "/" + APP.replace(".", "/"),
                         "--method", "org.freedesktop.Application.ActivateAction", "quit", "[]", "{}"],
                        env=env, capture_output=True, timeout=10)
-        check("Quit still quits", wait_for(lambda: instance.poll() is not None))
+        check("Quit still quits", happens(lambda: instance.poll() is not None))
         gsettings("set", SCHEMA, "run-in-background", "false")
 
         shown = [float(m) for m in re.findall(r"window shown ([0-9.]+) ms", log.read())]

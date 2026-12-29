@@ -33,7 +33,7 @@ def main() -> int:
         d.probe()
         d.check("no errors", "Traceback" not in d.log())
         d.gsettings("set", "enabled-plugins", "[]")
-        d.check("it can be turned off", d.wait_for("plugin pathbar: unloaded from a window"))
+        d.check("it can be turned off", d.happens("plugin pathbar: unloaded from a window"))
         d.check("without errors", "Traceback" not in d.log())
     return 1 if driver.failures else 0
 

@@ -16,7 +16,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for   # noqa: E402
+from waiting import Log, happens   # noqa: E402
 
 
 def main() -> int:
@@ -52,13 +52,13 @@ def main() -> int:
                                    env=env, cwd=folder, stdout=out, stderr=subprocess.STDOUT)
     log = Log(path).read
     try:
-        wait_for(lambda: "probe done" in log() or process.poll() is not None, 200)
+        ended = happens(lambda: "probe done" in log() or process.poll() is not None, 200)
     finally:
         process.kill()
         process.wait()
     lines = [line[len("probe "):] for line in log().splitlines() if line.startswith("probe ")]
     print("\n".join(lines))
-    good = "done" in lines and not any(line.startswith("FAIL") for line in lines) and "Traceback" not in log()
+    good = ended and "done" in lines and not any(line.startswith("FAIL") for line in lines) and "Traceback" not in log()
     if not good:
         print(log())
     return 0 if good else 1

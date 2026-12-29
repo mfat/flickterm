@@ -16,7 +16,9 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
+
+sys.dont_write_bytecode = True
+from waiting import happens   # noqa: E402
 
 APP = f"io.github.mfat.flickterm.Layout{os.getpid()}"
 OBJECT = "/" + APP.replace(".", "/") + "/window/1"
@@ -34,15 +36,6 @@ def children(pid: int) -> list[int]:
             if int(fields[1]) == pid:
                 found.append(int(entry))
     return found
-
-
-def wait_for(predicate, seconds=10.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.1)
-    return predicate()
 
 
 def action(name: str, parameter: str = "[]") -> bool:
@@ -74,10 +67,10 @@ def main() -> int:
             failures.append(name)
 
     def shells(n: int) -> bool:
-        return wait_for(lambda: len(children(app.pid)) == n)
+        return happens(lambda: len(children(app.pid)) == n)
 
     try:
-        check("window starts with one terminal", shells(1) and wait_for(lambda: action("zoom-reset")))
+        check("window starts with one terminal", shells(1) and happens(lambda: action("zoom-reset")))
         # Read through a file of our own: seeking flickterm's would move
         # where it writes (one shared file position).
         def logged() -> str:
@@ -92,11 +85,11 @@ def main() -> int:
 
         # (GLib writes debug messages to standard output.)
         check("find finds text in the terminal",
-              action("find-text", "[<'needle-4711'>]") and wait_for(lambda: found("needle-4711")))
+              action("find-text", "[<'needle-4711'>]") and happens(lambda: found("needle-4711")))
         check("find reports text that is not there",
-              action("find-text", "[<'no-such-text'>]") and wait_for(lambda: not_found("no-such-text")))
+              action("find-text", "[<'no-such-text'>]") and happens(lambda: not_found("no-such-text")))
         check("a regular-expression-looking pattern is found as text by default",
-              action("find-text", "[<'needle-47.1'>]") and wait_for(lambda: not_found("needle-47.1")))
+              action("find-text", "[<'needle-47.1'>]") and happens(lambda: not_found("needle-47.1")))
         action("find-text", "[<''>]")
         check("split right adds a terminal", action("split-right") and shells(2))
         check("split down adds a terminal", action("split-down") and shells(3))
@@ -118,7 +111,7 @@ def main() -> int:
               action("move-pane-to-tab") and shells(3) and app.poll() is None)
         check("moving a terminal to a new window opens one, terminal still running",
               action("split-right") and shells(4) and action("move-pane-to-window")
-              and wait_for(lambda: window_exists(2)) and shells(4))
+              and happens(lambda: window_exists(2)) and shells(4))
         # Back to the layout the rest expects: tab 1 = first terminal split
         # right, the right side split down. Tab 2 (moved) closes with its shell.
         check("new tab adds a terminal", action("new-tab") and shells(5))
@@ -131,7 +124,7 @@ def main() -> int:
         action("focus", "[<'up'>]")
         action("close-pane")
         check("closing a terminal with a job running asks first (it stays open)",
-              wait_for(lambda: "close: asking" in logged()) and len(children(app.pid)) == 4)
+              happens(lambda: "close: asking" in logged()) and len(children(app.pid)) == 4)
 
         # Ending the shells' programs empties the tabs and closes the window.
         for pid in children(app.pid):

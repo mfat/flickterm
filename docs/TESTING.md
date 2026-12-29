@@ -36,20 +36,19 @@ Use the [Meson registrations](../tests/meson.build) to find a test's arguments, 
 
 ## Check the transition and the result
 
-[waiting.py](../tests/waiting.py) returns booleans. **Check the return value of every wait required by the scenario.** A timeout can otherwise leave the terminal focused and allow the next typing assertion to pass even though the menu never opened.
+[waiting.py](../tests/waiting.py) has two kinds of wait. What the scenario needs before its next step is waited for with `wait_for`, `Log.wait` or `Log.then`, which **raise `TimedOut` and so end the test**. What is itself the result is asked with `happens`, `Log.happens` or `Log.follows`, which return whether it came, for a check. `Driver` has `wait_for` and `happens` too. An ignored timeout can leave the terminal focused and allow the next typing assertion to pass even though the menu never opened.
 
 For example, a focus regression test should first prove that the menu opened, then prove that it closed, then send fresh input to the terminal. This pattern belongs inside a test with a focused window, a `Log` instance named `says` and helpers for clicking the menu button and clicking outside the menu.
 
 ```python
-if not says.ready():
-    raise AssertionError("The test window never became ready for input")
-if not says.then("menu ready", click_menu_button):
-    raise AssertionError("The click did not open the menu")
-if not says.then("menu closed", click_outside_menu):
-    raise AssertionError("The outside click did not close the menu")
-# Now type a fresh token and verify that the intended terminal's child received it.
+says.ready()
+says.then("menu ready", click_menu_button)
+says.then("menu closed", click_outside_menu)
+# Now type a fresh token, and check that the intended terminal's child received it:
+check("the terminal has the keyboard again", happens(lambda: received() == token))
 ```
 
+- Do not ignore what `happens` and `follows` return: the `waiting` test fails if one does.
 - Use `Log.then` for recurring events. It records the previous count before the action. Use `wait_for` for predicates such as a new PID or a completed write. Keep polling predicates free of clicks and keystrokes so a slow response cannot trigger the action twice.
 - Make a required setup failure stop the dependent steps. In a plugin test, use `Driver.check` for independent results, verify `probe done`, and propagate `driver.failures` to the exit status as in [plugin-controls](../tests/plugin_controls.py). A printed failure alone cannot fail a Meson test.
 - For terminal output, use a receiver file or a result computed by the child. An echoed command can contain the expected text. For repeated commands, check order, count and target pane. For negative checks, wait for a known completion point before inspecting the receiver.

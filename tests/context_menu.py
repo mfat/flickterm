@@ -19,7 +19,7 @@ import sys
 sys.dont_write_bytecode = True
 from private_session import private_session   # noqa: E402
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for, xdo   # noqa: E402
+from waiting import Log, happens, wait_for, xdo   # noqa: E402
 
 URL = "https://github.com/mfat/flickterm"
 
@@ -39,7 +39,7 @@ def closes_after_submenu(open_menu, away: tuple[int, int]) -> str:
     away. Returns what went wrong, if anything."""
     before = windows()
     open_menu()
-    if not wait_for(lambda: len(windows()) == len(before) + 1):
+    if not happens(lambda: len(windows()) == len(before) + 1):
         return "the menu did not open"
     menu = next(w for w in windows() if w not in before)
     area = geometry_of(menu)
@@ -47,20 +47,20 @@ def closes_after_submenu(open_menu, away: tuple[int, int]) -> str:
     # Down the menu, to the first item with a submenu.
     for y in range(area["Y"] + 20, area["Y"] + area["HEIGHT"] - 10, 12):
         xdo("mousemove", str(x), str(y))
-        if wait_for(lambda: len(windows()) == len(before) + 2, 0.4):
+        if happens(lambda: len(windows()) == len(before) + 2, 0.4):
             break
     else:
         return "no submenu opened"
     # Back up, item by item, until the submenu is gone.
     for y in range(y, area["Y"] + 20, -12):
         xdo("mousemove", str(x), str(y))
-        if wait_for(lambda: len(windows()) == len(before) + 1, 0.4):
+        if happens(lambda: len(windows()) == len(before) + 1, 0.4):
             break
     else:
         return "the submenu did not close"
     xdo("mousemove", *map(str, away))
     xdo("click", "1")
-    return "" if wait_for(lambda: windows() == before, 5) else "the menu stayed open"
+    return "" if happens(lambda: windows() == before, 5) else "the menu stayed open"
 
 
 def main() -> int:
@@ -115,12 +115,12 @@ def main() -> int:
         xdo("mousemove", *map(str, on_url))
         xdo("click", "3")
         check("a right click on a URL opens the menu with the link",
-              wait_for(lambda: f"link {URL}\n" in log()))
+              happens(lambda: f"link {URL}\n" in log()))
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
         xdo("mousemove", *map(str, on_text))
         xdo("click", "3")
-        check("on plain text, without one", wait_for(lambda: log().count("context menu at") == 2)
+        check("on plain text, without one", happens(lambda: log().count("context menu at") == 2)
               and log().count(f"link {URL}") == 1)
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
@@ -143,7 +143,7 @@ def main() -> int:
 
         xdo("mousemove", *map(str, on_url))
         xdo("keydown", "ctrl", "click", "1", "keyup", "ctrl")
-        check("Ctrl+click opens the link", wait_for(lambda: os.path.exists(opened)
+        check("Ctrl+click opens the link", happens(lambda: os.path.exists(opened)
                                                    and open(opened).read().strip() == URL))
 
         # Files, by the lines after: where the text is, then 40 pixels each.
@@ -153,20 +153,20 @@ def main() -> int:
         line = (on_text[1] - on_url[1]) // 2
         notes, tool = os.path.join(home, "src", "notes.txt"), os.path.join(home, "src", "tool.sh")
         xdo("mousemove", *on_line(4), "click", "3")
-        check("a right click on a file's name opens the menu with it", wait_for(lambda: f"link {notes}\n" in log()))
+        check("a right click on a file's name opens the menu with it", happens(lambda: f"link {notes}\n" in log()))
         xdo("key", "Escape")
         says.input_done()
         open(opened, "w").close()
         xdo("mousemove", *on_line(4), "keydown", "ctrl", "click", "1", "keyup", "ctrl")
-        check("Ctrl+click opens the file", wait_for(lambda: os.path.exists(opened)
+        check("Ctrl+click opens the file", happens(lambda: os.path.exists(opened)
                                                    and open(opened).read().strip().endswith("/src/notes.txt")))
         xdo("windowfocus", "--sync", window)
         xdo("mousemove", *on_line(6), "keydown", "ctrl", "click", "1", "keyup", "ctrl")
-        check("but one that can run is only shown", wait_for(lambda: f"file shown: {tool}" in log()))
+        check("but one that can run is only shown", happens(lambda: f"file shown: {tool}" in log()))
         xdo("windowfocus", "--sync", window)
         count = log().count("context menu at")
         xdo("mousemove", *on_line(8), "click", "3")
-        check("and one that is not there is plain text", wait_for(lambda: log().count("context menu at") == count + 1)
+        check("and one that is not there is plain text", happens(lambda: log().count("context menu at") == count + 1)
               and "/missing.txt\n" not in log())
         xdo("key", "Escape")
         says.input_done()
@@ -181,7 +181,7 @@ def main() -> int:
         says.input_done()
         check("a program that wants the mouse gets the right click", log().count("context menu at") == menus)
         xdo("keydown", "shift", "click", "3", "keyup", "shift")
-        check("Shift+right click still opens the menu", wait_for(lambda: log().count("context menu at") == menus + 1))
+        check("Shift+right click still opens the menu", happens(lambda: log().count("context menu at") == menus + 1))
         xdo("key", "Escape")
         says.input_done()   # the menu closes before the next click, or the click only closes it
 
@@ -189,13 +189,13 @@ def main() -> int:
         wait_for(lambda: xdo("getwindowname", window) == "elsewhere")
         menus = log().count("context menu at")
         xdo("mousemove", *on_line(12), "click", "3")
-        check("a file's name printed over SSH is plain text", wait_for(lambda: log().count("context menu at") == menus + 1)
+        check("a file's name printed over SSH is plain text", happens(lambda: log().count("context menu at") == menus + 1)
               and "link " + os.path.join(home, "src", "other.txt") not in log())
         xdo("key", "Escape")
         says.input_done()
 
         xdo("key", "ctrl+shift+k")
-        check("Ctrl+Shift+K clears the terminal", wait_for(lambda: "terminal cleared" in log()))
+        check("Ctrl+Shift+K clears the terminal", happens(lambda: "terminal cleared" in log()))
         check("no critical warnings", "CRITICAL" not in log())
     finally:
         # Only our own: flickterm and its terminals are dbus-run-session's children.

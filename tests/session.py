@@ -12,10 +12,10 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
+from waiting import happens   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -29,15 +29,6 @@ def children(pid: int) -> list[int]:
             except OSError:
                 pass
     return found
-
-
-def wait_for(predicate, seconds=10.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.1)
-    return predicate()
 
 
 def main() -> int:
@@ -74,21 +65,21 @@ def main() -> int:
     second = None
     try:
         check("first start: one shell, in the directory it was started from",
-              wait_for(lambda: shells_in(first.pid, work) == 1))
+              happens(lambda: shells_in(first.pid, work) == 1))
         call(base + "/window/1", "org.gtk.Actions.Activate", "split-right", "[]", "{}")
         call(base + "/window/1", "org.gtk.Actions.Activate", "new-tab", "[]", "{}")
-        check("a split and a new tab, all in that directory", wait_for(lambda: shells_in(first.pid, work) == 3))
+        check("a split and a new tab, all in that directory", happens(lambda: shells_in(first.pid, work) == 3))
         call(base, "org.freedesktop.Application.ActivateAction", "quit", "[]", "{}")
-        check("Quit ends the instance", wait_for(lambda: first.poll() is not None))
+        check("Quit ends the instance", happens(lambda: first.poll() is not None))
         check("and saves the session",
               os.path.exists(session) and "work dir" in open(session).read() and "horizontal" in open(session).read())
 
         second = subprocess.Popen([flickterm, f"--gapplication-app-id={app}"], env=env, cwd=home,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         check("the next start restores the three terminals in their directory (not where it started)",
-              wait_for(lambda: shells_in(second.pid, work) == 3))
+              happens(lambda: shells_in(second.pid, work) == 3))
         call(base, "org.freedesktop.Application.ActivateAction", "quit", "[]", "{}")
-        check("and quits again", wait_for(lambda: second.poll() is not None))
+        check("and quits again", happens(lambda: second.poll() is not None))
     finally:
         for process in (first, second):
             if process is not None and process.poll() is None:

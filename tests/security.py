@@ -20,7 +20,7 @@ import sys
 sys.dont_write_bytecode = True
 from private_session import private_session   # noqa: E402
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for, xdo   # noqa: E402
+from waiting import Log, happens, xdo   # noqa: E402
 
 # Shows the files it is told of, one after another, on a line each from the test.
 PROGRAM = r"""
@@ -62,8 +62,8 @@ class Test:
                                          stderr=subprocess.STDOUT)
         self.window = xdo("search", "--sync", "--onlyvisible", "--class", "flickterm").split()[0]
         xdo("windowfocus", "--sync", self.window)
-        self.check("the window is ready", wait_for(lambda: self.says.count("window has the keyboard") > keyboards
-                                                   and self.says.count("window size remembered") > sizes, 20))
+        self.check("the window is ready", happens(lambda: self.says.count("window has the keyboard") > keyboards
+                                                  and self.says.count("window size remembered") > sizes, 20))
         shape = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", self.window).split())
         self.x, self.y = int(shape["X"]), int(shape["Y"])
 
@@ -101,7 +101,7 @@ class Test:
         end = f"shown {self.pages + 1}"
         text = text if isinstance(text, bytes) else text.encode()
         self.print(b"\x1b[H\x1b[2J" + text + f"\x1b\\\x1b]2;{end}\x07".encode())
-        return wait_for(lambda: xdo("getwindowname", self.window) == end, seconds)
+        return happens(lambda: xdo("getwindowname", self.window) == end, seconds)
 
     def point(self, row: int) -> None:
         xdo("mousemove", str(self.x + 40), str(self.y + 102 + 20 * row))
@@ -115,7 +115,7 @@ class Test:
 
     def settled(self) -> None:
         xdo("windowfocus", "--sync", self.window)
-        self.check("the window goes on taking keys", self.says.input_done())
+        self.check("the window goes on taking keys", self.says.takes_input())
 
 
 def hidden(uri: str, text: str = "https://example.com/") -> str:
@@ -141,14 +141,14 @@ def links(test: Test) -> None:
         seen = log().count(f"file shown: {folder}/{name}\n")
         test.ctrl_click(2 * n)
         test.check(f"link {n + 1}, to {name}, shows it in its folder",
-                   wait_for(lambda: log().count(f"file shown: {folder}/{name}\n") == seen + 1))
+                   happens(lambda: log().count(f"file shown: {folder}/{name}\n") == seen + 1))
         test.settled()
     test.check("nothing ran, and nothing was opened", not os.path.exists(ran) and not test.opens())
 
-    test.show(hidden(f"file://{folder}/notes.txt"))
+    test.check("the program shows a link", test.show(hidden(f"file://{folder}/notes.txt")))
     test.ctrl_click(0)
-    test.check("a hidden link to an ordinary file opens it", wait_for(lambda: test.opens() and
-                                                                      test.opens()[-1].endswith("/files/notes.txt")))
+    test.check("a hidden link to an ordinary file opens it", happens(lambda: test.opens() and
+                                                                     test.opens()[-1].endswith("/files/notes.txt")))
     test.settled()
 
     # No links at all: the click only selects.
@@ -175,40 +175,41 @@ def links(test: Test) -> None:
         count = len(test.opens())
         test.ctrl_click(row)
         test.check(f"row {row + 1} of a wrapped address opens all of it",
-                   wait_for(lambda: test.opens()[count:] == [long]))
+                   happens(lambda: test.opens()[count:] == [long]))
         test.settled()
     test.point(1)
     xdo("click", "--repeat", "2", "--delay", "60", "1")
-    test.check("a double click selects all of it", wait_for(lambda: subprocess.run(
+    test.check("a double click selects all of it", happens(lambda: subprocess.run(
         ["xclip", "-o", "-selection", "primary"], capture_output=True, text=True, timeout=10).stdout == long))
     test.settled()
     count = len(test.opens())
     test.ctrl_click(5)
     test.check("the second row of a file's name opens the file",
-               wait_for(lambda: len(test.opens()) == count + 1 and test.opens()[-1].endswith("/long.txt")))
+               happens(lambda: len(test.opens()) == count + 1 and test.opens()[-1].endswith("/long.txt")))
     test.settled()
 
     # Where a link leads can be seen, and an unknown app is asked about.
-    test.show(hidden("https://evil.example/login", "https://bank.example/") + "\r\n\r\nhttps://bank.example/\r\n\r\n"
-              + hidden("odd:do/something?<b>now</b>"))
+    test.check("the program shows links that lie", test.show(
+        hidden("https://evil.example/login", "https://bank.example/") + "\r\n\r\nhttps://bank.example/\r\n\r\n"
+        + hidden("odd:do/something?<b>now</b>")))
     windows = lambda: len(xdo("search", "--onlyvisible", "--maxdepth", "1", "--name", "").split())   # noqa: E731
     test.point(6)
     alone = windows()
     test.point(0)
-    test.check("a hidden link says where it leads", says.wait("link leads to: https://evil.example/login\n"))
-    test.check("in a tooltip", wait_for(lambda: windows() == alone + 1))
+    test.check("a hidden link says where it leads", says.happens("link leads to: https://evil.example/login\n"))
+    test.check("in a tooltip", happens(lambda: windows() == alone + 1))
     test.point(2)
-    test.check("which goes with it", wait_for(lambda: windows() == alone))
+    test.check("which goes with it", happens(lambda: windows() == alone))
     count = len(test.opens())
     test.ctrl_click(4)
-    test.check("an unknown app's link asks", says.wait("link: question ready"))
-    test.check("Escape cancels", says.then("link: cancel", lambda: xdo("key", "Escape")))
+    test.check("an unknown app's link asks", says.happens("link: question ready"))
+    test.check("Escape cancels", says.follows("link: cancel", lambda: xdo("key", "Escape")))
     test.settled()
     test.check("then it is not opened", len(test.opens()) == count)
     test.ctrl_click(6)   # elsewhere, or the next one would be a double click
-    test.check("asked again", says.then("link: question ready", lambda: test.ctrl_click(4)))
-    test.check("Open opens it", says.then("link: open", lambda: xdo("key", "alt+o"))
-               and wait_for(lambda: test.opens()[count:] == ["odd:do/something?<b>now</b>"]))
+    test.check("asked again", says.follows("link: question ready", lambda: test.ctrl_click(4)))
+    test.check("Open opens it", says.follows("link: open", lambda: xdo("key", "alt+o"))
+               and happens(lambda: test.opens()[count:] == ["odd:do/something?<b>now</b>"]))
     test.settled()
 
     # The same file, from what looks like a shell on another machine.
@@ -221,7 +222,7 @@ def links(test: Test) -> None:
         f.write(f"cat {test.home}/remote-page\nread end\n")
     count = len(test.opens())
     test.start("-e", os.path.join(test.home, "ssh"), script)
-    test.check("the remote shell is there", wait_for(lambda: xdo("getwindowname", test.window) == "remote"))
+    test.check("the remote shell is there", happens(lambda: xdo("getwindowname", test.window) == "remote"))
     test.ctrl_click(0)
     test.settled()
     test.check("a file: link over SSH opens nothing here", len(test.opens()) == count)
@@ -232,9 +233,9 @@ def output(test: Test) -> None:
     for title in ("<b>bold</b> & <a href='x'>", "turned \u202egpj.exe", "long" * 400):
         says.then("tab tooltip:", lambda: test.print(f"\x1b]2;{title}\x07"))
     test.check("a title's markup is text in the tab's tooltip",
-               says.wait("tab tooltip: &lt;b&gt;bold&lt;/b&gt; &amp; &lt;a href=&apos;x&apos;&gt;\n")
-               or says.wait("tab tooltip: &lt;b&gt;bold&lt;/b&gt; &amp; &lt;a href=&#39;x&#39;&gt;\n", 0.1))
-    test.check("nor does it turn the direction", says.wait("tab tooltip: turned gpj.exe\n"))
+               says.happens("tab tooltip: &lt;b&gt;bold&lt;/b&gt; &amp; &lt;a href=&apos;x&apos;&gt;\n")
+               or says.happens("tab tooltip: &lt;b&gt;bold&lt;/b&gt; &amp; &lt;a href=&#39;x&#39;&gt;\n", 0.1))
+    test.check("nor does it turn the direction", says.happens("tab tooltip: turned gpj.exe\n"))
     test.check("nor grow without end", max(map(len, log().splitlines())) < 1300)
 
     # A flood while the user looks at another tab, which is when they are told.
@@ -250,12 +251,12 @@ def output(test: Test) -> None:
     test.check(f"without keeping them ({grown} MB more)", grown < 150)
 
     test.print(many, "w")
-    test.check("another tab opens", says.then("tab tooltip:", lambda: xdo("key", "ctrl+shift+t")))
+    test.check("another tab opens", says.follows("tab tooltip:", lambda: xdo("key", "ctrl+shift+t")))
     test.settled()
     open(os.path.join(test.home, "go"), "w").close()
-    test.check("its notifications have no markup", says.wait("notification: <b>n", 20)
+    test.check("its notifications have no markup", says.happens("notification: <b>n", 20)
                and 'see ‹a href="https://evil.example">this‹/a> 1 < 2' in log())
-    test.check("the last one is shown", says.wait("notification: <b>n4999</b>", 30))
+    test.check("the last one is shown", says.happens("notification: <b>n4999</b>", 30))
     notified = log().count("notification: ")
     test.check(f"but not all 5000 ({notified})", notified < 50)
 

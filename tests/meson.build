@@ -84,6 +84,9 @@ test('ssh-command', python,
 # ci_complete.py, which keeps CI from passing with tests skipped.
 test('ci-complete', python, args: [files('test_ci_complete.py')])
 
+# waiting.py, which the GUI tests wait with. No display.
+test('waiting', python, args: [files('test_waiting.py')])
+
 # How bash is left once the integration script has started it. No display.
 test('shell-startup', python,
   args: [files('shell_startup.py'), meson.project_source_root() / 'data' / 'shell-integration'],

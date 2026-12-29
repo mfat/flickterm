@@ -20,7 +20,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for, xdo   # noqa: E402
+from waiting import Log, TimedOut, happens, wait_for, xdo   # noqa: E402
 
 
 def main() -> int:
@@ -57,18 +57,18 @@ def main() -> int:
         """Another terminal (a tab), its shell's pid; it has the focus."""
         before = shells()
         xdo("key", keys)
-        if not wait_for(lambda: len(shells()) == len(before) + 1):
+        if not happens(lambda: len(shells()) == len(before) + 1):
             raise RuntimeError("no new terminal")
         return next(pid for pid in shells() if pid not in before)
 
     def ends(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
-        if not wait_for(lambda: pid not in shells()):
+        if not happens(lambda: pid not in shells()):
             raise RuntimeError("the shell did not end")
 
     def check(name: str) -> None:
         # What was pending comes due while a dialog opens and closes.
-        ok = says.input_done() and proc.poll() is None and "CRITICAL" not in log() and "Sanitizer" not in log()
+        ok = says.takes_input() and proc.poll() is None and "CRITICAL" not in log() and "Sanitizer" not in log()
         print(f"{'ok  ' if ok else 'FAIL'} {name}", flush=True)
         if not ok:
             failures.append(name)
@@ -88,16 +88,15 @@ def main() -> int:
         pid = new_terminal()
         subprocess.run(["xclip", "-i", "-selection", "clipboard"], input="a\nb\n", text=True, timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        xdo("key", "ctrl+shift+v")
-        asked = says.wait("paste: question ready")
+        says.then("paste: question ready", lambda: xdo("key", "ctrl+shift+v"))
         ends(pid)
-        if not asked or not wait_for(lambda: "paste: cancel" in log()):
+        if not happens(lambda: "paste: cancel" in log()):
             print("FAIL the question about a paste goes with its terminal")
             failures.append("question")
         says.wait("paste: question gone")
         xdo("type", "--delay", "10", "touch typed")
         xdo("key", "Return")
-        if not wait_for(lambda: os.path.exists(os.path.join(home, "typed"))):
+        if not happens(lambda: os.path.exists(os.path.join(home, "typed"))):
             print("FAIL the terminal left has the keyboard")
             failures.append("keyboard")
         check("the end with a question about a paste open")
@@ -156,7 +155,7 @@ def main() -> int:
         says.then("preferences closed", lambda: xdo("key", "Escape", "Escape"))
         xdo("search", "--onlyvisible", "--class", "flickterm", "windowfocus", "--sync")
         check("Preferences closed while a setting is being shown")
-    except RuntimeError as error:
+    except (RuntimeError, TimedOut) as error:
         print(f"FAIL {error}")
         failures.append(str(error))
     finally:

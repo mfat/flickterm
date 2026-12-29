@@ -97,6 +97,8 @@ Host work
                 if sock.connect_ex(("127.0.0.1", port)) == 0:
                     break
             time.sleep(0.05)
+        else:
+            raise RuntimeError("the SSH server did not start")
         with driver as d:
             d.wait_for("probe shown ssh\n", 60)
             if os.environ.get("FILE_MANAGER_SHOTS"):
@@ -109,7 +111,7 @@ Host work
             d.check("not for those that are", d.log().count("File Browser: cannot open") == 2)
             d.check("no errors", "Traceback" not in d.log())
             d.gsettings("set", "enabled-plugins", "['fmprobe']")
-            d.check("it goes when turned off", d.wait_for("plugin filemanager: unloaded from a window\n"))
+            d.check("it goes when turned off", d.happens("plugin filemanager: unloaded from a window\n"))
     finally:
         daemon.terminate()
         daemon.wait(10)

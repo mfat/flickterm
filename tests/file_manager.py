@@ -66,8 +66,8 @@ def main() -> int:
             open(os.path.join(home, f"seen-{name}"), "w").close()
         d.probe()
         d.gsettings("set", "enabled-plugins", "['fmprobe']")
-        d.check("turning it off closes what is open", d.wait_for("plugin split removed")
-                and d.wait_for("plugin filemanager: unloaded from a window\n"))
+        d.check("turning it off closes what is open", d.happens("plugin split removed")
+                and d.happens("plugin filemanager: unloaded from a window\n"))
         d.check("flickterm is still running", d.proc.poll() is None and "Traceback" not in d.log())
     return 1 if driver.failures or failures else 0
 

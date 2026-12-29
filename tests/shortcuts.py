@@ -15,7 +15,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for   # noqa: E402
+from waiting import Log, happens   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -65,7 +65,7 @@ def main() -> int:
 
     shells = lambda: len(children(flick.pid))
     try:
-        check("one terminal to start with", wait_for(lambda: shells() == 1, 10))
+        check("one terminal to start with", happens(lambda: shells() == 1, 10))
         # The shell can start before the window takes keys: wait for it to
         # be shown and give it the focus, or the first key is lost.
         subprocess.run(["xdotool", "search", "--sync", "--onlyvisible", "--class", "flickterm",
@@ -73,11 +73,11 @@ def main() -> int:
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         log.ready()
         keys("ctrl+shift+t")
-        check("the default Ctrl+Shift+T opens a tab", wait_for(lambda: shells() == 2))
+        check("the default Ctrl+Shift+T opens a tab", happens(lambda: shells() == 2))
 
         rebind("{'win.new-tab': '<Control><Alt>t'}")
         keys("ctrl+alt+t")
-        check("after rebinding, Ctrl+Alt+T opens a tab in the running window", wait_for(lambda: shells() == 3))
+        check("after rebinding, Ctrl+Alt+T opens a tab in the running window", happens(lambda: shells() == 3))
         keys("ctrl+shift+t")
         log.input_done()
         check("and Ctrl+Shift+T no longer does", shells() == 3)

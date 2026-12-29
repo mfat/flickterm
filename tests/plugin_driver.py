@@ -10,7 +10,7 @@ import sys
 import time
 
 from throwaway import throwaway_folder
-from waiting import Log
+from waiting import Log, TimedOut
 
 
 def can_run() -> bool:
@@ -90,7 +90,9 @@ class Driver:
         with open(self.log_path, errors="replace") as f:
             return f.read()
 
-    def wait_for(self, predicate, seconds=10.0) -> bool:
+    def happens(self, predicate, seconds=10.0) -> bool:
+        """Whether it comes true, or the log says it, while flickterm runs.
+        For a check: do not ignore the result."""
         if isinstance(predicate, str):
             text = predicate
             predicate = lambda: text in self.log()   # noqa: E731
@@ -102,6 +104,13 @@ class Driver:
                 return False
             time.sleep(0.05)
         return predicate()
+
+    def wait_for(self, predicate, seconds=10.0) -> None:
+        """Until then; raises TimedOut, which ends the test."""
+        if not self.happens(predicate, seconds):
+            what = repr(predicate) if isinstance(predicate, str) else "what was waited for"
+            ended = " (flickterm has ended)" if self.proc.poll() is not None else ""
+            raise TimedOut(f"{what} did not come within {seconds:g} s{ended}")
 
     def xdo(self, *args: str) -> None:
         subprocess.run(["xdotool", *args], stdout=subprocess.DEVNULL, timeout=20)
@@ -124,7 +133,7 @@ class Driver:
                 self.xdo("windowfocus", windows[-1])
             time.sleep(0.2)
         else:
-            print("the window did not keep the keyboard", flush=True)
+            raise TimedOut("the window did not keep the keyboard")
 
     def palette(self, text: str) -> None:
         """Run a command from the palette, once it takes keys."""
@@ -136,7 +145,7 @@ class Driver:
 
     def probe(self) -> None:
         """A plugin that tries things itself (plugin-py) gets to its end."""
-        self.check("the probe gets to its end", self.wait_for("probe done", 60))
+        self.check("the probe gets to its end", self.happens("probe done", 60))
         for line in self.log().splitlines():
             if line.startswith(("probe ok: ", "probe FAIL: ")):
                 self.check(line.split(": ", 1)[1], line.startswith("probe ok"))
@@ -155,18 +164,25 @@ class Driver:
         # The search first, if it is open, then the window. A message at the
         # bottom of it takes one more.
         self.xdo("key", "ctrl+f", "Escape", "Escape")
-        if not self.wait_for(lambda: self.log().count("preferences closed") > closed, 2):
+        if not self.happens(lambda: self.log().count("preferences closed") > closed, 2):
             self.xdo("key", "Escape")
             self.wait_for(lambda: self.log().count("preferences closed") > closed)
         self.focus()
 
-    def setting(self, text: str, title: str) -> bool:
-        """Search for a setting: it gets the focus."""
+    def setting(self, text: str, title: str) -> None:
+        """Search for a setting: it gets the focus. Raises TimedOut."""
+        if not self.finds(text, title):
+            raise TimedOut(f"the setting {title!r} was not found")
+
+    def finds(self, text: str, title: str) -> bool:
+        """The same, for a check: whether it was found."""
         found = self.log().count(f"preferences setting: {title}")
         for _ in range(3):   # again if the focus moved: the page may be filling its lists
             self.xdo("key", "ctrl+f")
             self.xdo("key", "ctrl+a")
-            if self.says.then(f"preferences search: {text}\n", lambda: self.xdo("type", "--delay", "15", text), 3):
+            if self.says.follows(f"preferences search: {text}\n", lambda: self.xdo("type", "--delay", "15", text), 3):
                 break
+        else:
+            return False
         self.xdo("key", "Return")
-        return self.wait_for(lambda: self.log().count(f"preferences setting: {title}") > found)
+        return self.happens(lambda: self.log().count(f"preferences setting: {title}") > found)

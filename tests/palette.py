@@ -15,10 +15,10 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
+from waiting import happens, wait_for, xdo   # noqa: E402
 
 # A history to scroll, then each line typed shown in the title.
 PROGRAM = r'''
@@ -51,17 +51,6 @@ def main() -> int:
         with open(log_path, errors="replace") as handle:
             return handle.read()
 
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
-
-    def xdo(*args: str) -> str:
-        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=20).stdout.strip()
-
     def type_text(text: str) -> None:
         xdo("type", "--delay", "15", text)
 
@@ -81,7 +70,7 @@ def main() -> int:
         close_with(*keys, "Return")
 
     def ran(action: str, times: int = 1) -> bool:
-        return wait_for(lambda: log().count(f"palette: {action}\n") == times)
+        return happens(lambda: log().count(f"palette: {action}\n") == times)
 
     subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "profiles",
                     "[{'id': <'p1'>, 'name': <'Work'>, 'command': <'sleep 77'>}]"], env=env, check=True)
@@ -98,7 +87,7 @@ def main() -> int:
 
         palette("scr top")
         check("words in any part of the title find a command", ran("win.scroll-top"))
-        check("and it scrolls to the top", wait_for(lambda: "scrolled to 0 of" in log()))
+        check("and it scrolls to the top", happens(lambda: "scrolled to 0 of" in log()))
         palette("SCROLL TO B")
         check("in any case", ran("win.scroll-bottom"))
 
@@ -129,7 +118,7 @@ def main() -> int:
         close_with("ctrl+shift+p")   # its own shortcut closes it
         type_text("back")
         xdo("key", "Return")
-        check("closed by its shortcut, the keyboard is the terminal's again", wait_for(lambda: title() == "got back"))
+        check("closed by its shortcut, the keyboard is the terminal's again", happens(lambda: title() == "got back"))
 
         if shutil.which("xclip"):
             subprocess.run(["xclip", "-i", "-selection", "clipboard"], input="oops", text=True, timeout=10,
@@ -138,7 +127,7 @@ def main() -> int:
             xdo("key", "ctrl+shift+v")
             close_with("Escape")
             xdo("key", "Return")
-            check("the window's shortcuts wait while it is open", wait_for(lambda: title() == "got")
+            check("the window's shortcuts wait while it is open", happens(lambda: title() == "got")
                   or title() == "got ")
 
         open_palette()
@@ -148,24 +137,24 @@ def main() -> int:
         check("without a split, nothing for splits", "palette: win.equalize" not in log())
 
         palette("find")
-        check("Find runs", ran("win.find") and wait_for(lambda: "find ready" in log()))
+        check("Find runs", ran("win.find") and happens(lambda: "find ready" in log()))
         type_text("line 42")
-        check("and has the keyboard", wait_for(lambda: 'find: "line 42" found' in log()))
+        check("and has the keyboard", happens(lambda: 'find: "line 42" found' in log()))
         found = log().count('find: "line 42" found')
         xdo("key", "Escape")
         palette("find next")
         check("Find Next goes on with the same text", ran("win.find-next")
-              and wait_for(lambda: log().count('find: "line 42"') > found))
+              and happens(lambda: log().count('find: "line 42"') > found))
 
         palette("work")
         check("a profile opens in a new tab", ran("win.new-tab-profile::p1")
-              and wait_for(lambda: title() == "sleep 77"))
+              and happens(lambda: title() == "sleep 77"))
         palette("got")
-        check("an open terminal is gone to by its title", wait_for(lambda: title().startswith("got"))
+        check("an open terminal is gone to by its title", happens(lambda: title().startswith("got"))
               and "palette: terminal got" in log())
         type_text("here")
         xdo("key", "Return")
-        check("and has the keyboard, too", wait_for(lambda: title() == "got here"))
+        check("and has the keyboard, too", happens(lambda: title() == "got here"))
         check("no warnings", "CRITICAL" not in log())
     finally:
         proc.terminate()

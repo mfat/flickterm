@@ -22,6 +22,7 @@ import time
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
+from waiting import Log, happens, wait_for   # noqa: E402
 
 # Takes the mouse and redraws its rows; each frame also sets the title, by
 # which the test sees what has reached the terminal.
@@ -70,14 +71,6 @@ def main() -> int:
     def title() -> str:
         return xdotool("search", "--onlyvisible", "--class", "flickterm", "getwindowname")
 
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
-
     def clipboard(selection: str = "clipboard") -> str:
         return subprocess.run(["xclip", "-o", "-selection", selection], capture_output=True, text=True,
                               timeout=10).stdout
@@ -89,18 +82,8 @@ def main() -> int:
 
     home = throwaway_folder(prefix="flickterm-selection-")
     log = os.path.join(home, "log")
-    count = lambda text: open(log, errors="replace").read().count(text)
-
-    def then(text: str, act) -> bool:
-        """Do something, and wait until the log says @text once more."""
-        before = count(text)
-        act()
-        return wait_for(lambda: count(text) > before)
-
-    def input_done() -> None:
-        """Flickterm has seen every key and click until now: the palette opens and closes."""
-        then("palette ready", lambda: xdotool("key", "ctrl+shift+p"))
-        then("dialog gone", lambda: xdotool("key", "Escape"))
+    says = Log(log)
+    count = says.count
 
     def held_title() -> str:
         """The title once it has stayed the same while 20 frames were due."""
@@ -123,25 +106,25 @@ def main() -> int:
                                 stdout=out, stderr=out)
         try:
             # Well under way: just started, a window can stand still by itself.
-            check("the program draws", wait_for(lambda: title() > "frame00040", 20))
+            check("the program draws", happens(lambda: title() > "frame00040", 20))
             xdotool("keydown", "shift", "mousemove", "60", "150", "mousedown", "1")
             for x in (100, 150, 200):
                 xdotool("mousemove", str(x), "190")
             held = held_title()
             check("the screen holds still while selecting", held.startswith("frame"))
             xdotool("mouseup", "1", "keyup", "shift")
-            check("and moves on after", wait_for(lambda: title() not in ("", held)))
+            check("and moves on after", happens(lambda: title() not in ("", held)))
             if shutil.which("xclip"):
                 check("what was on the screen is what was copied",
-                      held != "" and wait_for(lambda: held in clipboard("primary")))
+                      held != "" and happens(lambda: held in clipboard("primary")))
                 set_clipboard("before")
                 xdotool("key", "ctrl+shift+c")
-                input_done()
+                says.input_done()
                 check("the highlight went with its text: there is nothing to copy", clipboard() == "before")
             # A plain click must not leave the terminal held.
             xdotool("keydown", "shift", "click", "1", "keyup", "shift")
             after = title()
-            check("a click does not hold it", wait_for(lambda: title() not in ("", after)))
+            check("a click does not hold it", happens(lambda: title() not in ("", after)))
         finally:
             proc.terminate()
             try:
@@ -155,7 +138,7 @@ def main() -> int:
                XDG_CONFIG_HOME=os.path.join(home, "config"), G_MESSAGES_DEBUG="flickterm")
 
     def setting(key: str, value: str) -> None:
-        then(f"setting changed: {key}\n", lambda: subprocess.run(
+        says.then(f"setting changed: {key}\n", lambda: subprocess.run(
             ["gsettings", "set", "io.github.mfat.flickterm", key, value], env=env, check=True))
 
     def drag() -> None:
@@ -171,17 +154,17 @@ def main() -> int:
                                  sys.executable, handle.name], env=env, stdout=out, stderr=out)
     menus = lambda: count("context menu at")
     try:
-        check("the second window opens", wait_for(lambda: title() == "ready", 20))
-        input_done()
+        check("the second window opens", happens(lambda: title() == "ready", 20))
+        says.input_done()
         set_clipboard("kept")
         drag()
         check("off: selecting leaves the clipboard alone",
-              wait_for(lambda: "pickme" in clipboard("primary")) and clipboard() == "kept")
+              happens(lambda: "pickme" in clipboard("primary")) and clipboard() == "kept")
         setting("copy-on-select", "true")
         drag()
-        check("on: selecting copies", wait_for(lambda: "pickme" in clipboard()))
+        check("on: selecting copies", happens(lambda: "pickme" in clipboard()))
         xdotool("mousemove", "60", "200", "click", "1")
-        input_done()
+        says.input_done()
         check("a click that selects nothing leaves it", "pickme" in clipboard())
 
         set_clipboard("hello")
@@ -190,11 +173,11 @@ def main() -> int:
         wait_for(lambda: title() == "typing hello")
         check("a right click opens no menu", menus() == 0)
         xdotool("key", "Return")
-        check("it pastes the clipboard", wait_for(lambda: title() == "got hello"))
+        check("it pastes the clipboard", happens(lambda: title() == "got hello"))
         if failures:
             print(f"title: {title()!r}, clipboard: {clipboard()!r}\n" + open(log, errors="replace").read()[-3000:], flush=True)
         xdotool("keydown", "shift", "click", "3", "keyup", "shift")
-        check("Shift+right click opens the menu", wait_for(lambda: menus() == 1))
+        check("Shift+right click opens the menu", happens(lambda: menus() == 1))
     finally:
         proc.terminate()
         try:

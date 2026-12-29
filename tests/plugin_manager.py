@@ -48,29 +48,29 @@ def write_catalog(folder: str, version: str) -> None:
 
 
 def problems(d: Driver, source: str) -> None:
-    d.check("a plugin's name is shown as it is", d.setting("broken", "Broken & Sons"))
+    d.check("a plugin's name is shown as it is", d.finds("broken", "Broken & Sons"))
     # Twice: only a switch that went back to off turns it on again.
     for times in (1, 2):
         d.xdo("key", "space")
         d.check(f"a plugin that fails is reported ({times})",
-                d.wait_for(lambda: d.log().count("plugin broken: could not be turned on") == times))
-    d.check("found by what is wrong with it", d.setting("needs nowhere", "Needy"))
-    d.check("also one for a newer Flickterm", d.setting("needs a newer", "Future"))
+                d.happens(lambda: d.log().count("plugin broken: could not be turned on") == times))
+    d.check("found by what is wrong with it", d.finds("needs nowhere", "Needy"))
+    d.check("also one for a newer Flickterm", d.finds("needs a newer", "Future"))
     d.xdo("key", "space")
-    d.check("which is not run", d.wait_for("plugin future: needs version 99") and "plugin future: loaded" not in d.log())
+    d.check("which is not run", d.happens("plugin future: needs version 99") and "plugin future: loaded" not in d.log())
     d.says.then("plugin future: needs version 99",
                 lambda: d.gsettings("set", "enabled-plugins", "['future', 'broken']"))
     d.check("however it is turned on", "plugin future: loaded" not in d.log())
     d.gsettings("set", "enabled-plugins", "[]")
 
-    d.check("a plugin with settings", d.setting("features", "Features"))
+    d.check("a plugin with settings", d.finds("features", "Features"))
     d.xdo("key", "space")
-    d.check("runs", d.wait_for("plugin features: loaded in a window"))
+    d.check("runs", d.happens("plugin features: loaded in a window"))
     d.wait_for("probe done", 30)
     d.focus_preferences()
     d.setting("features", "Features")
     d.xdo("key", "Tab")
-    ready = d.says.then("preferences dialog ready", lambda: d.xdo("key", "Return"))
+    ready = d.says.follows("preferences dialog ready", lambda: d.xdo("key", "Return"))
     d.check("and has a button for them", ready and "probe preferences created" in d.log())
     d.says.then("preferences dialog closed", lambda: d.xdo("key", "Escape"))
     d.gsettings("set", "enabled-plugins", "[]")
@@ -78,27 +78,27 @@ def problems(d: Driver, source: str) -> None:
     d.add_plugin(os.path.join(source, "late"))
     d.close_preferences()
     d.preferences()
-    d.check("a new plugin is listed without a restart", d.setting("latecomer", "Latecomer"))
+    d.check("a new plugin is listed without a restart", d.finds("latecomer", "Latecomer"))
     d.xdo("key", "space")
-    d.check("and runs", d.wait_for("plugin late: loaded in a window"))
+    d.check("and runs", d.happens("plugin late: loaded in a window"))
 
 
 
 def install(d: Driver, catalog: str) -> None:
     extra = os.path.join(d.plugins, "extra")
     rows = lambda: d.log().rsplit("plugins listed: ", 1)[1].split()[0]   # noqa: E731
-    d.check("the catalog is offered", d.setting("browse", "Browse Plugins"))
+    d.check("the catalog is offered", d.finds("browse", "Browse Plugins"))
     initial_rows = rows()  # Includes any plugins installed with the application.
     d.xdo("key", "Return")
     d.check("and listed, without the entry that leads elsewhere",
-            d.wait_for("catalog listed: 3") and "entry “../outside” left out" in d.log())
+            d.happens("catalog listed: 3") and "entry “../outside” left out" in d.log())
     d.setting("extra", "Extra")
     d.xdo("key", "Return")
-    d.check("a plugin is installed and runs", d.wait_for("catalog plugin extra 1.0")
-            and d.wait_for("plugin installed: extra"))
+    d.check("a plugin is installed and runs", d.happens("catalog plugin extra 1.0")
+            and d.happens("plugin installed: extra"))
     d.setting("tampered", "Tampered")
     d.xdo("key", "Return")
-    d.check("not one with other files", d.wait_for("plugin tampered: not installed")
+    d.check("not one with other files", d.happens("plugin tampered: not installed")
             and not os.path.exists(os.path.join(d.plugins, "tampered")))
     d.setting("newer", "Newer")
     d.xdo("key", "Return")
@@ -116,14 +116,14 @@ def install(d: Driver, catalog: str) -> None:
     d.setting("extra from the", "Extra")
     d.xdo("key", "Return")
     # Not before it is done: the old files go first.
-    d.check("an update is installed", d.wait_for(lambda: d.log().count("plugin installed: extra") == 2)
+    d.check("an update is installed", d.happens(lambda: d.log().count("plugin installed: extra") == 2)
             and "2.0" in open(os.path.join(extra, "extra.py")).read())
     d.setting("extra", "Extra")
-    ready = d.says.then("preferences dialog ready", lambda: d.xdo("key", "Tab", "Return"))
+    ready = d.says.follows("preferences dialog ready", lambda: d.xdo("key", "Tab", "Return"))
     d.check("its details open", ready and "plugin details: extra" in d.log())
     d.xdo("key", "alt+r")
-    d.check("it can be removed", d.wait_for(lambda: not os.path.exists(os.path.join(extra, "extra.py"))))
-    d.check("from the list too", d.wait_for(lambda: rows() == initial_rows))
+    d.check("it can be removed", d.happens(lambda: not os.path.exists(os.path.join(extra, "extra.py"))))
+    d.check("from the list too", d.happens(lambda: rows() == initial_rows))
     d.check("and what the user put there stays", os.listdir(extra) == ["notes.txt"])
     d.check("it no longer runs", "extra" not in d.gsettings("get", "enabled-plugins"))
 

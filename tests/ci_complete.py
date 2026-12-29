@@ -20,7 +20,7 @@ import sys
 TOOLS = ["bash", "curl", "dbus-run-session", "desktop-file-validate", "appstreamcli", "fish", "gdbus", "gsettings", "import",
          "pgrep", "pkill", "ssh", "ssh-keygen", "vim", "xclip", "xdotool", "xprop", "zsh"]
 TESTS = {
-    "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete",
+    "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete", "waiting",
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
     "shortcuts", "dropdown", "plugins", "plugin-api", "plugin-features",
     "plugin-contract", "plugin-manager", "plugin-catalog",

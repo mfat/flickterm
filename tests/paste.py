@@ -16,10 +16,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import time
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
+from waiting import Log, happens, wait_for, xdo   # noqa: E402
 
 # Writes the lines it is sent to a file, and all it is sent at once to
 # another; "mark" turns bracketed paste on.
@@ -57,6 +57,7 @@ def main() -> int:
     env = dict(os.environ, GSETTINGS_BACKEND="keyfile", GSETTINGS_SCHEMA_DIR=os.path.abspath(sys.argv[2]),
                XDG_CONFIG_HOME=os.path.join(home, "config"), G_MESSAGES_DEBUG="flickterm")
     failures = []
+    says = Log(log_path)
 
     def check(name: str, ok: bool) -> None:
         print(f"{'ok  ' if ok else 'FAIL'} {name}", flush=True)
@@ -67,17 +68,6 @@ def main() -> int:
         with open(path, errors="replace") as handle:
             return handle.read()
 
-    def wait_for(predicate, seconds=10.0) -> bool:
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            time.sleep(0.1)
-        return predicate()
-
-    def xdo(*args: str) -> None:
-        subprocess.run(["xdotool", *args], stdout=subprocess.DEVNULL, timeout=20)
-
     def copy(text: str, selection: str = "clipboard") -> None:
         subprocess.run(["xclip", "-i", "-selection", selection], input=text, text=True, timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -87,33 +77,27 @@ def main() -> int:
 
     count = lambda text: read(log_path).count(text)
 
-    def then(text: str, act) -> bool:
-        """Do something, and wait until the log says @text once more."""
-        before = count(text)
-        act()
-        return wait_for(lambda: count(text) > before)
-
     def asks(name: str, *how: str) -> None:
         before, had = asked(), got()
-        ready = then("paste: question ready", lambda: xdo(*how))
+        ready = says.follows("paste: question ready", lambda: xdo(*how))
         check(f"{name} asks first", ready and asked() == before + 1 and got() == had)
 
     def answer(response: str, *keys: str) -> bool:
         answered = count(f"paste: {response}\n")
-        return then("paste: question gone", lambda: xdo("key", *keys)) \
-            and wait_for(lambda: count(f"paste: {response}\n") > answered)
+        return says.follows("paste: question gone", lambda: xdo("key", *keys)) \
+            and happens(lambda: count(f"paste: {response}\n") > answered)
 
     def keys_done() -> None:
         """Flickterm has seen every key until now: the palette opens and closes."""
-        then("palette ready", lambda: xdo("key", "ctrl+shift+p"))
-        then("dialog closed", lambda: xdo("key", "Escape"))
+        says.then("palette ready", lambda: xdo("key", "ctrl+shift+p"))
+        says.then("dialog closed", lambda: xdo("key", "Escape"))
 
     def clipboard() -> str:
         return subprocess.run(["xclip", "-o", "-selection", "clipboard"], capture_output=True, text=True,
                               timeout=10).stdout
 
     def change(key: str, value: str) -> None:
-        then(f"setting changed: {key}\n", lambda: setting(key, value))
+        says.then(f"setting changed: {key}\n", lambda: setting(key, value))
 
     def setting(key: str, *value: str) -> str:
         return subprocess.run(["gsettings", "set" if value else "get", "io.github.mfat.flickterm", key, *value],
@@ -136,7 +120,7 @@ def main() -> int:
         xdo("key", "ctrl+shift+v")
         wait_for(lambda: read(got_path + ".raw") == "one line")
         xdo("key", "Return")
-        check("one line is pasted at once", wait_for(lambda: got() == "one line\n") and asked() == 0)
+        check("one line is pasted at once", happens(lambda: got() == "one line\n") and asked() == 0)
 
         copy("first\nsecond\n")
         asks("Ctrl+Shift+V with line breaks", "key", "ctrl+shift+v")
@@ -148,24 +132,24 @@ def main() -> int:
         copy("third\nfourth\n", "primary")
         asks("a middle click", "click", "2")
         check("Paste pastes it", answer("paste", "alt+p")
-              and wait_for(lambda: got() == "one line\nthird\nfourth\n"))
+              and happens(lambda: got() == "one line\nthird\nfourth\n"))
 
         xdo("type", "--delay", "15", "mark")
         xdo("key", "Return")
-        check("the keyboard is the terminal's again", wait_for(lambda: got().endswith("mark\n")))
+        check("the keyboard is the terminal's again", happens(lambda: got().endswith("mark\n")))
         before = asked()
         xdo("key", "ctrl+shift+v")
-        check("a program that marks pastes gets them at once", wait_for(lambda: "first\nsecond\n" in got())
+        check("a program that marks pastes gets them at once", happens(lambda: "first\nsecond\n" in got())
               and asked() == before)
 
         change("confirm-unsafe-paste", "false")
         copy("\x1b[201~evil\n")
         xdo("key", "ctrl+shift+v")
-        check("turned off, it does not ask", wait_for(lambda: "evil\n" in got()) and asked() == before)
+        check("turned off, it does not ask", happens(lambda: "evil\n" in got()) and asked() == before)
         change("confirm-unsafe-paste", "true")
         asks("an attempt to end the mark", "key", "ctrl+shift+v")
         xdo("key", "alt+d")
-        check("Do not ask again turns it off", answer("paste", "alt+p") and wait_for(lambda: setting("confirm-unsafe-paste") == "false"))
+        check("Do not ask again turns it off", answer("paste", "alt+p") and happens(lambda: setting("confirm-unsafe-paste") == "false"))
 
         # The clipboard's owner is stopped, so it answers late: first with the
         # terminal still there (the answer does come), then once it has
@@ -193,7 +177,7 @@ def main() -> int:
                 if close:
                     xdo("key", "ctrl+shift+w")
                     check("the terminal closes before the clipboard answers",
-                          waiting and wait_for(lambda: children() == terminals - 1))
+                          waiting and happens(lambda: children() == terminals - 1))
             finally:
                 owner.send_signal(signal.SIGCONT)
             if close:
@@ -203,9 +187,9 @@ def main() -> int:
                 check("the late answer does not reach the closed terminal", risky() == before)
                 check("and Flickterm goes on", proc.poll() is None)
             else:
-                check("a late answer asks, too", waiting and wait_for(lambda: count("paste: question ready") > ready)
+                check("a late answer asks, too", waiting and happens(lambda: count("paste: question ready") > ready)
                       and risky() == before + 1)
-                answer("cancel", "Escape")
+                check("and can be cancelled", answer("cancel", "Escape"))
             owner.kill()
         check("no warnings", "CRITICAL" not in read(log_path))
     finally:

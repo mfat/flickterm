@@ -50,13 +50,13 @@ def main() -> int:
         width = int(dict(line.split("=") for line in shape.split())["WIDTH"])
         for _ in range(10):
             d.xdo("mousemove", "--window", window, str(width - 55), "113", "click", "1")
-            if d.wait_for("plugins: on again", 1):
+            if d.happens("plugins: on again", 1):
                 return True
         return False
 
     how("crash")
     with d:
-        d.check("the plugin crashes flickterm", d.wait_for("crashing: crash") or "crashing: crash" in d.log())
+        d.check("the plugin crashes flickterm", d.happens("crashing: crash") or "crashing: crash" in d.log())
         d.check("which ends", ended())
     d.enabled = None   # as they are from here on
     for start in ("the next start", "and the one after"):
@@ -75,12 +75,12 @@ def main() -> int:
         d.focus()
         d.check("off again at the next start", OFF in d.log() and LOADED not in d.log())
         d.check("once it is repaired, they can be turned on", click_turn_on()
-                and d.wait_for("plugin crashing: loaded in a window"))
-        d.check("and flickterm goes on", d.wait_for("plugins: settled", 20) and d.proc.poll() is None)
+                and d.happens("plugin crashing: loaded in a window"))
+        d.check("and flickterm goes on", d.happens("plugins: settled", 20) and d.proc.poll() is None)
 
     how("freeze")
     with d:
-        d.check("the next start loads them", d.wait_for("crashing: freeze") and OFF not in d.log())
+        d.check("the next start loads them", d.happens("crashing: freeze") and OFF not in d.log())
         d.proc.kill()   # as the user would, with a window that does not answer
         d.check("(it is killed)", ended())
     with d:
@@ -88,15 +88,15 @@ def main() -> int:
         d.check("after a freeze they are off too", OFF in d.log() and LOADED not in d.log())
         how("fine")
         d.preferences()
-        d.check("Preferences has the plugin", d.setting("Crashing", "Crashing"))
+        d.check("Preferences has the plugin", d.finds("Crashing", "Crashing"))
         d.xdo("key", "space")
-        d.check("one turned on there is loaded", d.wait_for("plugin crashing: loaded in a window"))
-        d.check("and saved", d.wait_for(lambda: enabled() == ["crashing"]))
-        d.check("which is not held against it", d.wait_for("plugins: settled", 20))
+        d.check("one turned on there is loaded", d.happens("plugin crashing: loaded in a window"))
+        d.check("and saved", d.happens(lambda: enabled() == ["crashing"]))
+        d.check("which is not held against it", d.happens("plugins: settled", 20))
 
     # Closed before that, but as it should be.
     with d:
-        d.check("on at the next start", d.wait_for("plugin crashing: loaded in a window") and OFF not in d.log())
+        d.check("on at the next start", d.happens("plugin crashing: loaded in a window") and OFF not in d.log())
         d.focus()
         d.xdo("key", "ctrl+shift+w")
         try:
@@ -104,7 +104,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             d.check("closing its only terminal ends flickterm", False)
     with d:
-        d.check("and the next start loads them", d.wait_for("plugin crashing: loaded in a window") and OFF not in d.log())
+        d.check("and the next start loads them", d.happens("plugin crashing: loaded in a window") and OFF not in d.log())
     return 1 if d.failures else 0
 
 

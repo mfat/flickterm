@@ -27,9 +27,9 @@ def main() -> int:
     driver.env["HOME"] = driver.home
     with driver as d:
         for name in DEFAULTS:
-            d.check(f"{name} is on", d.wait_for(f"plugin {name}: loaded in a window"))
+            d.check(f"{name} is on", d.happens(f"plugin {name}: loaded in a window"))
         d.check("and nothing else", d.log().count("loaded in a window") == len(DEFAULTS))
-        d.check("which is saved", d.wait_for(
+        d.check("which is saved", d.happens(
             lambda: sorted(ast.literal_eval(d.gsettings("get", "enabled-plugins"))) == sorted(DEFAULTS)))
         d.check("no errors", "Traceback" not in d.log())
     return 1 if driver.failures else 0

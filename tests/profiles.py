@@ -15,7 +15,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for   # noqa: E402
+from waiting import Log, happens, wait_for   # noqa: E402
 
 
 def children(pid: int) -> list[int]:
@@ -73,13 +73,13 @@ def main() -> int:
     try:
         app = f"io.github.mfat.flickterm.Prof{os.getpid()}"
         processes.append(launch(app, "--profile", "Work"))
-        check("--profile NAME runs the profile's command in its directory", wait_for(lambda: runs(1)))
+        check("--profile NAME runs the profile's command in its directory", happens(lambda: runs(1)))
         action(app, "new-tab-profile", "[<'p1'>]")
-        check("a new tab with the profile does too", wait_for(lambda: runs(2)))
+        check("a new tab with the profile does too", happens(lambda: runs(2)))
         before = len(children(processes[0].pid))
         action(app, "split-right")
         check("a split keeps the profile but starts the shell, not the profile's command",
-              wait_for(lambda: len(children(processes[0].pid)) == before + 1) and not runs(3))
+              happens(lambda: len(children(processes[0].pid)) == before + 1) and not runs(3))
 
         # Two profiles for the user's shell, one with the login switch on.
         def shells(profile: str) -> list[str]:
@@ -102,7 +102,7 @@ def main() -> int:
         subprocess.run(["gsettings", "set", "io.github.mfat.flickterm", "default-profile", "p1"], env=env, check=True)
         app2 = f"io.github.mfat.flickterm.Prof2{os.getpid()}"
         processes.append(launch(app2))
-        check("the default profile applies to a plain start", wait_for(lambda: runs(3)))
+        check("the default profile applies to a plain start", happens(lambda: runs(3)))
     finally:
         for process in processes:
             for pid in children(process.pid):

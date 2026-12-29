@@ -20,7 +20,7 @@ import time
 
 sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
-from waiting import Log, wait_for   # noqa: E402
+from waiting import Log, happens, wait_for   # noqa: E402
 
 
 def visible_windows() -> list[tuple[int, int, int, int]]:
@@ -153,7 +153,7 @@ def main() -> int:
         both = [subprocess.Popen(toggle, env=env) for _ in range(2)]
         for each in both:
             each.wait(20)
-        check("two quick presses leave it as it was", wait_for(lambda: says.count("dropdown: slid down") > slid)
+        check("two quick presses leave it as it was", happens(lambda: says.count("dropdown: slid down") > slid)
               and expected in visible_windows())
 
         # The desktop's "no animations".
