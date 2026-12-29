@@ -17,7 +17,8 @@ G_BEGIN_DECLS
 # define FLICK_DEFAULT_FONT "JetBrains Mono, Monospace 11"
 #endif
 
-/* Make the bundled fonts available (once). FALSE if they could not be. */
+/* Make the bundled fonts available (once). FALSE if they could not be. On
+ * macOS only before GTK starts, which reads the list of fonts. */
 gboolean flick_fonts_ensure (void);
 
 G_END_DECLS

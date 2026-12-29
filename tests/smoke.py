@@ -152,6 +152,13 @@ def main() -> int:
     # Without the single-instance machinery.
     results.append(expect("new process, environment reaches the program",
                           launch(flickterm, "--new-process", "-e", *command(check_env=True)), 0, True))
+    # GTK's list of fonts has it: elsewhere another font is used without a word.
+    noted = subprocess.run([flickterm, APP_ID, "--new-process", "-e", *command()], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, errors="replace", timeout=TIMEOUT,
+                           env=dict(os.environ, G_MESSAGES_DEBUG="all")).stdout
+    found = [line for line in noted.splitlines() if "fonts: JetBrains Mono" in line]
+    results.append(len(found) == 1 and found[0].endswith("available"))
+    print(f"{'ok  ' if results[-1] else 'FAIL'} the font that comes with flickterm is there: {found}", flush=True)
     if not WINDOWS:
         # Read for as long as there was more, this could hang the application.
         left_behind = "trap '' HUP; yes 'left behind and printing' & sleep 0.5; exit 5"

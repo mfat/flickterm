@@ -15,6 +15,7 @@
 #include "flick-appearance.h"
 #include "flick-diagnostics.h"
 #include "flick-dropdown.h"
+#include "flick-fonts.h"
 #include "flick-hotkey.h"
 #include "flick-instance.h"
 #include "flick-plugin-host.h"
@@ -931,6 +932,9 @@ on_windows_changed (GtkApplication *app, GtkWindow *window, gpointer data)
 static void
 flick_application_startup (GApplication *app)
 {
+#ifdef __APPLE__
+  flick_fonts_ensure ();   /* before GTK, whatever font is chosen: too late after */
+#endif
   flick_startup_step ("startup: GTK and libadwaita init begin");
   flick_diagnostics_start (PACKAGE_VERSION);   /* before GTK: its warnings, and a crash there */
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
