@@ -1,10 +1,14 @@
-flickterm (0.1.18) unstable; urgency=medium
+flickterm (0.1.19) unstable; urgency=medium
 
   * macOS: opened from Finder or the Dock, terminals start in your home
     folder.
   * macOS: the font that comes with Flickterm, JetBrains Mono, is used.
+  * Windows: terminals start in your home folder also when Flickterm is
+    opened with a double click.
+  * Windows: the portable version is a .zip: Windows took the single file
+    for a virus.
 
- -- Mehdi <mah.fat@gmail.com>  Tue, 29 Dec 2026 19:44:57 +0330
+ -- Mehdi <mah.fat@gmail.com>  Tue, 29 Dec 2026 20:22:41 +0330
 
 flickterm (0.1.17) unstable; urgency=medium
 
