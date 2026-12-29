@@ -1,3 +1,11 @@
+flickterm (0.1.18) unstable; urgency=medium
+
+  * macOS: opened from Finder or the Dock, terminals start in your home
+    folder.
+  * macOS: the font that comes with Flickterm, JetBrains Mono, is used.
+
+ -- Mehdi <mah.fat@gmail.com>  Tue, 29 Dec 2026 19:44:57 +0330
+
 flickterm (0.1.17) unstable; urgency=medium
 
   * The plugins that come with Flickterm work on every Mac.

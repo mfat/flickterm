@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.17
+Version:        0.1.18
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,11 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Tue Dec 29 2026 Mehdi <mah.fat@gmail.com> - 0.1.18-1
+- macOS: opened from Finder or the Dock, terminals start in your home
+  folder
+- macOS: the font that comes with Flickterm, JetBrains Mono, is used
+
 * Tue Dec 29 2026 Mehdi <mah.fat@gmail.com> - 0.1.17-1
 - The plugins that come with Flickterm work on every Mac
 - Text on the screen follows a change of colours
