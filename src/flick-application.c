@@ -1,7 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "config.h"
 
+#include <errno.h>
+#ifdef __APPLE__
+# include <unistd.h>
+#endif
 #include <glib/gi18n.h>
+#include <glib/gstdio.h>
 #include <gtkghostty.h>
 
 #include "flick-link.h"
@@ -191,6 +196,20 @@ forward_over_socket (FlickApplication *self, GVariantDict *options, int *exit_st
                                  exit_status);
 }
 
+#ifdef __APPLE__
+/* Finder and the Dock start apps in "/" (launchd does): windows then open in
+ * the home folder. Started in "/" from a shell, they stay there. Before the
+ * launch is handled or handed over, which both send the current directory. */
+static void
+leave_launchd_folder (void)
+{
+  g_autofree char *cwd = g_get_current_dir ();
+
+  if (getppid () == 1 && g_str_equal (cwd, "/") && g_chdir (g_get_home_dir ()) != 0)
+    g_message ("could not go to the home folder: %s", g_strerror (errno));
+}
+#endif
+
 /* Runs in the launching process, before it looks for a running instance:
  * the last moment to opt out of the handoff. */
 static int
@@ -201,6 +220,9 @@ flick_application_handle_local_options (GApplication *app,
   FlickApplication *self = FLICK_APPLICATION (app);
   GApplicationFlags flags = g_application_get_flags (app);
 
+#ifdef __APPLE__
+  leave_launchd_folder ();
+#endif
   /* A D-Bus activated service must register, whatever the settings say. */
   if (!(flags & G_APPLICATION_IS_SERVICE))
     {

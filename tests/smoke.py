@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 from throwaway import throwaway_folder   # noqa: E402
 
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 #: Known gaps: (platform, case) pairs that fail for a known reason. Reported
 #: as XFAIL; one that starts passing fails the test, so the list stays true.
 KNOWN_GAPS: set[tuple[str, str]] = set()
@@ -45,6 +46,17 @@ def command(status: int = 0, sleep: int = 0, check_env: bool = False) -> list[st
 WAIT_FOR = """import os, sys, time
 while not os.path.exists(sys.argv[1]):
     time.sleep(0.1)
+"""
+
+
+# Starts a program as Finder and the Dock do: in "/", a child of process 1.
+FROM_DOCK = """import os, sys, time
+if os.fork():
+    os._exit(0)
+while os.getppid() != 1:
+    time.sleep(0.05)
+os.chdir("/")
+os.execv(sys.argv[1], sys.argv[1:])
 """
 
 
@@ -112,6 +124,26 @@ def expect(name: str, process: subprocess.Popen, status: int,
     return not problems
 
 
+def starts_in(name: str, folder: str, flickterm: str, *args: str, dock: bool) -> bool:
+    """Whether a launch in "/" opens its terminal in ``folder``."""
+    result = os.path.join(throwaway_folder(prefix="flickterm-smoke-"), "folder")
+    program = [flickterm, APP_ID, *args, "-e", "sh", "-c", f"pwd -P > '{result}.new'; mv '{result}.new' '{result}'"]
+    if dock:
+        program = [sys.executable, "-c", FROM_DOCK, *program]
+    process = subprocess.Popen(program, cwd="/")
+    deadline = time.monotonic() + TIMEOUT
+    while not os.path.exists(result) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    try:
+        process.wait(TIMEOUT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+    found = open(result).read().strip() if os.path.exists(result) else "nowhere: it did not run"
+    good = found == os.path.realpath(folder)
+    print(f"{'ok  ' if good else 'FAIL'} {name}{'' if good else f': {found}, expected {folder}'}", flush=True)
+    return good
+
+
 def main() -> int:
     os.environ.update(COLUMNS="11", LINES="7", TERMCAP="x")   # started from a small terminal
     flickterm = sys.argv[1]
@@ -127,6 +159,13 @@ def main() -> int:
                               launch(flickterm, "--new-process", "-e", "sh", "-c", left_behind), 5, True))
     results.append(expect("new process, exit status comes back",
                           launch(flickterm, "--new-process", "-e", *command(3)), 3, True))
+
+    home = os.path.expanduser("~")
+    if MAC:
+        results.append(starts_in("opened from the Dock, starts in the home folder", home,
+                                 flickterm, "--new-process", dock=True))
+        results.append(starts_in("started in / from a terminal, stays there", "/",
+                                 flickterm, "--new-process", dock=False))
 
     # The default: registers as the single instance (D-Bus).
     results.append(expect("single instance, exit status comes back",
@@ -148,6 +187,9 @@ def main() -> int:
     results.append(expect("forwarded launch waits for its command and gets its status", second, 5, False))
     print(f"     (forwarded launch took {time.monotonic() - started:.1f} s; "
           f"first instance still running: {first.process.poll() is None})")
+    if MAC:
+        results.append(starts_in("opened from the Dock while running, starts in the home folder", home,
+                                 flickterm, dock=True))
     open(done, "w").close()
     results.append(expect("first instance exits with its own command's status", first, 0, True))
 
