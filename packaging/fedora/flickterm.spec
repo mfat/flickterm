@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.16
+Version:        0.1.17
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,11 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Tue Dec 29 2026 Mehdi <mah.fat@gmail.com> - 0.1.17-1
+- The plugins that come with Flickterm work on every Mac
+- Text on the screen follows a change of colours
+- Held keys are released when another window gets the focus
+
 * Mon Dec 28 2026 Mehdi <mah.fat@gmail.com> - 0.1.16-1
 - A link that goes on over several lines opens whole, from any of them
 - Shift+click extends the selection; a double click on a link selects all
