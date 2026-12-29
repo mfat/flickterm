@@ -26,13 +26,15 @@ flick_fonts_ensure (void)
     return FALSE;
 #ifdef __APPLE__
   /* Pango's CoreText font map adds no font files: CoreText itself does. It
-   * lists the fonts once, when it is made: so before it is. */
+   * lists the fonts once, when it is made: GTK gets a new one after. (Not
+   * registered before GTK starts instead: flickterm then hung.) */
   for (gsize i = 0; fonts[i] != NULL; i++)
     {
       g_autofree char *path = g_build_filename (dir, fonts[i], NULL);
       if (!flick_macos_register_font (path))
         return FALSE;
     }
+  pango_cairo_font_map_set_default (NULL);
   map = pango_cairo_font_map_get_default ();
 #else
   map = pango_cairo_font_map_get_default ();

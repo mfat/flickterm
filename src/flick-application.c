@@ -932,13 +932,13 @@ on_windows_changed (GtkApplication *app, GtkWindow *window, gpointer data)
 static void
 flick_application_startup (GApplication *app)
 {
-#ifdef __APPLE__
-  flick_fonts_ensure ();   /* before GTK, whatever font is chosen: too late after */
-#endif
   flick_startup_step ("startup: GTK and libadwaita init begin");
   flick_diagnostics_start (PACKAGE_VERSION);   /* before GTK: its warnings, and a crash there */
   G_APPLICATION_CLASS (flick_application_parent_class)->startup (app);
   flick_startup_step ("startup: GTK and libadwaita ready");
+#ifdef __APPLE__
+  flick_fonts_ensure ();   /* whatever font is chosen: not once there are widgets */
+#endif
 
   /* A build tree run may have left an entry that hides the installed app
    * from the desktop's app search. One stat when there is none. */

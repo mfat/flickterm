@@ -96,6 +96,14 @@ def launch(flickterm: str, *args: str) -> subprocess.Popen:
     return subprocess.Popen([flickterm, APP_ID, *args], stderr=subprocess.PIPE, text=True)
 
 
+def hung(process: subprocess.Popen) -> None:
+    """End a launch that takes too long, after saying what it is doing (macOS)."""
+    if MAC:
+        stacks = subprocess.run(["sample", str(process.pid), "1", "-mayDie"], capture_output=True, text=True).stdout
+        print(stacks[:20000], flush=True)
+    process.kill()
+
+
 def expect(name: str, process: subprocess.Popen, status: int,
            started: bool | None = None) -> bool:
     """``status`` is the exit status; ``started`` whether this launch must
@@ -104,7 +112,8 @@ def expect(name: str, process: subprocess.Popen, status: int,
     try:
         _, stderr = process.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        process.kill()
+        hung(process.process if isinstance(process, Watched) else process)
+        print(process.communicate(timeout=TIMEOUT)[1])
         print(f"FAIL {name}: no exit after {TIMEOUT} s")
         return False
     sys.stderr.write(stderr)
@@ -153,9 +162,14 @@ def main() -> int:
     results.append(expect("new process, environment reaches the program",
                           launch(flickterm, "--new-process", "-e", *command(check_env=True)), 0, True))
     # GTK's list of fonts has it: elsewhere another font is used without a word.
-    noted = subprocess.run([flickterm, APP_ID, "--new-process", "-e", *command()], stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True, errors="replace", timeout=TIMEOUT,
-                           env=dict(os.environ, G_MESSAGES_DEBUG="all")).stdout
+    noting = subprocess.Popen([flickterm, APP_ID, "--new-process", "-e", *command()], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace",
+                              env=dict(os.environ, G_MESSAGES_DEBUG="all"))
+    try:
+        noted = noting.communicate(timeout=TIMEOUT)[0]
+    except subprocess.TimeoutExpired:
+        hung(noting)
+        noted = noting.communicate()[0]
     found = [line for line in noted.splitlines() if "fonts: JetBrains Mono" in line]
     results.append(len(found) == 1 and found[0].endswith("available"))
     print(f"{'ok  ' if results[-1] else 'FAIL'} the font that comes with flickterm is there: {found}", flush=True)
