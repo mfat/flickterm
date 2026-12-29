@@ -197,16 +197,28 @@ forward_over_socket (FlickApplication *self, GVariantDict *options, int *exit_st
                                  exit_status);
 }
 
-#ifdef __APPLE__
-/* Finder and the Dock start apps in "/" (launchd does): windows then open in
- * the home folder. Started in "/" from a shell, they stay there. Before the
- * launch is handled or handed over, which both send the current directory. */
+#if defined(__APPLE__) || defined(G_OS_WIN32)
+/* Opened with the mouse, an app starts in a folder nobody chose: "/" from
+ * Finder and the Dock (launchd does it), the program's own from Explorer.
+ * Windows then open in the home folder. Started in "/" from a shell on macOS,
+ * they stay there. Before the launch is handled or handed over, which both
+ * send the current directory. */
 static void
-leave_launchd_folder (void)
+leave_unchosen_folder (void)
 {
   g_autofree char *cwd = g_get_current_dir ();
+# ifdef __APPLE__
+  gboolean unchosen = getppid () == 1 && g_str_equal (cwd, "/");
+# else
+  /* The portable .exe's: that file, not the copy that runs. */
+  g_autofree char *program = flick_autostart_program_path ();
+  g_autofree char *folder = program != NULL ? g_path_get_dirname (program) : NULL;
+  g_autofree char *here = g_canonicalize_filename (cwd, NULL);
+  g_autofree char *there = folder != NULL ? g_canonicalize_filename (folder, NULL) : NULL;
+  gboolean unchosen = there != NULL && g_ascii_strcasecmp (here, there) == 0;
+# endif
 
-  if (getppid () == 1 && g_str_equal (cwd, "/") && g_chdir (g_get_home_dir ()) != 0)
+  if (unchosen && g_chdir (g_get_home_dir ()) != 0)
     g_message ("could not go to the home folder: %s", g_strerror (errno));
 }
 #endif
@@ -221,8 +233,8 @@ flick_application_handle_local_options (GApplication *app,
   FlickApplication *self = FLICK_APPLICATION (app);
   GApplicationFlags flags = g_application_get_flags (app);
 
-#ifdef __APPLE__
-  leave_launchd_folder ();
+#if defined(__APPLE__) || defined(G_OS_WIN32)
+  leave_unchosen_folder ();
 #endif
   /* A D-Bus activated service must register, whatever the settings say. */
   if (!(flags & G_APPLICATION_IS_SERVICE))

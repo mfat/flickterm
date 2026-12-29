@@ -49,6 +49,13 @@ while not os.path.exists(sys.argv[1]):
 """
 
 
+# Says where it runs, in a file that is complete once it is there.
+WHERE = """import os, sys
+with open(sys.argv[1] + ".new", "w", encoding="utf-8") as result:
+    result.write(os.getcwd())
+os.replace(sys.argv[1] + ".new", sys.argv[1])
+"""
+
 # Starts a program as Finder and the Dock do: in "/", a child of process 1.
 FROM_DOCK = """import os, sys, time
 if os.fork():
@@ -133,13 +140,16 @@ def expect(name: str, process: subprocess.Popen, status: int,
     return not problems
 
 
-def starts_in(name: str, folder: str, flickterm: str, *args: str, dock: bool) -> bool:
-    """Whether a launch in "/" opens its terminal in ``folder``."""
-    result = os.path.join(throwaway_folder(prefix="flickterm-smoke-"), "folder")
-    program = [flickterm, APP_ID, *args, "-e", "sh", "-c", f"pwd -P > '{result}.new'; mv '{result}.new' '{result}'"]
+def starts_in(name: str, folder: str, flickterm: str, *args: str, launched_in: str = "/", dock: bool = False) -> bool:
+    """Whether a launch in ``launched_in`` opens its terminal in ``folder``."""
+    own = throwaway_folder(prefix="flickterm-smoke-")
+    result, script = os.path.join(own, "folder"), os.path.join(own, "where.py")
+    with open(script, "w") as handle:
+        handle.write(WHERE)
+    program = [flickterm, APP_ID, *args, "-e", sys.executable, script, result]
     if dock:
         program = [sys.executable, "-c", FROM_DOCK, *program]
-    process = subprocess.Popen(program, cwd="/")
+    process = subprocess.Popen(program, cwd=launched_in)
     deadline = time.monotonic() + TIMEOUT
     while not os.path.exists(result) and time.monotonic() < deadline:
         time.sleep(0.1)
@@ -147,8 +157,8 @@ def starts_in(name: str, folder: str, flickterm: str, *args: str, dock: bool) ->
         process.wait(TIMEOUT)
     except subprocess.TimeoutExpired:
         process.kill()
-    found = open(result).read().strip() if os.path.exists(result) else "nowhere: it did not run"
-    good = found == os.path.realpath(folder)
+    found = open(result, encoding="utf-8").read() if os.path.exists(result) else "nowhere: it did not run"
+    good = os.path.normcase(os.path.realpath(found)) == os.path.normcase(os.path.realpath(folder))
     print(f"{'ok  ' if good else 'FAIL'} {name}{'' if good else f': {found}, expected {folder}'}", flush=True)
     return good
 
@@ -186,7 +196,16 @@ def main() -> int:
         results.append(starts_in("opened from the Dock, starts in the home folder", home,
                                  flickterm, "--new-process", dock=True))
         results.append(starts_in("started in / from a terminal, stays there", "/",
-                                 flickterm, "--new-process", dock=False))
+                                 flickterm, "--new-process"))
+    if WINDOWS:
+        # As GLib finds it: MSYS2 sets HOME.
+        if os.path.isabs(os.environ.get("HOME", "")) and os.path.isdir(os.environ["HOME"]):
+            home = os.environ["HOME"]
+        beside, elsewhere = os.path.dirname(flickterm), throwaway_folder(prefix="flickterm-smoke-")
+        results.append(starts_in("opened from Explorer, starts in the home folder", home,
+                                 flickterm, "--new-process", launched_in=beside))
+        results.append(starts_in("started in another folder, stays there", elsewhere,
+                                 flickterm, "--new-process", launched_in=elsewhere))
 
     # The default: registers as the single instance (D-Bus).
     results.append(expect("single instance, exit status comes back",
@@ -211,6 +230,9 @@ def main() -> int:
     if MAC:
         results.append(starts_in("opened from the Dock while running, starts in the home folder", home,
                                  flickterm, dock=True))
+    if WINDOWS:
+        results.append(starts_in("opened from Explorer while running, starts in the home folder", home,
+                                 flickterm, launched_in=beside))
     open(done, "w").close()
     results.append(expect("first instance exits with its own command's status", first, 0, True))
 
