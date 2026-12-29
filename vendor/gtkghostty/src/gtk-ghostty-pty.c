@@ -31,6 +31,7 @@
 #endif
 
 #include "gtk-ghostty-pty.h"
+#include "gtk-ghostty-terminal-private.h"
 
 #include <string.h>
 
@@ -1437,13 +1438,29 @@ gtk_ghostty_pty_is_running (GtkGhosttyPty *self)
   return !self->exited_emitted;
 }
 
-static void
-on_terminal_bytes (GtkGhosttyTerminal *terminal, GBytes *data, GtkGhosttyPty *self)
+static gboolean
+write_terminal_bytes (GtkGhosttyPty *self, GBytes *data)
 {
-  if (gtk_ghostty_pty_write (self, data) || self->exit_seen || self->input_lost)
-    return;
+  if (gtk_ghostty_pty_write (self, data))
+    return TRUE;
+  if (self->exit_seen || self->input_lost)
+    return FALSE;
   self->input_lost = TRUE;  /* once, until there is room again */
   g_warning ("The program does not read its input; more input from its terminal is ignored");
+  return FALSE;
+}
+
+static void
+on_terminal_input (GtkGhosttyTerminal *terminal, GBytes *data, GtkGhosttyPty *self)
+{
+  if (!write_terminal_bytes (self, data))
+    gtk_ghostty_terminal_refuse_input (terminal);
+}
+
+static void
+on_terminal_reply (GtkGhosttyTerminal *terminal, GBytes *data, GtkGhosttyPty *self)
+{
+  write_terminal_bytes (self, data);
 }
 
 static void
@@ -1491,8 +1508,8 @@ gtk_ghostty_pty_attach (GtkGhosttyPty *self, GtkGhosttyTerminal *terminal)
   gtk_ghostty_terminal_set_legacy_keyboard (terminal, TRUE);
   gtk_ghostty_terminal_set_pull_history_on_grow (terminal, FALSE);
 #endif
-  g_signal_connect_object (terminal, "input", G_CALLBACK (on_terminal_bytes), self, 0);
-  g_signal_connect_object (terminal, "reply", G_CALLBACK (on_terminal_bytes), self, 0);
+  g_signal_connect_object (terminal, "input", G_CALLBACK (on_terminal_input), self, 0);
+  g_signal_connect_object (terminal, "reply", G_CALLBACK (on_terminal_reply), self, 0);
   g_signal_connect_object (terminal, "size-changed", G_CALLBACK (on_terminal_size), self, 0);
   g_signal_connect_object (self, "output", G_CALLBACK (on_pty_output), terminal, 0);
   /* The size in pixels from the start: the grid may not change again. */
@@ -1521,7 +1538,8 @@ gtk_ghostty_pty_detach (GtkGhosttyPty *self)
   terminal = self->terminal;
   if (terminal == NULL)
     return;
-  g_signal_handlers_disconnect_by_func (terminal, on_terminal_bytes, self);  /* input and reply */
+  g_signal_handlers_disconnect_by_func (terminal, on_terminal_input, self);
+  g_signal_handlers_disconnect_by_func (terminal, on_terminal_reply, self);
   g_signal_handlers_disconnect_by_func (terminal, on_terminal_size, self);
   g_signal_handlers_disconnect_by_func (self, on_pty_output, terminal);
   g_clear_weak_pointer (&self->terminal);

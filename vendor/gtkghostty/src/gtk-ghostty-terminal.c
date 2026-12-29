@@ -12,6 +12,7 @@
  */
 
 #include "gtk-ghostty-terminal.h"
+#include "gtk-ghostty-terminal-private.h"
 #include "gtk-ghostty-accessible.h"
 #include "gtk-ghostty-tables.h"
 
@@ -187,6 +188,7 @@ struct _GtkGhosttyTerminal
   char *selected_before;        /* the selected text before output came, to see it change */
   guint selection_check_id;
   gint64 selection_check_cost;  /* microseconds the last look took */
+  gboolean input_refused;       /* by the pty, for the "input" being emitted */
   GByteArray *held_output;      /* fed while selecting, shown after; NULL when not holding */
   guint buttons_down;           /* bit per GDK button reported to the program */
   double pointer_x, pointer_y;
@@ -689,18 +691,34 @@ flush_effects (GtkGhosttyTerminal *self)
     }
 }
 
-static void
+void
+gtk_ghostty_terminal_refuse_input (GtkGhosttyTerminal *self)
+{
+  self->input_refused = TRUE;
+}
+
+/* FALSE when the attached pty refused it. */
+static gboolean
 emit_input (GtkGhosttyTerminal *self, const guint8 *data, gsize len)
 {
   GBytes *bytes;
+  gboolean outer, refused;
   if (len == 0)
-    return;
+    return TRUE;
   if (self->encoder != (GIConv) -1)
     bytes = g_byte_array_free_to_bytes (encode_input (self, data, len));
   else
     bytes = g_bytes_new (data, len);
+  /* A handler may send input itself, or drop the terminal. */
+  g_object_ref (self);
+  outer = self->input_refused;
+  self->input_refused = FALSE;
   g_signal_emit (self, signals[SIGNAL_INPUT], 0, bytes);
+  refused = self->input_refused;
+  self->input_refused = outer;
+  g_object_unref (self);
   g_bytes_unref (bytes);
+  return !refused;
 }
 
 /* ------------------------------------------------------------- metrics */
@@ -3654,6 +3672,45 @@ gtk_ghostty_terminal_feed (GtkGhosttyTerminal *self, GBytes *data)
   gtk_ghostty_terminal_feed_data (self, bytes, length);
 }
 
+/* Emits @text as a paste, and Enter after it, as one piece of input. */
+static gboolean
+paste (GtkGhosttyTerminal *self, const char *text, gboolean enter)
+{
+  GhosttyTerminalModeConfig mode = { ghostty_mode_new (2004, false), false };
+  size_t length = strlen (text), needed = 0;
+  uint8_t *buf = NULL;
+  gboolean taken = FALSE;
+
+  if (length > 0)
+    {
+      char *copy = g_memdup2 (text, length);  /* encoded in place */
+      GhosttyResult result;
+      ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MODE, &mode);
+      result = ghostty_paste_encode (copy, length, mode.value, NULL, 0, &needed);
+      if (result == GHOSTTY_OUT_OF_SPACE)
+        {
+          buf = g_malloc (needed + 1);
+          result = ghostty_paste_encode (copy, length, mode.value, buf, needed, &needed);
+        }
+      g_free (copy);
+      if (result != GHOSTTY_SUCCESS)
+        {
+          g_free (buf);
+          return FALSE;
+        }
+    }
+  else if (enter)
+    buf = g_malloc (1);
+  if (enter)
+    buf[needed++] = '\r';
+  if (needed == 0)
+    return TRUE;
+  scroll_to_bottom (self);
+  taken = emit_input (self, buf, needed);
+  g_free (buf);
+  return taken;
+}
+
 /**
  * gtk_ghostty_terminal_paste_text:
  * @self: the terminal
@@ -3663,35 +3720,39 @@ gtk_ghostty_terminal_feed (GtkGhosttyTerminal *self, GBytes *data)
  * bracketed paste when the program asked for it. Whether to confirm an
  * unsafe paste first (see [func@GtkGhostty.Terminal.paste_is_safe]) is up to
  * the caller.
+ *
+ * Returns: `FALSE` when nothing was taken: the attached [class@GtkGhostty.Pty]
+ *   refused it (see [method@GtkGhostty.Pty.write_data]). What other handlers of
+ *   [signal@GtkGhostty.Terminal::input] do with it is not known here.
  */
-void
+gboolean
 gtk_ghostty_terminal_paste_text (GtkGhosttyTerminal *self, const char *text)
 {
-  GhosttyTerminalModeConfig mode = { ghostty_mode_new (2004, false), false };
-  char *copy;
-  uint8_t *buf;
-  size_t length, needed = 0;
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  g_return_val_if_fail (text != NULL, FALSE);
+  return paste (self, text, FALSE);
+}
 
-  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
-  g_return_if_fail (text != NULL);
-  length = strlen (text);
-  if (length == 0)
-    return;
-  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MODE, &mode);
-  copy = g_memdup2 (text, length);  /* encoded in place */
-  if (ghostty_paste_encode (copy, length, mode.value, NULL, 0, &needed) != GHOSTTY_OUT_OF_SPACE)
-    {
-      g_free (copy);
-      return;
-    }
-  buf = g_malloc (needed);
-  if (ghostty_paste_encode (copy, length, mode.value, buf, needed, &needed) == GHOSTTY_SUCCESS)
-    {
-      scroll_to_bottom (self);
-      emit_input (self, buf, needed);
-    }
-  g_free (buf);
-  g_free (copy);
+/**
+ * gtk_ghostty_terminal_paste_line:
+ * @self: the terminal
+ * @text: UTF-8 text to paste, or an empty string for Enter alone
+ *
+ * As [method@GtkGhostty.Terminal.paste_text], with Enter (a carriage return)
+ * after it. Both are one piece of input: the program gets the text and Enter,
+ * or neither.
+ *
+ * Returns: `FALSE` when nothing was taken, as for
+ *   [method@GtkGhostty.Terminal.paste_text]
+ *
+ * Since: 0.14.0
+ */
+gboolean
+gtk_ghostty_terminal_paste_line (GtkGhosttyTerminal *self, const char *text)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  g_return_val_if_fail (text != NULL, FALSE);
+  return paste (self, text, TRUE);
 }
 
 /**

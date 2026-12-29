@@ -149,6 +149,28 @@ class FeaturesAddin(GObject.Object, Flickterm.WindowAddin):
         window.get_visible_dialog().close()
         yield "and not run", lambda: window.get_visible_dialog() is None and not os.path.exists("risky")
 
+        # A program that does not read: at some point no more is taken.
+        go = os.path.join(DIR, "go")
+        full = Flickterm.window_open_terminal(window, place.TAB, [
+            "sh", "-c", "stty raw -echo; echo ready; until [ -s go ]; do sleep 0.1; done; "
+            "head -c $(cat go) | tr -cd '\\r' | wc -c > lines.new; mv lines.new lines; sleep 60"], DIR, None, None)
+        yield "a program does not read", lambda: "ready" in Flickterm.terminal_get_text(full)
+        line, sent = "x" * (1 << 20), 0
+        while sent < 40 and Flickterm.terminal_run_command(full, line):
+            sent += 1
+        yield "a command that is not taken is reported", lambda: 16 <= sent < 40
+        yield "text too", lambda: not Flickterm.terminal_send_text(full, "x")
+        yield "to the active terminal too", lambda: not Flickterm.window_send_text(window, "x")
+        yield "and a paste", lambda: not Flickterm.terminal_paste(full, "x")
+        with open(go + ".new", "w") as f:
+            f.write(str(sent * (len(line) + 1)))
+        os.rename(go + ".new", go)
+        lines = os.path.join(DIR, "lines")
+        yield "each command taken came with its Enter, and nothing of the others", \
+            lambda: os.path.exists(lines) and int(open(lines).read()) == sent
+        yield "then text is taken again", lambda: Flickterm.terminal_send_text(full, "x")
+        Flickterm.terminal_close(full)
+
         yield "a terminal has a title", lambda: Flickterm.terminal_get_title(split)
         yield "and a window", lambda: Flickterm.terminal_get_window(split) == window
         yield "notifications are sent", lambda: Flickterm.terminal_notify(split, "Probe", "Hello")

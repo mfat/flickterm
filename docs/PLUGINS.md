@@ -331,7 +331,8 @@ A line break in the text may run it at once or not, depending on the program:
 bash and zsh wait for Enter. The user is not asked first, so do not send text
 from a source you do not trust.
 
-Returns `False` if there is no active terminal, or its program has ended.
+Returns `False` if there is no active terminal, or its program has ended or
+has left 16 MiB of input unread. Nothing was sent then.
 
 ### `Flickterm.window_open_terminal(window, place, command, directory, environment, profile)` (2)
 
@@ -355,12 +356,13 @@ Returns Flickterm's windows, without one that is kept ready and not shown yet.
 
 The same for a terminal you name, whichever is active. Use it when the text
 comes later than the click, or goes to several terminals. Returns `False` if
-the terminal is closed.
+the terminal is closed or, as above, does not take the text.
 
 ### `Flickterm.terminal_run_command(terminal, command)` (2)
 
 Like `terminal_send_text`, and presses Enter. It goes to whatever runs in the
-terminal, which may be an editor and not the shell.
+terminal, which may be an editor and not the shell. Text and Enter go together:
+after `False`, neither was sent.
 
 ### `Flickterm.terminal_get_directory(terminal)` (2)
 
@@ -370,13 +372,13 @@ Returns that terminal's folder, or `None` if it is closed. In a remote shell
 ### Other functions for a terminal (2)
 
 Those that do something return `False` if the terminal is closed.
-`terminal_send_input` and `terminal_run_command` also do when the program has
-left 16 MiB of input unread: try again later.
+Those that send or paste also do when the program has left 16 MiB of input
+unread: try again later.
 
 | Function | |
 |---|---|
 | `terminal_send_input(terminal, bytes)` | Sends a `GLib.Bytes` as it is, as keys would: `b"\x03"` is Ctrl+C |
-| `terminal_paste(terminal, text)` | Pastes as the user would: text that could run commands is asked about first |
+| `terminal_paste(terminal, text)` | Pastes as the user would: text that could run commands is asked about first, which returns `True` |
 | `terminal_get_text(terminal)` | The screen and the history, as text |
 | `terminal_get_selection(terminal)` | The selected text, or `None` |
 | `terminal_get_title(terminal)` | What its tab shows |

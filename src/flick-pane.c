@@ -1217,8 +1217,9 @@ flick_pane_send_text (FlickPane  *self,
 {
   if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
     return FALSE;
-  gtk_ghostty_terminal_paste_text (self->terminal, text);
-  return !run || gtk_ghostty_pty_write_data (self->pty, (const guint8 *) "\r", 1);
+  /* With Enter in one piece: refused, nothing is left half typed. */
+  return run ? gtk_ghostty_terminal_paste_line (self->terminal, text)
+             : gtk_ghostty_terminal_paste_text (self->terminal, text);
 }
 
 gboolean
@@ -1227,9 +1228,9 @@ flick_pane_paste (FlickPane  *self,
 {
   if (self->pty == NULL || !gtk_ghostty_pty_is_running (self->pty))
     return FALSE;
-  if (gtk_ghostty_terminal_paste_is_safe (text) || !on_unsafe_paste (self->terminal, text, self))
-    gtk_ghostty_terminal_paste_text (self->terminal, text);
-  return TRUE;
+  if (!gtk_ghostty_terminal_paste_is_safe (text) && on_unsafe_paste (self->terminal, text, self))
+    return TRUE;   /* the user is asked */
+  return gtk_ghostty_terminal_paste_text (self->terminal, text);
 }
 
 gboolean

@@ -664,7 +664,8 @@ flickterm_window_list_terminals (GtkWindow *window)
  * @window: a flickterm window
  * @text: what to send to the active terminal's program, as if pasted
  *
- * Returns: %FALSE if there is no active terminal or its program has ended
+ * Returns: %FALSE, with nothing sent, if there is no active terminal, or its
+ *   program has ended or has 16 MiB of input still to read
  */
 gboolean
 flickterm_window_send_text (GtkWindow *window, const char *text)
@@ -890,9 +891,10 @@ flickterm_terminal_send_input (GtkWidget *terminal, GBytes *data)
  * @text: what to paste
  *
  * As when the user pastes: text that could run commands is asked about
- * first, unless they turned that off.
+ * first, unless they turned that off. What comes of the question is not told.
  *
- * Returns: %FALSE if the terminal is closed or its program has ended
+ * Returns: %FALSE if the terminal is closed, or its program has ended or has
+ *   16 MiB of input still to read; %TRUE also when the user is asked
  */
 gboolean
 flickterm_terminal_paste (GtkWidget *terminal, const char *text)
@@ -941,7 +943,8 @@ flickterm_terminal_get_directory (GtkWidget *terminal)
  *
  * Sends to @terminal, whichever terminal is active. The user is not asked.
  *
- * Returns: %FALSE if the terminal is closed or its program has ended
+ * Returns: %FALSE, with nothing sent, if the terminal is closed, or its
+ *   program has ended or has 16 MiB of input still to read
  */
 gboolean
 flickterm_terminal_send_text (GtkWidget *terminal, const char *text)
@@ -960,8 +963,8 @@ flickterm_terminal_send_text (GtkWidget *terminal, const char *text)
  * Like flickterm_terminal_send_text(), and presses Enter after it. It goes
  * to whatever program runs in the terminal, which may not be the shell.
  *
- * Returns: %FALSE if the terminal is closed, or its program has ended or has
- *   16 MiB of input still to read
+ * Returns: %FALSE, with nothing sent, if the terminal is closed, or its
+ *   program has ended or has 16 MiB of input still to read
  */
 gboolean
 flickterm_terminal_run_command (GtkWidget *terminal, const char *command)

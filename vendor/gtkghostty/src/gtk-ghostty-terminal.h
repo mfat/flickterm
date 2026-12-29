@@ -125,7 +125,10 @@ void        gtk_ghostty_terminal_feed_data          (GtkGhosttyTerminal         
                                                      gsize                       length);
 
 GTK_GHOSTTY_API
-void        gtk_ghostty_terminal_paste_text         (GtkGhosttyTerminal         *self,
+gboolean    gtk_ghostty_terminal_paste_text         (GtkGhosttyTerminal         *self,
+                                                     const char                 *text);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_paste_line         (GtkGhosttyTerminal         *self,
                                                      const char                 *text);
 GTK_GHOSTTY_API
 gboolean    gtk_ghostty_terminal_paste_is_safe      (const char                 *text);
