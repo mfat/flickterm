@@ -155,7 +155,7 @@ def starts_in(name: str, folder: str, flickterm: str, *args: str, dock: bool) ->
 
 def main() -> int:
     os.environ.update(COLUMNS="11", LINES="7", TERMCAP="x")   # started from a small terminal
-    flickterm = sys.argv[1]
+    flickterm = os.path.abspath(sys.argv[1])   # some launches are in another folder
     results = []
 
     # Without the single-instance machinery.
