@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build the Windows installer and the portable .exe, in an MSYS2 UCRT64 shell:
+# Build the Windows installer and the portable .zip, in an MSYS2 UCRT64 shell:
 #
 #   packaging/windows/build-installer.sh VT_PREFIX [OUTDIR]
 #
-# The portable .exe holds the folder the installer installs (portable.c).
+# The portable .zip is the folder the installer installs. It was one .exe that
+# unpacked itself: Windows Defender took that for malware (Wacatac.B!ml),
+# though neither the program nor what it carried by itself.
 #
 # VT_PREFIX is libghostty-vt for the MinGW ABI (gtkghostty's
 # build-libghostty-vt.py, as CI builds it). The folder it installs is
@@ -125,5 +127,8 @@ makensis -V2 -DVERSION="$VERSION" -DSOURCE="$(cygpath -w "$STAGE")" -DOUTFILE="$
   "$(cygpath -w "$ROOT/packaging/windows/installer.nsi")"
 echo "$OUT"
 
-log "portable .exe"
-"$ROOT/packaging/windows/build-portable.sh" "$STAGE" "$VERSION" "$OUTDIR/flickterm-$VERSION-windows-x86_64-portable.exe"
+log "portable .zip"
+ZIP=$OUTDIR/flickterm-$VERSION-windows-x86_64-portable.zip
+rm -f "$ZIP"
+(cd "$BUILD" && python -m zipfile -c "$(cygpath -m "$ZIP")" flickterm/)
+echo "$ZIP"

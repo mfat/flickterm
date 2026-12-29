@@ -15,7 +15,7 @@ for f in *; do
     *-setup.exe)   new=flickterm-windows-x86_64-setup.exe ;;
     *-plugin-sdk.zip) new=flickterm-windows-x86_64-plugin-sdk.zip ;;
     *-plugin-sdk.tar.gz) arch=${f%-plugin-sdk.tar.gz}; new=flickterm-macos-${arch##*-}-plugin-sdk.tar.gz ;;
-    *-portable.exe) new=flickterm-windows-x86_64-portable.exe ;;
+    *-portable.zip) new=flickterm-windows-x86_64-portable.zip ;;
     *.dmg)         new=flickterm-macos-${f##*-} ;;
     *)             echo "unexpected file: $f" >&2; exit 1 ;;
   esac

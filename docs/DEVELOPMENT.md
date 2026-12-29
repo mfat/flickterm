@@ -67,7 +67,7 @@ waits for all platforms, including the macOS tests and disk image.
 | `.rpm` | `packaging/fedora/flickterm.spec` |
 | Arch package, and files for the AUR | `packaging/arch/PKGBUILD` |
 | AppImage | `packaging/appimage/` |
-| Windows installer and portable `.exe` | `packaging/windows/` |
+| Windows installer and portable `.zip` | `packaging/windows/` |
 | macOS `.dmg` | `packaging/macos/` |
 
 The CI workflow builds the Flatpak bundles, which a release includes. After a

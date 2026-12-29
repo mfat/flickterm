@@ -210,7 +210,6 @@ leave_unchosen_folder (void)
 # ifdef __APPLE__
   gboolean unchosen = getppid () == 1 && g_str_equal (cwd, "/");
 # else
-  /* The portable .exe's: that file, not the copy that runs. */
   g_autofree char *program = flick_autostart_program_path ();
   g_autofree char *folder = program != NULL ? g_path_get_dirname (program) : NULL;
   g_autofree char *here = g_canonicalize_filename (cwd, NULL);

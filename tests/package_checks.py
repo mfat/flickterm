@@ -31,7 +31,7 @@ PACKAGES = ["flickterm-9.9.9-1.fc43.aarch64.rpm", "flickterm-9.9.9-1.fc43.x86_64
             "flickterm-9.9.9-x86_64.AppImage", "flickterm-x86_64.flatpak",
             "flickterm-aarch64.flatpak", "flickterm_9.9.9_amd64.deb", "flickterm_9.9.9_arm64.deb",
             "flickterm-9.9.9-macos-arm64.dmg", "flickterm-9.9.9-windows-x86_64-setup.exe",
-            "flickterm-9.9.9-windows-x86_64-portable.exe", "flickterm-9.9.9-windows-x86_64-plugin-sdk.zip",
+            "flickterm-9.9.9-windows-x86_64-portable.zip", "flickterm-9.9.9-windows-x86_64-plugin-sdk.zip",
             "flickterm-9.9.9-macos-arm64-plugin-sdk.tar.gz"]
 
 

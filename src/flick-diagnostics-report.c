@@ -79,7 +79,12 @@ package_kind (void)
   if (flick_host_is_sandboxed ())
     return "Flatpak";
 #if defined(G_OS_WIN32)
-  return g_getenv ("FLICKTERM_PORTABLE") != NULL ? "Windows, portable" : "Windows";
+  /* The portable .zip has all the installer brings but the uninstaller. */
+  g_autofree char *prefix = g_win32_get_package_installation_directory_of_module (NULL);
+  g_autofree char *packaged = g_build_filename (prefix, "lib", "flickterm", "python-bundled", NULL);
+  g_autofree char *uninstaller = g_build_filename (prefix, "uninstall.exe", NULL);
+  return g_file_test (packaged, G_FILE_TEST_EXISTS) && !g_file_test (uninstaller, G_FILE_TEST_EXISTS)
+         ? "Windows, portable" : "Windows";
 #elif defined(__APPLE__)
   return "macOS";
 #else

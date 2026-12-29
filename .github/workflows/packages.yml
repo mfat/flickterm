@@ -257,7 +257,7 @@ jobs:
   windows:
     # packaging/windows/build-installer.sh in MSYS2 UCRT64: the installer,
     # then installed silently, started, and uninstalled; and the portable
-    # .exe, started twice.
+    # .zip, unpacked and started.
     runs-on: windows-latest
     defaults:
       run:
@@ -338,34 +338,36 @@ jobs:
             throw "uninstall left files"
           }
 
-      - name: Check the portable .exe
+      - name: Check the portable .zip
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $base = "$env:LOCALAPPDATA\flickterm-portable"
-          # From a folder with a space, with only what Windows has on PATH.
+          # In a folder with a space, with only what Windows has on PATH.
           $dir = "$env:RUNNER_TEMP\my apps"
-          New-Item -ItemType Directory $dir | Out-Null
-          $exe = "$dir\Flickterm.exe"
-          Copy-Item (Get-ChildItem dist\*-portable.exe).FullName $exe
+          Expand-Archive (Get-ChildItem dist\*-portable.zip).FullName $dir
+          $bin = "$dir\flickterm\bin"
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          foreach ($status in 7, 8) {   # unpacks, then starts what it unpacked
-            $p = Start-Process -FilePath $exe -PassThru -ArgumentList "--gapplication-app-id=io.github.mfat.flickterm.PortableCheck$status --new-process -e cmd.exe /c exit $status"
+          Remove-Item Env:HOME -ErrorAction SilentlyContinue
+          $where = "$env:RUNNER_TEMP\where.txt"
+          # As Explorer starts it: in its own folder. The terminal is in the home folder.
+          foreach ($command in 'exit 7', "cd >$where") {
+            $p = Start-Process -FilePath "$bin\flickterm.exe" -WorkingDirectory $bin -PassThru -ArgumentList "--gapplication-app-id=io.github.mfat.flickterm.PortableCheck --new-process -e cmd.exe /c $command"
             $handle = $p.Handle   # or ExitCode stays empty
-            if (-not $p.WaitForExit(90000)) { throw "still running" }
-            if ($p.ExitCode -ne $status) { throw "exit status $($p.ExitCode), not $status" }
+            if (-not $p.WaitForExit(90000)) { throw "still running: $command" }
+            $expected = if ($command -eq 'exit 7') { 7 } else { 0 }
+            if ($p.ExitCode -ne $expected) { throw "exit status $($p.ExitCode), not $expected" }
           }
-          $folders = @(Get-ChildItem $base)
-          if ($folders.Count -ne 1) { throw "left behind: $folders" }
+          $folder = (Get-Content $where).Trim()
+          if ($folder -ne $env:USERPROFILE) { throw "started in $folder" }
           if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\flickterm") { throw "it registered itself" }
-          Write-Output "ran commands in a terminal, from $($folders[0].Name)"
+          Write-Output "ran commands in a terminal, in $folder"
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x86_64
           path: |
             dist/*-setup.exe
-            dist/*-portable.exe
+            dist/*-portable.zip
             dist/*-plugin-sdk.zip
 
   macos:
