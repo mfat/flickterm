@@ -58,7 +58,8 @@ cp -R "$ROOT/examples" "$ROOT/docs/PLUGINS.md" "$SDK/"
 
 log "Python, for plugins"
 # The Python libpeas was built with: its standard library without what no
-# plugin needs, and PyGObject. Found through PYTHONHOME (src/flick-bundle.c),
+# plugin needs (sitecustomize.py is Homebrew's, and adds its folders), and
+# PyGObject. Found through PYTHONHOME (src/flick-bundle.c),
 # which the marker asks for; the loader in a folder by its name, as
 # PEAS_PLUGIN_LOADERS_DIR wants it.
 LOADER=$(ls "$BREW"/opt/libpeas/lib/libpeas-2/loaders/libpythonloader.*)
@@ -67,7 +68,11 @@ PYVERSION=$(basename "$(dirname "$PYLIB")")
 PYHOME=$(dirname "$PYLIB")
 mkdir -p "$RES/lib/libpeas-2/loaders/python" "$RES/lib/python$PYVERSION/site-packages" "$RES/lib/girepository-1.0"
 cp -L "$LOADER" "$RES/lib/libpeas-2/loaders/python/"
-(cd "$PYHOME/lib/python$PYVERSION" && tar -cf - --exclude=__pycache__ --exclude='*.a' --exclude=./site-packages \
+# Python itself is in a framework, which dylibbundler skips.
+PYTHON=libpython$PYVERSION.dylib
+cp -L "$PYLIB" "$APP/Contents/Frameworks/$PYTHON"
+chmod u+w "$APP/Contents/Frameworks/$PYTHON"
+(cd "$PYHOME/lib/python$PYVERSION" && tar -cf - --exclude=__pycache__ --exclude='*.a' --exclude=./site-packages --exclude=./sitecustomize.py \
    --exclude=./test --exclude=./idlelib --exclude=./tkinter --exclude=./turtledemo --exclude=./ensurepip \
    --exclude=./pydoc_data --exclude='./config-*' --exclude='_tkinter*' --exclude='_test*' .) \
   | tar -xf - -C "$RES/lib/python$PYVERSION"
@@ -92,7 +97,7 @@ for f in "$APP/Contents/MacOS/flickterm" "$RES"/lib/flickterm/*.dylib; do
     install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$f"
   done
 done
-fix=(-x "$APP/Contents/MacOS/flickterm")
+fix=(-x "$APP/Contents/MacOS/flickterm" -x "$APP/Contents/Frameworks/$PYTHON")
 for f in "$RES/$LOADERS"/loaders/*.so "$RES"/lib/flickterm/*.dylib "$RES"/lib/libpeas-2/loaders/python/*; do
   [ -e "$f" ] && fix+=(-x "$f")
 done
@@ -101,6 +106,9 @@ while read -r f; do fix+=(-x "$f"); done < <(find "$RES"/lib/python* -name '*.so
 while read -r f; do chmod u+w "$f"; done < <(find "$RES/lib" -name '*.so' -o -name '*.dylib')
 dylibbundler -of -cd -b "${fix[@]}" -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks/ \
   -s "$RES/lib/flickterm" -s "$VT/lib" -s "$BREW/lib"
+install_name_tool -id "@executable_path/../Frameworks/$PYTHON" "$APP/Contents/Frameworks/$PYTHON"
+install_name_tool -change "$PYLIB" "@executable_path/../Frameworks/$PYTHON" \
+  "$RES/lib/libpeas-2/loaders/python/$(basename "$LOADER")"
 # A library with several rpaths (librsvg's image loader) has each of them
 # changed to the same one, and dyld does not load a library with duplicates.
 rpaths() { otool -l "$1" | awk '/LC_RPATH/ {found = 1} found && $1 == "path" {print $2; found = 0}'; }
@@ -109,9 +117,7 @@ while read -r f; do
     install_name_tool -delete_rpath "$duplicate" "$f"
   done < <(rpaths "$f" | sort | awk 'seen[$0]++')
 done < <(find "$APP" -type f \( -name '*.dylib' -o -name '*.so' -o -path '*/MacOS/*' \))
-if otool -L "$APP/Contents/MacOS/flickterm" "$APP"/Contents/Frameworks/*.dylib | grep -E "^\s+($BREW|$VT|/usr/local)"; then
-  echo "libraries still point outside the app" >&2; exit 1
-fi
+python3 "$ROOT/packaging/macos/check-libraries.py" "$APP"
 
 log "data"
 # The loaders' cache, with the place filled in at start (flick-bundle.c).

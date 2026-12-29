@@ -435,13 +435,14 @@ jobs:
           wait $PID 2>/dev/null || true
           sleep 2
           # A Python plugin, on the Python in the app, and one in C built with
-          # the developer files.
+          # the developer files. Without Homebrew, which most Macs lack.
           mkdir -p sdk && tar -xzf dist/*-plugin-sdk.tar.gz -C sdk
           PKG_CONFIG_PATH=$PWD/sdk/flickterm-plugin-sdk/lib/pkgconfig \
             meson setup hello examples/plugins/hello-c -Dplugins-dir=$PWD/hello-out
           meson install -C hello
           PLUGINS=0
-          python3 packaging/ci/check-plugins.py --c-plugin hello-out/hello-c "$APP/Contents/MacOS/flickterm" || PLUGINS=1
+          python3 packaging/ci/check-plugins.py --hide "$(brew --prefix)" --c-plugin hello-out/hello-c \
+            "$APP/Contents/MacOS/flickterm" || PLUGINS=1
           hdiutil detach "$MOUNT" || hdiutil detach -force "$MOUNT"
           test -s "$OUT"
           packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE)" "$OUT"

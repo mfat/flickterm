@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,41 @@ class WindowsLibraries(unittest.TestCase):
                  "libgtk-4-1.dll": ["vulkan-1.dll", "WINSPOOL.DRV", "ntdll.dll"]}
         self.assertEqual(check.needed(files), {"vulkan-1.dll": ["libgtk-4-1.dll"]})
         self.assertEqual(check.needed(files | {"Vulkan-1.dll": ["CFGMGR32.dll"]}), {})
+
+
+class MacLibraries(unittest.TestCase):
+    def test_what_a_mac_without_homebrew_lacks(self):
+        spec = importlib.util.spec_from_file_location(
+            "check_libraries", os.path.join(SOURCE, "packaging", "macos", "check-libraries.py"))
+        check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check)
+
+        def program(*libraries: str) -> bytes:
+            commands = b""
+            for library in libraries:
+                name = library.encode() + b"\0"
+                name += b"\0" * (-len(name) % 8)
+                commands += struct.pack("<IIIIII", 0xC, 24 + len(name), 24, 0, 0, 0) + name
+            return struct.pack("<IIIIIIII", 0xFEEDFACF, 0, 0, 6, len(libraries), len(commands), 0, 0) + commands
+
+        brew = "/opt/homebrew/opt/python@3.15/Frameworks/Python.framework/Versions/3.15/Python"
+        inside = "@executable_path/../Frameworks/libpython3.15.dylib"
+        with tempfile.TemporaryDirectory() as app:
+            def put(path: str, data: bytes) -> None:
+                path = os.path.join(app, "Contents", path)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as file:
+                    file.write(data)
+
+            put("MacOS/flickterm", program("/usr/lib/libSystem.B.dylib", "/System/Library/Frameworks/AppKit"))
+            put("Resources/notes.txt", brew.encode())
+            put("Resources/loader.so", program(brew))
+            loader = os.path.join("Contents", "Resources", "loader.so")
+            self.assertEqual(check.missing(app), [(loader, brew)])
+            put("Resources/loader.so", program(inside))
+            self.assertEqual(check.missing(app), [(loader, inside)])
+            put("Frameworks/libpython3.15.dylib", program())
+            self.assertEqual(check.missing(app), [])
 
 
 class Workflow(unittest.TestCase):
