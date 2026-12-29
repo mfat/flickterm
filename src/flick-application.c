@@ -199,7 +199,8 @@ forward_over_socket (FlickApplication *self, GVariantDict *options, int *exit_st
 
 #if defined(__APPLE__) || defined(G_OS_WIN32)
 /* Opened with the mouse, an app starts in a folder nobody chose: "/" from
- * Finder and the Dock (launchd does it), the program's own from Explorer.
+ * Finder and the Dock (launchd does it), the program's own from Explorer,
+ * System32 as administrator or at login (Windows Terminal leaves that too).
  * Windows then open in the home folder. Started in "/" from a shell on macOS,
  * they stay there. Before the launch is handled or handed over, which both
  * send the current directory. */
@@ -214,7 +215,11 @@ leave_unchosen_folder (void)
   g_autofree char *folder = program != NULL ? g_path_get_dirname (program) : NULL;
   g_autofree char *here = g_canonicalize_filename (cwd, NULL);
   g_autofree char *there = folder != NULL ? g_canonicalize_filename (folder, NULL) : NULL;
-  gboolean unchosen = there != NULL && g_ascii_strcasecmp (here, there) == 0;
+  g_autofree char *system = g_build_filename (g_getenv ("SystemRoot") != NULL ? g_getenv ("SystemRoot") : "C:\\Windows",
+                                              "System32", NULL);
+  g_autofree char *system32 = g_canonicalize_filename (system, NULL);
+  gboolean unchosen = (there != NULL && g_ascii_strcasecmp (here, there) == 0)
+                      || g_ascii_strcasecmp (here, system32) == 0;
 # endif
 
   if (unchosen && g_chdir (g_get_home_dir ()) != 0)

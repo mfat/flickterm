@@ -204,6 +204,8 @@ def main() -> int:
         beside, elsewhere = os.path.dirname(flickterm), throwaway_folder(prefix="flickterm-smoke-")
         results.append(starts_in("opened from Explorer, starts in the home folder", home,
                                  flickterm, "--new-process", launched_in=beside))
+        results.append(starts_in("started by Windows in System32, starts in the home folder", home, flickterm,
+                                 "--new-process", launched_in=os.path.join(os.environ["SystemRoot"], "System32")))
         results.append(starts_in("started in another folder, stays there", elsewhere,
                                  flickterm, "--new-process", launched_in=elsewhere))
 
