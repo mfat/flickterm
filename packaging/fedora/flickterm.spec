@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.19
+Version:        0.1.20
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -89,6 +89,13 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Thu Dec 31 2026 Mehdi <mah.fat@gmail.com> - 0.1.20-1
+- Shortcuts such as copy and paste work while a Persian, Russian or other
+  non-Latin keyboard layout is on
+- Shortcuts recorded with such a layout on work with every layout
+- Plugins: a command sent to a busy terminal no longer arrives without its
+  Enter
+
 * Tue Dec 29 2026 Mehdi <mah.fat@gmail.com> - 0.1.19-1
 - macOS: opened from Finder or the Dock, terminals start in your home
   folder
