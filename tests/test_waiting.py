@@ -36,7 +36,8 @@ class Waiting(unittest.TestCase):
         self.assertIs(happens(lambda: True, 0.1), True)
 
     def test_the_log(self):
-        with tempfile.NamedTemporaryFile("w") as file:
+        # Not a NamedTemporaryFile: Windows does not open one a second time.
+        with tempfile.TemporaryDirectory() as folder, open(os.path.join(folder, "log"), "w") as file:
             says, write = Log(file.name), lambda: print("bell", file=file, flush=True)
             with self.assertRaisesRegex(TimedOut, "'bell'"):
                 says.wait("bell", 0.1)
