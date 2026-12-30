@@ -23,6 +23,8 @@ env.set('XDG_STATE_HOME', meson.current_build_dir() / 'state')
 env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 # Nor plugins installed from this tree before: the tests bring their own.
 env.set('FLICKTERM_PLUGINS_DIR', meson.current_build_dir() / 'no-plugins')
+# Nor GitHub: whether there is a newer version is asked in update.py alone.
+env.set('FLICKTERM_UPDATE_URL', '')
 vt_prefix = libghostty_vt.get_variable(pkgconfig: 'prefix')
 if host_machine.system() == 'windows'
   env.prepend('PATH', vt_prefix / 'bin')
@@ -156,6 +158,15 @@ test('profiles', python,
 # Linux, on its own display: rebinding shortcuts.
 test('shortcuts', python,
   args: [files('shortcuts.py'), flickterm_exe, meson.project_build_root() / 'data'],
+  env: env,
+  suite: 'gui',
+  timeout: 120,
+  is_parallel: false,
+)
+
+# A newer version is told of, once, and never with the setting off.
+test('update', python,
+  args: [files('update.py'), flickterm_exe, meson.project_build_root() / 'data'],
   env: env,
   suite: 'gui',
   timeout: 120,

@@ -2212,6 +2212,7 @@ build_menu_button (FlickWindow *self)
   g_menu_append (about, _("Command Palette"), "win.command-palette");
   g_menu_append (about, _("_Preferences"), "app.preferences");
   g_menu_append (help, _("Share Diagnostic Info…"), "app.diagnostics");
+  g_menu_append (help, _("Check for Updates"), "app.check-updates");
   g_menu_append (help, _("About Flickterm"), "app.about");
   g_menu_append_submenu (about, _("_Help"), G_MENU_MODEL (help));
   g_menu_append (about, _("_Quit"), "app.quit");

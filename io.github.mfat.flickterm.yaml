@@ -18,7 +18,7 @@ finish-args:
   - --device=dri
   # The shell and its programs run on the host.
   - --talk-name=org.freedesktop.Flatpak
-  # Installing plugins from Preferences.
+  # Installing plugins from Preferences, and asking for the latest version.
   - --share=network
 
 cleanup:

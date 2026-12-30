@@ -309,6 +309,17 @@ This needs local Vim with channels, timers and plugins enabled,
 and a private `XDG_RUNTIME_DIR`. It does not cover Neovim, remote sessions,
 multiplexers or the Flatpak build.
 
+## New versions
+
+When there is a newer version, a bar at the top of the window says so.
+**Download** opens its page on GitHub. Close the bar and it does not come back
+for that version. Flickterm installs nothing by itself.
+
+To find out, Flickterm asks GitHub once a day which version is the latest. To
+turn both off, turn off Preferences > Behavior > Notify About New Versions.
+**Help > Check for Updates** in the main menu asks at any time.
+On Linux and macOS this needs `curl`.
+
 ## Reporting a problem
 
 **Help > Share Diagnostic Info** in the main menu shows what helps to find a

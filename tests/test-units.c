@@ -8,6 +8,37 @@
 #include "flick-profile.h"
 #include "flick-shell-integration.h"
 #include "flick-shortcuts.h"
+#include "flick-version.h"
+
+static void
+test_version_of_release (void)
+{
+  g_autofree char *url = flick_version_redirect ("HTTP/2 302\r\nserver: x\r\n"
+                                                 "Location: https://github.com/a/b/releases/tag/v0.1.20\r\n\r\n");
+  g_autofree char *version = flick_version_of_release (url);
+
+  g_assert_cmpstr (version, ==, "0.1.20");
+  g_assert_null (flick_version_redirect ("HTTP/2 200\r\n\r\n"));
+  /* No release yet, and what is not a version. */
+  g_assert_null (flick_version_of_release ("https://github.com/a/b/releases"));
+  g_assert_null (flick_version_of_release ("https://github.com/a/b/releases/tag/v1.2-rc1"));
+  g_assert_null (flick_version_of_release ("https://github.com/a/b/releases/tag/v1.2\n"));
+  g_assert_null (flick_version_of_release ("https://github.com/a/b/releases/tag/v"));
+}
+
+static void
+test_version_is_newer (void)
+{
+  g_assert_true (flick_version_is_newer ("0.1.20", "0.1.19"));
+  g_assert_true (flick_version_is_newer ("0.1.10", "0.1.9"));
+  g_assert_true (flick_version_is_newer ("0.2", "0.1.19"));
+  g_assert_true (flick_version_is_newer ("0.2.1", "0.2"));
+  g_assert_false (flick_version_is_newer ("0.2.0", "0.2"));
+  g_assert_false (flick_version_is_newer ("0.1.20", "0.1.20"));
+  g_assert_false (flick_version_is_newer ("0.1.19", "0.1.20"));
+  g_assert_false (flick_version_is_newer ("", "0.1.20"));
+  g_assert_false (flick_version_is_newer ("new", "0.1.20"));
+}
 
 /* A Mac's shortcuts: each is one, none is there twice, and what is Ctrl+Shift
  * elsewhere, as shells want plain Ctrl, is Command. */
@@ -565,6 +596,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/diagnostics/describe", test_diagnostics_describe);
   g_test_add_func ("/diagnostics/redact", test_diagnostics_redact);
   g_test_add_func ("/diagnostics/freeze", test_diagnostics_freeze);
+  g_test_add_func ("/version/release", test_version_of_release);
+  g_test_add_func ("/version/newer", test_version_is_newer);
   g_test_add_func ("/shortcuts/macos", test_shortcuts_for_macos);
   g_test_add_func ("/profile/round-trip", test_profile_round_trip);
   g_test_add_func ("/profile/older-settings", test_profile_from_older_settings);

@@ -22,7 +22,7 @@ TOOLS = ["bash", "curl", "dbus-run-session", "desktop-file-validate", "appstream
 TESTS = {
     "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete", "waiting",
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
-    "shortcuts", "dropdown", "plugins", "plugin-api", "plugin-features",
+    "shortcuts", "update", "dropdown", "plugins", "plugin-api", "plugin-features",
     "plugin-contract", "plugin-manager", "plugin-catalog",
     "plugin-examples", "catalog", "context-menu", "style-switcher", "images", "keys-and-bell", "scrolling", "selection",
     "preferences", "focus", "palette", "paste", "teardown",

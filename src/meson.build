@@ -35,7 +35,8 @@ endif
 configure_file(output: 'config.h', configuration: config_h)
 
 # Unix sockets for the single instance without D-Bus (flick-instance.c).
-platform_deps = host_machine.system() == 'windows' ? [] : [dependency('gio-unix-2.0')]
+# On Windows, WinHTTP asks for the latest version (flick-update.c).
+platform_deps = host_machine.system() == 'windows' ? [meson.get_compiler('c').find_library('winhttp')] : [dependency('gio-unix-2.0')]
 
 resources = gnome.compile_resources('flickterm-resources',
   meson.project_source_root() / 'data' / 'flickterm.gresource.xml',
@@ -114,6 +115,8 @@ flickterm_exe = executable('flickterm',
   'flick-tab.c',
   'flick-theme.c',
   'flick-theme-preview.c',
+  'flick-update.c',
+  'flick-version.c',
   'flick-window.c',
   dependencies: [layer_shell, gtk, adw, macos_deps, gtkghostty_dep, platform_deps, pango, x11, xext, wayland_client, plugin_api_dep, peas],
   # Windows: a GUI program, so starting it opens no console window.
@@ -143,7 +146,7 @@ flick_theme_lib = static_library('flick-theme', 'flick-theme.c', resources,
 
 # Without the windows, for tests/test-units.c.
 flick_units_lib = static_library('flick-units',
-  'flick-diagnostics.c', 'flick-link.c', 'flick-path.c', 'flick-profile.c', 'flick-resources.c', 'flick-shell-integration.c', 'flick-shortcuts-table.c',
+  'flick-diagnostics.c', 'flick-link.c', 'flick-path.c', 'flick-profile.c', 'flick-resources.c', 'flick-shell-integration.c', 'flick-shortcuts-table.c', 'flick-version.c',
   resources,
   dependencies: [gtk],
 )

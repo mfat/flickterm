@@ -23,6 +23,7 @@
 #include "flick-preferences.h"
 #include "flick-profile.h"
 #include "flick-resources.h"
+#include "flick-update.h"
 #include "flick-window.h"
 
 struct _FlickApplication
@@ -558,6 +559,12 @@ diagnostics_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
   flick_diagnostics_present (GTK_APPLICATION (app));
 }
 
+static void
+check_updates_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
+{
+  flick_update_check_now (action);
+}
+
 /* From plugin-api/python: the files of the code an error was in. */
 static void
 plugin_failed_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
@@ -859,6 +866,7 @@ quit_activated (GSimpleAction *action, GVariant *parameter, gpointer app)
 static const GActionEntry app_actions[] = {
   { .name = "new-window", .activate = new_window_activated },
   { .name = "about", .activate = about_activated },
+  { .name = "check-updates", .activate = check_updates_activated },
   { .name = "diagnostics", .activate = diagnostics_activated },
   { .name = "plugin-failed", .parameter_type = "as", .activate = plugin_failed_activated },
   { .name = "preferences", .activate = preferences_activated },
@@ -898,6 +906,7 @@ static const char css[] =
   "  min-width: 12px; min-height: 12px; padding: 2px; transform: translate(27px, 14px); }"
   ".style-switcher checkbutton radio:checked { -gtk-icon-source: -gtk-icontheme('object-select-symbolic');"
   "  background-color: var(--accent-bg-color); color: var(--accent-fg-color); border-radius: 9999px; }"
+  ".update-bar { padding: 4px 6px 4px 12px; background-color: alpha(var(--accent-bg-color), 0.2); }"
   ".palette-search { padding: 14px 16px; }"
   /* The setting a search in Preferences led to. */
   ".found-setting { background-color: alpha(var(--accent-bg-color), 0.25); transition: background-color 300ms; }"
@@ -1005,6 +1014,7 @@ flick_application_startup (GApplication *app)
       if (run_in_background (self))
         set_held (self, TRUE);
     }
+  flick_update_start (self);
 }
 
 static void
@@ -1017,6 +1027,7 @@ flick_application_shutdown (GApplication *app)
       flick_instance_unlisten (self->instance, g_application_get_application_id (app));
       g_clear_object (&self->instance);
     }
+  flick_update_stop ();
   G_APPLICATION_CLASS (flick_application_parent_class)->shutdown (app);
   flick_diagnostics_stop ();
 }

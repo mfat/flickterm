@@ -196,6 +196,12 @@ update this file when one is made.
   removed with the plugin, never over a file that is not Flickterm's. Its
   options must have Vim's own names (Write, Quit, Yank, Put), not those of
   other editors.
+- **New versions** (src/flick-update.c): a bar in one window, once for each
+  version, on by default with a switch in Preferences. A bar and not a desktop
+  notification, which GTK apps have none of on Windows. The question is one
+  request a day to GitHub's `releases/latest`, which sends on to the release's
+  address; off, there is none but by Help > Check for Updates. It never downloads or installs: packages come
+  from too many places for that.
 - **Path Bar** is a plugin of its own (plugin API 5: `add_bar`), on by
   default; Folders, which has its own header button, is not. It does all that
   Folders does and does not need it: a copy of its menu (`folders_menu.py`,

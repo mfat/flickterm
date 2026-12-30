@@ -400,6 +400,10 @@ behaviour_page (GSettings *settings)
     switch_row (settings, "separate-processes", _("Separate Process for Each Window"),
                 _("Windows open more slowly, but a crash only affects one window")),
     NULL)));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (group (_("Updates"),
+    switch_row (settings, "notify-updates", _("Notify About New Versions"),
+                _("Checks GitHub once a day")),
+    NULL)));
   return page;
 }
 
