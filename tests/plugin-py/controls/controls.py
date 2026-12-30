@@ -578,6 +578,43 @@ class ControlsAddin(GObject.Object, Flickterm.WindowAddin):
         yield "Ctrl+Enter runs it", lambda: "typed-41" in text(first) and self.in_terminal()
         yield "(Ctrl is released)", lambda: not store.control_held(window)   # a click with it runs one
 
+        # While another program runs, in a new tab, once for each.
+        run_button = lambda: next(r for r in menu.rows if r.item["name"] == "Zebra").actions.get_last_child()   # noqa: E731
+        active = lambda: Flickterm.window_get_active_terminal(window)   # noqa: E731
+        snippets.menu.popup()
+        yield "at the prompt it runs here", lambda: run_button().get_tooltip_text() == "Run now in this terminal"
+        popover.popdown()
+        yield "(closed, for another shell)", self.in_terminal
+        Flickterm.terminal_run_command(first, "cd /usr && sh")
+        yield "(a shell in the shell)", lambda: Flickterm.terminal_get_program(first) in ("sh", "dash", "bash")
+        snippets.menu.popup()
+        yield "it runs in a shell started from the shell, too", \
+            lambda: run_button().get_tooltip_text() == "Run now in this terminal"
+        popover.popdown()
+        Flickterm.terminal_run_command(first, "exec cat")
+        yield "(another program)", lambda: Flickterm.terminal_get_program(first) == "cat"
+        snippets.menu.popup()
+        yield "with that, it says that it opens a tab", lambda: run_button().get_tooltip_text() == "Run in a new tab" \
+            and menu.hint.get_label().endswith("in a new tab")
+        ran = text(first).count("typed-")
+        run_button().emit("clicked")
+        yield "a tab opens and has the keyboard", lambda: active() not in (None, first) and self.in_terminal()
+        opened = active()
+        yield "the snippet runs there", lambda: "typed-41" in text(opened)
+        yield "once", lambda: text(opened).count("typed-41") == 1 and not menu.waiting
+        yield "not in the program", lambda: text(first).count("typed-") == ran
+        yield "in the same folder", lambda: Flickterm.terminal_get_directory(opened) == "/usr"
+        yield "and the tab stays", lambda: not Flickterm.terminal_is_busy(opened)
+        Flickterm.terminal_close(opened)
+        yield "(back in the first)", lambda: active() == first and self.in_terminal()
+        snippets.menu.popup()
+        yield "(listed, to insert)", lambda: len(menu.rows) == 3
+        next(r for r in menu.rows if r.item["name"] == "Zebra").go.emit("clicked")
+        yield "a click still inserts it where it is", lambda: text(first).count("typed-") == ran + 1 and active() == first
+        Flickterm.terminal_send_input(first, GLib.Bytes.new(b"\x03"))
+        yield "(the shell again)", lambda: not Flickterm.terminal_is_busy(first)
+        Flickterm.terminal_run_command(first, "cd")
+
         # One that cannot be sent.
         snippets.menu.popup()
         yield "(listed, to fail)", lambda: len(menu.rows) == 3

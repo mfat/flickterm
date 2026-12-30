@@ -186,7 +186,9 @@ one on or off in Preferences > Plugins.
 
 - **Snippets** opens saved commands. Choose New Snippet to save a command
   or script, optionally in a folder. Click one to paste it. Run, or a click
-  with Ctrl held, runs it. Type to search names, folders and commands: the
+  with Ctrl held, runs it: in a new tab with the same folder while another
+  program, such as an editor, runs in the current one. A shell on another
+  computer (ssh) gets it where it is. Type to search names, folders and commands: the
   arrow keys choose one, Enter pastes it and Ctrl+Enter runs it. The pencil
   lets you edit or delete it, and Undo brings a deleted one back until the list
   closes. If the editor closes before you save, open Snippets again to

@@ -124,6 +124,66 @@ def clear(box):
         box.remove(child)
 
 
+# What a command can be run in: other shells, and what shows one, here or on
+# another computer.
+SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh",
+          "powershell", "cmd", "su", "ssh", "mosh", "mosh-client", "et", "tmux", "screen", "zellij"}
+
+
+def takes_commands(terminal):
+    """Whether a shell would get a command sent to @terminal, and not another
+    program, such as an editor."""
+    if not Flickterm.terminal_is_busy(terminal):
+        return True
+    program = (Flickterm.terminal_get_program(terminal) or "").lower()
+    # "tmux: client", and a login shell's "-bash".
+    return program.split(":")[0].lstrip("-").removesuffix(".exe") in SHELLS
+
+
+class RunWhenReady:
+    """Runs @command in a terminal that was just opened, once its shell shows
+    its prompt. One without shell integration does not say so: then once it
+    printed something and went quiet, or after a while."""
+
+    PROMPT_MS, QUIET_MS, LATEST_MS = 100, 700, 5000
+
+    def __init__(self, terminal, command, waiting):
+        self.terminal, self.command, self.waiting = terminal, command, waiting
+        self.prompt, self.timer = False, 0
+        self.handlers = [terminal.connect("shell-prompt", self.on_prompt),
+                         terminal.connect("contents-changed", self.on_contents)]
+        self.wait(self.LATEST_MS)
+        waiting.add(self)
+
+    def wait(self, milliseconds):
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.timer = GLib.timeout_add(milliseconds, self.run)
+
+    def on_prompt(self, _terminal):
+        self.prompt = True
+        self.wait(self.PROMPT_MS)   # it reads its keys right after
+
+    def on_contents(self, _terminal):
+        if not self.prompt:
+            self.wait(self.QUIET_MS)
+
+    def run(self):
+        self.timer = 0
+        self.stop()
+        Flickterm.terminal_run_command(self.terminal, self.command)
+        return GLib.SOURCE_REMOVE
+
+    def stop(self):
+        self.waiting.discard(self)
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        for handler in self.handlers:
+            self.terminal.disconnect(handler)
+        self.handlers = []
+
+
 def control_held(widget):
     keyboard = widget.get_display().get_default_seat().get_keyboard()
     return bool(keyboard and keyboard.get_modifier_state() & (Gdk.ModifierType.CONTROL_MASK
@@ -160,7 +220,8 @@ class Row(Gtk.Overlay):
                                    visible=False)
             self.actions.append(button("document-edit-symbolic", lambda: menu.edit(item), ("flat", "snippet-edit"), "Edit"))
             self.actions.append(button(icon_and_text("media-playback-start-symbolic", "Run", 6),
-                                       lambda: menu.use(self, True), ("snippet-run",), "Run now in this terminal"))
+                                       lambda: menu.use(self, True), ("snippet-run",),
+                                       "Run in a new tab" if menu.new_tab else "Run now in this terminal"))
             self.add_overlay(self.actions)
         focus = Gtk.EventControllerFocus()
         focus.connect("enter", lambda _: menu.activate(self))
@@ -187,6 +248,8 @@ class SnippetsMenu:
         self.rows, self.active = [], None
         self.editing = False
         self.act = None       # what the notice's button does
+        self.new_tab = False  # Run opens one: a program is in the way
+        self.waiting = set()  # RunWhenReady
         self.build()
 
     def build(self):
@@ -221,7 +284,8 @@ class SnippetsMenu:
         self.hints.add_css_class("snippets-hints")
         hints = ["Enter to insert", f"{CTRL}+Enter to run"] if self.insert is None else ["Enter to insert in the broadcast"]
         for i, text in enumerate(hints):
-            self.hints.append(label(text, ("caption", "dim-label"), hexpand=i == 0))
+            self.hint = label(text, ("caption", "dim-label"), hexpand=i == 0)
+            self.hints.append(self.hint)
         for part in (self.search, scroll, self.notice, Gtk.Separator(), self.new, self.hints):
             self.page.append(part)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -249,6 +313,10 @@ class SnippetsMenu:
         """The list as it is now, from its start."""
         self.editing = False
         self.pointer = None
+        if self.insert is None:
+            terminal = Flickterm.window_get_active_terminal(self.window)
+            self.new_tab = terminal is None or not takes_commands(terminal)
+            self.hint.set_label(f"{CTRL}+Enter to run" + (" in a new tab" if self.new_tab else ""))
         self.say(None)
         self.page.set_visible(True)
         self.search.set_text("")
@@ -366,6 +434,13 @@ class SnippetsMenu:
             self.insert(command)
             return
         terminal = Flickterm.window_get_active_terminal(self.window)
+        if run and (terminal is None or not takes_commands(terminal)):
+            self.popover.popdown()
+            # In the same folder; it stays, to read what the command says.
+            terminal = Flickterm.window_open_terminal(self.window, Flickterm.Place.TAB, None, None, None, None)
+            if terminal is not None:
+                RunWhenReady(terminal, command, self.waiting)
+            return
         send = Flickterm.terminal_run_command if run else Flickterm.terminal_paste
         if terminal is None or not send(terminal, command):
             self.say("Could not send the command.", "Copy It", lambda: self.copy(command), warn=True)
@@ -529,6 +604,9 @@ class SnippetsAddin(GObject.Object, Flickterm.WindowAddin):
 
     def do_unload(self, window):
         del window.flickterm_snippet_picker
+        for menu in self.menus.values():
+            for later in list(menu.waiting):
+                later.stop()
 
     def on_show(self, popover):
         # A click elsewhere closes the editor too: what was typed stays.
