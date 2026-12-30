@@ -5,7 +5,7 @@
 # needed), installed privately in <libdir>/flickterm.
 
 Name:           flickterm
-Version:        0.1.20
+Version:        0.1.21
 Release:        1%{?dist}
 Summary:        Cross-platform terminal app powered by libghostty and GTK4
 
@@ -36,9 +36,11 @@ BuildRequires:  /usr/bin/sha256sum
 
 # Plugins in Python (it brings PyGObject).
 Recommends:     libpeas-loader-python
+# Its description of cairo, without which Python cannot use GTK.
+Recommends:     gobject-introspection%{?_isa}
 Recommends:     curl
-# GTK draws with it where it can, and stops without it; desktops have it.
-Recommends:     libglvnd-gles%{?_isa}
+# GTK draws with it, and stops without it.
+Requires:       libglvnd-gles%{?_isa}
 
 # The private libraries are flickterm's own: neither provided nor required.
 %global __provides_exclude_from ^%{_libdir}/%{name}/.*$
@@ -89,6 +91,13 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 %{_datadir}/metainfo/io.github.mfat.flickterm.metainfo.xml
 
 %changelog
+* Thu Dec 31 2026 Mehdi <mah.fat@gmail.com> - 0.1.21-1
+- Flickterm says when there is a newer version; Preferences > Behavior turns
+  that off
+- Help > Check for Updates
+- Requires the graphics library that Flickterm cannot start without, and
+  recommends what plugins in Python need
+
 * Thu Dec 31 2026 Mehdi <mah.fat@gmail.com> - 0.1.20-1
 - Shortcuts such as copy and paste work while a Persian, Russian or other
   non-Latin keyboard layout is on

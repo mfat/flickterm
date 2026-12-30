@@ -254,6 +254,42 @@ jobs:
           name: appimage-${{ matrix.arch }}
           path: dist/*.AppImage
 
+  install:
+    # The built packages, installed and started where users have them: on the
+    # oldest system the README names and the newest. Not only on the one they
+    # were built on, which has what the build needed.
+    needs: [deb, rpm, appimage, arch]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        image: ['debian:13', 'ubuntu:26.04']
+        package: [deb, appimage]
+        include:
+          - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:43', package: rpm}
+          - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:44', package: rpm}
+          - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:45', package: rpm}
+          - {runner: ubuntu-24.04-arm, image: 'registry.fedoraproject.org/fedora:43', package: rpm}
+          - {runner: ubuntu-24.04-arm, image: 'registry.fedoraproject.org/fedora:45', package: rpm}
+          - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:45', package: appimage}
+          - {runner: ubuntu-24.04, image: 'archlinux:latest', package: arch}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: ${{ matrix.package }}-*
+      - name: Install and start it
+        run: |
+          set -eu
+          case $(uname -m) in x86_64) CPU='amd64|x86_64' ;; *) CPU='arm64|aarch64' ;; esac
+          FILE=$(find dist -type f | grep -E "($CPU)\.[^/]*$" || true)
+          [ "$(echo "$FILE" | wc -w)" = 1 ] || { echo "not one package: $FILE"; ls -R dist; exit 1; }
+          docker run --rm --init -v "$PWD:/src:ro" "${{ matrix.image }}" \
+            bash /src/packaging/ci/test-package.sh "/src/$FILE"
+
   windows:
     # packaging/windows/build-installer.sh in MSYS2 UCRT64: the installer,
     # then installed silently, started, and uninstalled; and the portable
@@ -472,7 +508,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [tests, deb, rpm, arch, appimage, windows, macos]
+    needs: [tests, deb, rpm, arch, appimage, install, windows, macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -59,7 +59,9 @@ ImageMagick, zsh and fish, among others. CI refuses to skip any on Linux
 Packages builds Linux and Windows artifacts on code pushes to `main`.
 Use a manual Packages run for a macOS disk image between releases.
 A `v*` tag runs the full CI suite and builds every package. Publication
-waits for all platforms, including the macOS tests and disk image.
+waits for all platforms, including the macOS tests and disk image, and for the
+Linux packages to install and start on the oldest and newest systems they are
+for (`packaging/ci/test-package.sh`, which also runs in a container here).
 
 | Package | Source |
 |---|---|
