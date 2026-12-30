@@ -142,6 +142,7 @@ def main() -> int:
         check("the end of a maximized split")
 
         pid = new_terminal()
+        says.input_done()   # its tab is there, or the click goes to what was
         says.then("context menu at", lambda: xdo("mousemove", "300", "300", "click", "3"))
         ends(pid)
         xdo("key", "Escape")
