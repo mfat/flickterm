@@ -2440,8 +2440,7 @@ flick_window_init (FlickWindow *self)
   adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), content);
   adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
 
-  self->shortcuts = flick_shortcuts_new_controller ();
-  gtk_widget_add_controller (GTK_WIDGET (self), self->shortcuts);
+  self->shortcuts = flick_shortcuts_add_controller (GTK_WIDGET (self));
 
   GtkEventController *motion = gtk_event_controller_motion_new ();
   gtk_event_controller_set_propagation_phase (motion, GTK_PHASE_CAPTURE);

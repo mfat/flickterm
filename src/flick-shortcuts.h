@@ -31,9 +31,19 @@ char                *flick_shortcuts_for_macos      (const char *action,
 #endif
 
 /* A controller that runs the shortcuts in the capture phase, before the
- * terminal (which takes every key it is given) sees them. It follows the
- * user's changes ("shortcuts" setting). */
-GtkEventController  *flick_shortcuts_new_controller (void);
+ * terminal (which takes every key it is given) sees them, added to @widget.
+ * It follows the user's changes ("shortcuts" setting). */
+GtkEventController  *flick_shortcuts_add_controller (GtkWidget  *widget);
+
+/* The Latin letter, digit or sign on the key at @keycode, for a @keyval from
+ * a layout without it (Persian, Russian); 0 when there is none to look for. */
+guint                flick_shortcuts_latin_keyval   (GdkDisplay *display,
+                                                     guint       keyval,
+                                                     guint       keycode);
+/* The keyval to save for a combination the user presses to record it. */
+guint                flick_shortcuts_recorded_keyval (GdkDisplay *display,
+                                                      guint       keyval,
+                                                      guint       keycode);
 
 /* The keys for the shortcut at @index of the table: the user's (from the
  * "shortcuts" setting, a{ss} of action to keys, "" for none) or the

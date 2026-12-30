@@ -91,6 +91,16 @@ def main() -> int:
             ["gsettings", "get", "io.github.mfat.flickterm", "shortcuts"], env=env, capture_output=True,
             text=True).stdout))
         wait_for(lambda: says.count("preferences dialog closed") > closed)
+        # With a Persian layout on, by the Latin letter on the key: 45 is K.
+        search("split left")
+        wait_for(lambda: last("setting") == "Split Left")
+        says.then("preferences dialog ready", lambda: xdo("key", "Tab", "space"))
+        subprocess.run(["setxkbmap", "-layout", "ir,us"], check=True)
+        says.then("preferences dialog closed", lambda: xdo("key", "ctrl+alt+45"))
+        subprocess.run(["setxkbmap", "-layout", "us"], check=True)
+        check("and with a Persian keyboard layout, as its Latin letter", happens(
+            lambda: "<Control><Alt>k" in subprocess.run(["gsettings", "get", "io.github.mfat.flickterm", "shortcuts"],
+                                                        env=env, capture_output=True, text=True).stdout))
 
         window = xdo("search", "--onlyvisible", "--name", "^Preferences$").split()[-1]
         hints = subprocess.run(["xprop", "-id", window, "WM_NORMAL_HINTS"], capture_output=True, text=True).stdout

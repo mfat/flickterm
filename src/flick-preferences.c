@@ -188,7 +188,8 @@ on_hotkey_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
     return GDK_EVENT_STOP;   /* wait for the key that comes with them */
   if (!(keyval == GDK_KEY_Escape && mods == 0))
     {
-      g_autofree char *accel = gtk_accelerator_name (gdk_keyval_to_lower (keyval), mods);
+      GdkDisplay *display = gtk_widget_get_display (gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller)));
+      g_autofree char *accel = gtk_accelerator_name (flick_shortcuts_recorded_keyval (display, keyval, keycode), mods);
       g_settings_set_string (recording->settings, "dropdown-shortcut", accel);
       g_debug ("dropdown hotkey recorded: %s", accel);
     }

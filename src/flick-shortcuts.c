@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "flick-application.h"
 #include "flick-shortcuts.h"
+#ifdef __APPLE__
+# include "flick-macos.h"
+#endif
 
 static gsize
 n_defaults (void)
@@ -282,13 +285,122 @@ on_controller_gone (gpointer data, GObject *where_it_was)
   g_ptr_array_remove (controllers, where_it_was);
 }
 
+/* ---------------------------------------------- layouts without Latin letters */
+
+/* GTK finds a shortcut's letter in the active keyboard layout, and in the
+ * others only partly: not with Shift held (gdk_key_event_matches() wants the
+ * letter at the event's level), and on macOS not at all, where its keymap has
+ * the active layout alone. With a Persian or Russian layout on, Ctrl+Shift+V
+ * and Command+V then did nothing (mfat/sshpilot#1249 and #1497). So what GTK
+ * does not match is looked up once more, by the Latin letter on the key. */
+
+static gboolean
+is_ascii (guint keyval)
+{
+  guint32 character = gdk_keyval_to_unicode (keyval);
+  return character > 0x20 && character < 0x7f;
+}
+
+guint
+flick_shortcuts_latin_keyval (GdkDisplay *display,
+                              guint       keyval,
+                              guint       keycode)
+{
+#ifdef __APPLE__
+  /* Any key: Hebrew has signs of ASCII where Q and W are, and Option changes
+   * what a key types. Not the keypad's: its digits are not the others. */
+  (void) display;
+  if (keyval >= GDK_KEY_KP_Space && keyval <= GDK_KEY_KP_9)
+    return 0;
+  return flick_macos_latin_keyval (keycode);
+#else
+  g_autofree GdkKeymapKey *keys = NULL;
+  g_autofree guint *keyvals = NULL;
+  int n = 0, group = G_MAXINT;
+  guint found = 0;
+
+  if (gdk_keyval_to_unicode (keyval) == 0 || is_ascii (keyval)
+      || !gdk_display_map_keycode (display, keycode, &keys, &keyvals, &n))
+    return 0;
+  for (int i = 0; i < n; i++)
+    if (keys[i].level == 0 && keys[i].group < group && is_ascii (keyvals[i]))
+      {
+        group = keys[i].group;
+        found = keyvals[i];
+      }
+  return found;
+#endif
+}
+
+guint
+flick_shortcuts_recorded_keyval (GdkDisplay *display,
+                                 guint       keyval,
+                                 guint       keycode)
+{
+  guint latin = is_ascii (keyval) ? 0 : flick_shortcuts_latin_keyval (display, keyval, keycode);
+  return gdk_keyval_to_lower (latin != 0 ? latin : keyval);
+}
+
+static gboolean
+trigger_has (GtkShortcutTrigger *trigger, guint keyval, GdkModifierType mods)
+{
+  if (GTK_IS_ALTERNATIVE_TRIGGER (trigger))
+    return trigger_has (gtk_alternative_trigger_get_first (GTK_ALTERNATIVE_TRIGGER (trigger)), keyval, mods)
+           || trigger_has (gtk_alternative_trigger_get_second (GTK_ALTERNATIVE_TRIGGER (trigger)), keyval, mods);
+  return GTK_IS_KEYVAL_TRIGGER (trigger)
+         && gdk_keyval_to_lower (gtk_keyval_trigger_get_keyval (GTK_KEYVAL_TRIGGER (trigger))) == keyval
+         && gtk_keyval_trigger_get_modifiers (GTK_KEYVAL_TRIGGER (trigger)) == mods;
+}
+
+static gboolean
+on_key_by_place (GtkEventControllerKey *keys, guint keyval, guint keycode, GdkModifierType state, GListModel *shortcuts)
+{
+  GtkWidget *widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (keys));
+  GdkEvent *event = gtk_event_controller_get_current_event (GTK_EVENT_CONTROLLER (keys));
+  GdkModifierType mods = state & gtk_accelerator_get_default_mod_mask ();
+  guint latin = 0;
+  g_autoptr (GtkShortcut) match = NULL;
+
+  if (event != NULL && (mods & ~GDK_SHIFT_MASK) != 0)   /* not typing */
+    latin = gdk_keyval_to_lower (flick_shortcuts_latin_keyval (gtk_widget_get_display (widget), keyval, keycode));
+  if (latin == 0)
+    return GDK_EVENT_PROPAGATE;
+  for (guint i = 0; i < g_list_model_get_n_items (shortcuts); i++)
+    {
+      g_autoptr (GtkShortcut) shortcut = g_list_model_get_item (shortcuts, i);
+      GtkShortcutTrigger *trigger = gtk_shortcut_get_trigger (shortcut);
+
+      if (gtk_shortcut_trigger_trigger (trigger, event, FALSE) != GDK_KEY_MATCH_NONE)
+        return GDK_EVENT_PROPAGATE;   /* GTK's to run */
+      if (match == NULL && trigger_has (trigger, latin, mods))
+        match = g_object_ref (shortcut);
+    }
+  if (match == NULL)
+    return GDK_EVENT_PROPAGATE;
+  g_debug ("shortcut by the key's place: %s", gdk_keyval_name (latin));
+  return gtk_shortcut_action_activate (gtk_shortcut_get_action (match), 0, widget, gtk_shortcut_get_arguments (match));
+}
+
+static void
+update_phase (GtkEventController *controller)
+{
+  gboolean widget_first = g_object_get_data (G_OBJECT (controller), "flick-widget-first") != NULL;
+  GtkPropagationPhase phase = paused ? GTK_PHASE_NONE : widget_first ? GTK_PHASE_BUBBLE : GTK_PHASE_CAPTURE;
+
+  gtk_event_controller_set_propagation_phase (controller, phase);
+  gtk_event_controller_set_propagation_phase (g_object_get_data (G_OBJECT (controller), "flick-by-place"), phase);
+}
+
 GtkEventController *
-flick_shortcuts_new_controller (void)
+flick_shortcuts_add_controller (GtkWidget *widget)
 {
   GtkEventController *controller = gtk_shortcut_controller_new ();
+  GtkEventController *by_place = gtk_event_controller_key_new ();
   static gboolean connected;
 
-  gtk_event_controller_set_propagation_phase (controller, paused ? GTK_PHASE_NONE : GTK_PHASE_CAPTURE);
+  g_signal_connect_object (by_place, "key-pressed", G_CALLBACK (on_key_by_place), controller, 0);
+  g_object_set_data_full (G_OBJECT (controller), "flick-by-place", g_object_ref (by_place), g_object_unref);
+  update_phase (controller);
   gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller), GTK_SHORTCUT_SCOPE_MANAGED);
   fill (GTK_SHORTCUT_CONTROLLER (controller));
   if (controllers == NULL)
@@ -300,15 +412,9 @@ flick_shortcuts_new_controller (void)
       connected = TRUE;
       g_signal_connect (settings (), "changed::shortcuts", G_CALLBACK (on_shortcuts_changed), NULL);
     }
+  gtk_widget_add_controller (widget, controller);
+  gtk_widget_add_controller (widget, by_place);
   return controller;
-}
-
-static void
-update_phase (GtkEventController *controller)
-{
-  gboolean widget_first = g_object_get_data (G_OBJECT (controller), "flick-widget-first") != NULL;
-  gtk_event_controller_set_propagation_phase (controller, paused ? GTK_PHASE_NONE
-                                              : widget_first ? GTK_PHASE_BUBBLE : GTK_PHASE_CAPTURE);
 }
 
 void

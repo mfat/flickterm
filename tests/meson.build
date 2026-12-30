@@ -162,6 +162,21 @@ test('shortcuts', python,
   is_parallel: false,
 )
 
+# macOS: the shortcuts with a keyboard layout without Latin letters. (Linux's
+# are in shortcuts.py.)
+if host_machine.system() == 'darwin'
+  test('latin-shortcuts', executable('test-latin-shortcuts',
+      'test-latin-shortcuts.m', '../src/flick-shortcuts.c', '../src/flick-shortcuts-table.c', '../src/flick-macos.m',
+      include_directories: include_directories('../src'),
+      objc_args: ['-Wno-unused-parameter', '-Wno-missing-field-initializers'],
+      dependencies: [gtk, adw, macos_deps]),
+    env: env,
+    suite: 'gui',
+    timeout: 90,
+    is_parallel: false,
+  )
+endif
+
 # Linux, on its own X display: the dropdown terminal.
 test('dropdown', python,
   args: [files('dropdown.py'), flickterm_exe, meson.project_build_root() / 'data'],

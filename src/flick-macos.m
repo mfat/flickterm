@@ -98,6 +98,34 @@ flick_macos_hotkey_stop (void)
   on_fire = NULL;
 }
 
+/* ---------------------------------------------- Latin letters of keys */
+
+guint
+flick_macos_latin_keyval (guint keycode)
+{
+  TISInputSourceRef source;
+  CFDataRef data;
+  UInt32 dead_keys = 0;
+  UniChar text[4];
+  UniCharCount length = 0;
+  OSStatus status = paramErr;
+
+  if (keycode > 127)
+    return 0;
+  source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource ();
+  if (source == NULL)
+    return 0;
+  data = TISGetInputSourceProperty (source, kTISPropertyUnicodeKeyLayoutData);   /* the source's own */
+  if (data != NULL)
+    status = UCKeyTranslate ((const UCKeyboardLayout *) CFDataGetBytePtr (data), keycode, kUCKeyActionDisplay, 0,
+                             LMGetKbdType (), kUCKeyTranslateNoDeadKeysMask, &dead_keys,
+                             G_N_ELEMENTS (text), &length, text);
+  CFRelease (source);
+  if (status != noErr || length != 1 || text[0] <= 0x20 || text[0] >= 0x7f)
+    return 0;
+  return gdk_unicode_to_keyval (text[0]);
+}
+
 /* ---------------------------------------------- placement */
 
 void

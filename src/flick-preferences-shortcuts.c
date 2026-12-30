@@ -89,7 +89,8 @@ on_record_key (GtkEventControllerKey *controller, guint keyval, guint keycode,
     flick_shortcuts_set_accels (recording->index, "");
   else
     {
-      g_autofree char *accel = gtk_accelerator_name (gdk_keyval_to_lower (keyval), mods);
+      GdkDisplay *display = gtk_widget_get_display (gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller)));
+      g_autofree char *accel = gtk_accelerator_name (flick_shortcuts_recorded_keyval (display, keyval, keycode), mods);
       displaced = flick_shortcuts_set_accels (recording->index, accel);
     }
   if (displaced != NULL)

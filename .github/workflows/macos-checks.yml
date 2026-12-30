@@ -14,6 +14,7 @@ on:
       - 'meson.build'
       - 'tests/meson.build'
       - 'tests/smoke.py'
+      - 'tests/test-latin-shortcuts.m'
       - '.github/workflows/ci.yml'
       - '.github/workflows/macos-checks.yml'
       - '!**/*.md'
@@ -28,6 +29,6 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       platforms: macos
-      macos_tests: units theme smoke smoke-socket package-checks
+      macos_tests: units theme smoke smoke-socket package-checks latin-shortcuts
       # Pull requests can be anyone's: those on GitHub's own.
       mac_runner: ${{ github.event_name == 'push' && 'getmac-tahoe' || 'macos-latest' }}

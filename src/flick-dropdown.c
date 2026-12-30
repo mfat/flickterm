@@ -4,6 +4,7 @@
 #include <glib/gi18n.h>
 
 #include "flick-dropdown.h"
+#include "flick-shortcuts.h"
 #include "flick-slide.h"
 #include "flick-window.h"
 
@@ -233,7 +234,10 @@ on_key (GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModif
   accel = g_settings_get_string (settings, "dropdown-shortcut");
   if (!gtk_accelerator_parse (accel, &hot_keyval, &hot_mods) || hot_keyval == 0)
     return GDK_EVENT_PROPAGATE;
-  if (gdk_keyval_to_lower (keyval) == gdk_keyval_to_lower (hot_keyval)
+  hot_keyval = gdk_keyval_to_lower (hot_keyval);
+  if ((gdk_keyval_to_lower (keyval) == hot_keyval
+       || gdk_keyval_to_lower (flick_shortcuts_latin_keyval (gtk_widget_get_display (gtk_event_controller_get_widget (
+            GTK_EVENT_CONTROLLER (controller))), keyval, keycode)) == hot_keyval)
       && (state & gtk_accelerator_get_default_mod_mask ()) == hot_mods)
     {
       g_debug ("dropdown: its hotkey's key ignored");

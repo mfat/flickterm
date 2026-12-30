@@ -63,6 +63,9 @@ def main() -> int:
         log.then("setting changed: shortcuts\n",
                  lambda: gsettings("set", "io.github.mfat.flickterm", "shortcuts", value))
 
+    def layouts(names: str) -> None:
+        subprocess.run(["setxkbmap", "-layout", names], check=True)
+
     shells = lambda: len(children(flick.pid))
     try:
         check("one terminal to start with", happens(lambda: shells() == 1, 10))
@@ -87,6 +90,21 @@ def main() -> int:
         keys("ctrl+shift+t")
         log.input_done()
         check("a disabled shortcut does nothing", shells() == 3)
+
+        # With Persian on, no key types a "t" (sshPilot's issue 1497). By their
+        # place on the keyboard: 28 is T.
+        rebind("{}")
+        layouts("ir,us")
+        keys("ctrl+shift+28")
+        check("Ctrl+Shift+T opens a tab with a Persian keyboard layout", happens(lambda: shells() == 4))
+        rebind("{'win.new-tab': '<Control><Alt>t'}")
+        keys("ctrl+alt+28")
+        check("and Ctrl+Alt+T, once it is set", happens(lambda: shells() == 5))
+        rebind("{'win.new-tab': ''}")
+        keys("ctrl+alt+28")
+        layouts("us")
+        log.input_done()
+        check("each opened one tab, and a disabled one still does nothing", shells() == 5)
     finally:
         for pid in children(flick.pid):
             os.kill(pid, 9)

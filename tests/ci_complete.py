@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 TOOLS = ["bash", "curl", "dbus-run-session", "desktop-file-validate", "appstreamcli", "fish", "gdbus", "gsettings", "import",
-         "pgrep", "pkill", "ssh", "ssh-keygen", "vim", "xclip", "xdotool", "xprop", "zsh"]
+         "pgrep", "pkill", "setxkbmap", "ssh", "ssh-keygen", "vim", "xclip", "xdotool", "xprop", "zsh"]
 TESTS = {
     "validate-desktop", "validate-schema", "validate-metainfo", "theme", "units", "package-checks", "ci-complete", "waiting",
     "shell-startup", "smoke", "smoke-socket", "layout", "background", "shell-integration", "session", "profiles",
