@@ -6,10 +6,29 @@ alone: flick-plugins.c).
 An error in a plugin's code is only printed by Python, where few look: this
 tells Flickterm in which files it was, and Flickterm tells the user."""
 
+import os
 import sys
 import threading
 
 from gi.repository import Gio, GLib
+
+
+def _give_back():
+    """In the AppImage: what pointed Python at its files there (flick-bundle.c)
+    has been read, and would break the system's own programs in Python that a
+    plugin starts, or that open a file."""
+    changed = os.environ.get("FLICKTERM_BUNDLE_CHANGED", "").split(":")
+    for name in ("PYTHONHOME", "PYTHONPATH", "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE", "GI_TYPELIB_PATH"):
+        if name in changed:
+            old = os.environ.get("FLICKTERM_BUNDLE_ORIG_" + name)
+            if old is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = old
+
+
+if sys.platform == "linux" and "APPDIR" in os.environ:
+    _give_back()
 
 
 def _tell(trace):

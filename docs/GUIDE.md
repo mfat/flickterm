@@ -320,7 +320,7 @@ for that version. Flickterm installs nothing by itself.
 To find out, Flickterm asks GitHub once a day which version is the latest. To
 turn both off, turn off Preferences > Behavior > Notify About New Versions.
 **Help > Check for Updates** in the main menu asks at any time.
-On Linux and macOS this needs `curl`.
+On Linux this needs `curl`, which the AppImage has.
 
 ## Reporting a problem
 

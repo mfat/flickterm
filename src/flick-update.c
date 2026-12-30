@@ -7,6 +7,7 @@
 # include <winhttp.h>
 #endif
 
+#include "flick-bundle.h"
 #include "flick-update.h"
 #include "flick-version.h"
 #include "flick-window.h"
@@ -212,13 +213,14 @@ ask (const char *url, GCancellable *cancellable, GError **error)
 static char *
 ask (const char *url, GCancellable *cancellable, GError **error)
 {
+  g_autofree char *program = flick_bundle_curl ();
   g_autoptr (GSubprocess) curl = NULL;
   g_autoptr (GBytes) output = NULL;
   g_autofree char *headers = NULL;
   char *location;
 
   curl = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE, error,
-                           "curl", "--fail", "--silent", "--head", "--user-agent", "flickterm",
+                           program, "--fail", "--silent", "--head", "--user-agent", "flickterm",
                            "--proto", g_getenv ("FLICKTERM_UPDATE_URL") != NULL ? "=https,http" : "=https",
                            "--max-time", "30", url, NULL);
   if (curl == NULL || !g_subprocess_communicate (curl, NULL, cancellable, &output, NULL, error))

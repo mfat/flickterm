@@ -111,7 +111,9 @@ update this file when one is made.
   1.56), raised from Ubuntu 24.04's on 2026-12-21: older GTK cost
   workarounds (no CSS variables before 4.16, a different menu layout, Pango
   without font files) for releases nobody here uses. The deb and AppImage
-  are built on Debian 13; Ubuntu 24.04 has the Flatpak.
+  are built on Debian 13; Ubuntu 24.04 has the Flatpak and the AppImage, which
+  brings its own GTK, Python and curl and runs with glibc 2.39
+  (`GLIBC` in `packaging/appimage/build-appimage.sh`, which checks it).
 - Search in scrollback.
 - **Risky pastes** ask first, by Ghostty's rule (line breaks without bracketed
   paste, or an attempt to end the bracket); gtkghostty judges

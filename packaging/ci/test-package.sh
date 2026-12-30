@@ -5,7 +5,9 @@
 #   1. only with what it requires, from the distribution's own repositories
 #      (an AppImage is just run, with what desktops have);
 #   2. as a plain user, a terminal runs a command and its status comes back;
-#   3. with what it recommends, plugins in Python run (not the AppImage).
+#   3. with what it recommends, plugins in Python run;
+#   4. the AppImage, which has all it needs, does that without the system's
+#      Python modules and curl, and can ask for the latest version.
 #
 # packages.yml runs it on the systems the README names and newer ones. It
 # installs packages and adds a user: only for a container that is thrown away.
@@ -33,7 +35,7 @@ elif command -v dnf >/dev/null; then
   INSTALL=(dnf install -y -q --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264)
   TOOLS=(xorg-x11-server-Xvfb xorg-x11-xauth util-linux shadow-utils python3)
   DESKTOP=(mesa-libEGL mesa-libGL libglvnd-gles mesa-dri-drivers libX11 libX11-xcb libwayland-client fontconfig
-           freetype harfbuzz fribidi libcom_err expat gmp libgpg-error dejavu-sans-fonts shared-mime-info python3-gobject)
+           freetype harfbuzz fribidi libcom_err expat gmp libgpg-error dejavu-sans-fonts shared-mime-info)
 else
   pacman -Syu --noconfirm >/dev/null
   INSTALL=(pacman -S --noconfirm --needed)
@@ -79,19 +81,24 @@ echo "--- output:" >> /tmp/log
 "$HERE/check-text.sh" forbid "CRITICAL|symbol lookup" /tmp/log
 echo "a terminal ran a command"
 
-if [[ $PACKAGE == *.AppImage ]]; then
-  # It has no loader for plugins in Python, and finds one only on systems that
-  # keep theirs where Debian does.
-  echo "### starts on $PRETTY_NAME; plugins not checked"
-  exit 0
-fi
 # From the package, so that one it forgets is missed here.
 case "$PACKAGE" in
   *.deb) mapfile -t EXTRAS < <(dpkg-deb -f "$PACKAGE" Recommends | tr ',' '\n' | sed 's/^ *//; s/[ (|].*//') ;;
   *.rpm) mapfile -t EXTRAS < <(rpm -qp --recommends "$PACKAGE" | sed 's/ .*//') ;;
+  *.AppImage)
+    # Python is here for check-plugins.py alone.
+    ! python3 -c "import gi" 2>/dev/null || { echo "the system has PyGObject: this would check nothing"; exit 1; }
+    EXTRAS=() ;;
   *) EXTRAS=(python-gobject) ;;   # optdepends
 esac
 echo "recommended: ${EXTRAS[*]}"
-"${INSTALL[@]}" "${EXTRAS[@]}"
+[ ${#EXTRAS[@]} = 0 ] || "${INSTALL[@]}" "${EXTRAS[@]}"
 as_user python3 "$HERE/check-plugins.py" "${FLICKTERM[@]}"
+if [[ $PACKAGE == *.AppImage ]]; then
+  ! command -v curl >/dev/null || mv "$(command -v curl)" /root/   # some images have it
+  as_user env -u FLICKTERM_UPDATE_URL G_MESSAGES_DEBUG=flickterm GSETTINGS_BACKEND=memory \
+    timeout 90 "${FLICKTERM[@]}" --new-process -e sleep 25 > /tmp/log 2>&1 || true
+  "$HERE/check-text.sh" require "update: the latest is [0-9]" /tmp/log
+  echo "it asked for the latest version"
+fi
 echo "### works on $PRETTY_NAME"

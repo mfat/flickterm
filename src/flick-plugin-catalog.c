@@ -3,6 +3,7 @@
 
 #include <glib/gstdio.h>
 
+#include "flick-bundle.h"
 #include "flick-plugin-catalog.h"
 
 #define CATALOG_URL "https://raw.githubusercontent.com/mfat/flickterm/main/catalog"
@@ -116,12 +117,13 @@ fetch (const char *path, GCancellable *cancellable, GError **error)
   const char *other = g_getenv ("FLICKTERM_PLUGIN_CATALOG");
   const char *base = other != NULL ? other : CATALOG_URL;
   g_autofree char *url = g_strconcat (base, "/", path, NULL);
+  g_autofree char *program = flick_bundle_curl ();
   g_autoptr (GSubprocess) curl = NULL;
   g_autoptr (GBytes) output = NULL;
   g_autoptr (GBytes) message = NULL;
 
   curl = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE, error,
-                           "curl", "--fail", "--silent", "--show-error", "--location",
+                           program, "--fail", "--silent", "--show-error", "--location",
                            "--proto", other != NULL ? "=https,file" : "=https",
                            "--max-time", "60", "--max-filesize", "10485760", url, NULL);
   if (curl == NULL || !g_subprocess_communicate (curl, NULL, cancellable, &output, &message, error))

@@ -333,3 +333,44 @@ jobs:
           EOF
           chmod +x run.sh
           xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --data "$PWD/check" ./run.sh
+
+  flatpak-install:
+    # The bundle, installed and started on Ubuntu 24.04 itself, the oldest
+    # system it is for, with the Flatpak and the runtime a user has there.
+    needs: flatpak
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: flickterm-${{ matrix.arch }}*.flatpak
+          merge-multiple: true
+      - name: Install and start it
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends flatpak xvfb xauth dbus
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive dist/*.flatpak
+          mkdir -p "$PWD/check"
+          # A terminal runs a command on the host, and its status comes back.
+          status=0
+          xvfb-run -a dbus-run-session -- timeout 90 flatpak run --user --socket=x11 io.github.mfat.flickterm \
+            --new-process -e sh -c "echo ran > '$PWD/check/ran'; sleep 3; exit 7" || status=$?
+          [ "$status" = 7 ] && [ -s check/ran ] || { echo "exit status $status, not 7"; exit 1; }
+          cat > run.sh <<EOF
+          #!/bin/sh
+          exec flatpak run --user --socket=x11 --filesystem=$PWD/check --command=env io.github.mfat.flickterm \\
+            XDG_DATA_HOME="\$XDG_DATA_HOME" XDG_CONFIG_HOME="\$XDG_CONFIG_HOME" GSETTINGS_BACKEND=keyfile \\
+            FLICKTERM_CHECK_RESULT="\$FLICKTERM_CHECK_RESULT" flickterm "\$@"
+          EOF
+          chmod +x run.sh
+          xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py --data "$PWD/check" ./run.sh

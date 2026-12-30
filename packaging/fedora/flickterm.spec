@@ -95,6 +95,8 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig
 - Flickterm says when there is a newer version; Preferences > Behavior turns
   that off
 - Help > Check for Updates
+- Snippets: Run opens a new tab while another program, such as an editor, runs
+  in the current one
 - Requires the graphics library that Flickterm cannot start without, and
   recommends what plugins in Python need
 

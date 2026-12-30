@@ -34,7 +34,7 @@ These links always give the latest version. All versions are available on the
 | Fedora 43 or newer | [x86_64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.rpm), [aarch64 .rpm](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.rpm) |
 | Arch Linux | [AUR](https://aur.archlinux.org/packages/flickterm), [x86_64 .pkg.tar.zst](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.pkg.tar.zst) |
 | Any Linux with Flatpak | [x86_64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.flatpak), [aarch64 .flatpak](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.flatpak) |
-| Other Linux with glibc 2.41 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
+| Ubuntu 24.04 and other Linux with glibc 2.39 or newer | [x86_64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-x86_64.AppImage), [aarch64 AppImage](https://github.com/mfat/flickterm/releases/latest/download/flickterm-aarch64.AppImage) |
 | Windows 10 or newer | [x86_64 installer](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-setup.exe), [x86_64 portable .zip](https://github.com/mfat/flickterm/releases/latest/download/flickterm-windows-x86_64-portable.zip) |
 | macOS 15 or newer, Apple Silicon | [.dmg](https://github.com/mfat/flickterm/releases/latest/download/flickterm-macos-arm64.dmg) |
 

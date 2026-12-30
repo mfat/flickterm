@@ -207,6 +207,7 @@ jobs:
             meson ninja-build gcc pkgconf libgtk-4-dev libadwaita-1-dev libpeas-2-dev libgtk4-layer-shell-dev \
             gobject-introspection libgirepository1.0-dev libx11-dev libxext-dev libwayland-dev patchelf python3 \
             gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-glib-2.0 \
+            python3-cairo gir1.2-freedesktop binutils \
             librsvg2-common adwaita-icon-theme dconf-gsettings-backend file desktop-file-utils \
             libglib2.0-bin libgtk-4-bin libgdk-pixbuf2.0-bin xvfb xauth dbus python3-gi
           # appimagetool, pinned.
@@ -233,7 +234,7 @@ jobs:
             packaging/ci/check-text.sh require "$lib => $ROOT/" ldd.txt
           done
           packaging/ci/check-text.sh forbid "not found" ldd.txt
-          # The bundled GTK's typelibs, for Python plugins on the host's PyGObject.
+          # The bundled GTK's typelibs, for plugins in Python.
           test -f "$ROOT/usr/lib/girepository-1.0/Gtk-4.0.typelib"
           test -f "$ROOT/usr/lib/girepository-1.0/Adw-1.typelib"
           # It starts, and a terminal runs a command with the user's environment.
@@ -244,9 +245,9 @@ jobs:
           test -s "$OUT"
           # Such as a library in the bundle that lost its resources.
           packaging/ci/check-text.sh forbid "CRITICAL" started.txt
-          packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=)" "$OUT"
+          packaging/ci/check-text.sh forbid "^(GSETTINGS_SCHEMA_DIR=|FLICKTERM_BUNDLE|APPDIR=|PYTHON|GI_TYPELIB_PATH=|CURL_CA_BUNDLE=|PEAS_)" "$OUT"
           echo "ran in a terminal; the shell's environment is the user's"
-          # A Python plugin, on the system's Python.
+          # A plugin in Python, on the Python in it.
           xvfb-run -a dbus-run-session -- python3 packaging/ci/check-plugins.py "$PWD/$IMAGE"
 
       - uses: actions/upload-artifact@v4
@@ -266,6 +267,9 @@ jobs:
         image: ['debian:13', 'ubuntu:26.04']
         package: [deb, appimage]
         include:
+          - {runner: ubuntu-24.04, image: 'ubuntu:24.04', package: appimage}
+          - {runner: ubuntu-24.04-arm, image: 'ubuntu:24.04', package: appimage}
+          - {runner: ubuntu-24.04, image: 'archlinux:latest', package: appimage}
           - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:43', package: rpm}
           - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:44', package: rpm}
           - {runner: ubuntu-24.04, image: 'registry.fedoraproject.org/fedora:45', package: rpm}

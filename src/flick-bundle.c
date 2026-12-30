@@ -83,7 +83,6 @@ void
 flick_bundle_setup_plugins (const char *typelibs)
 {
   prepend_path ("GI_TYPELIB_PATH", typelibs);
-#if defined(G_OS_WIN32) || defined(__APPLE__)
   /* The Python in the bundle (packaging/), with its modules and the
    * typelibs of the GTK beside it, whatever Python the user has. */
   g_autofree char *prefix = runtime_prefix ();
@@ -99,11 +98,23 @@ flick_bundle_setup_plugins (const char *typelibs)
       flick_bundle_setenv ("PYTHONNOUSERSITE", "1");
       flick_bundle_setenv ("PYTHONDONTWRITEBYTECODE", "1");
       prepend_path ("GI_TYPELIB_PATH", gir);
-# ifdef __APPLE__
+#ifndef G_OS_WIN32
       flick_bundle_setenv ("PEAS_PLUGIN_LOADERS_DIR", loaders);
-# endif
-    }
 #endif
+    }
+}
+
+char *
+flick_bundle_curl (void)
+{
+#ifdef __linux__
+  g_autofree char *prefix = runtime_prefix ();
+  g_autofree char *curl = prefix != NULL ? g_build_filename (prefix, "libexec", "flickterm", "curl", NULL) : NULL;
+
+  if (curl != NULL && g_file_test (curl, G_FILE_TEST_IS_EXECUTABLE))
+    return g_steal_pointer (&curl);
+#endif
+  return g_strdup ("curl");
 }
 
 void

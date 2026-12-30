@@ -670,7 +670,8 @@ This replaces the list of plugins that are on.
 
 | | Python | C |
 |---|---|---|
-| Linux packages, AppImage | Yes, with the system's Python and PyGObject | Yes |
+| Linux packages | Yes, with the system's Python and PyGObject | Yes |
+| AppImage | Yes, with the Python and PyGObject in it | Yes |
 | Flatpak | Yes, with its own | Yes, built against the GNOME runtime |
 | Windows, macOS | Yes, with a Python that comes with Flickterm | Yes |
 

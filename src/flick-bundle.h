@@ -17,10 +17,14 @@ void   flick_bundle_setup              (void);
 void   flick_bundle_setenv             (const char *name,
                                         const char *value);
 /* Before the first plugin: where Python plugins find flickterm's typelib
- * (@typelibs, a folder), and the bundled Python on Windows and macOS. */
+ * (@typelibs, a folder), and the bundled Python on Windows and macOS and in
+ * the AppImage. */
 void   flick_bundle_setup_plugins      (const char *typelibs);
 /* The same for @modules, a folder with Python modules of flickterm's own. */
 void   flick_bundle_setup_python       (const char *modules);
+
+/* The curl to run: the AppImage has its own. */
+char  *flick_bundle_curl               (void);
 
 /* @path, an installed path under PREFIX, where it is now. */
 char  *flick_bundle_installed_path     (const char *path);
