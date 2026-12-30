@@ -19,6 +19,7 @@ from pathlib import Path
 WINDOWS = set("""
 advapi32 bcrypt bcryptprimitives cfgmgr32 comctl32 comdlg32 crypt32 d3d11 d3d12 dcomp dnsapi dwmapi dwrite dxgi
 gdi32 gdiplus hid imm32 iphlpapi kernel32 msimg32 msvcrt ncrypt ntdll ole32 oleaut32 opengl32 propsys psapi rpcrt4 secur32
+winhttp
 setupapi shcore shell32 shlwapi user32 userenv usp10 uxtheme version winmm winspool ws2_32
 """.split())
 
