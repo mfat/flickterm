@@ -368,6 +368,8 @@ jobs:
           [ "$status" = 7 ] && [ -s check/ran ] || { echo "exit status $status, not 7"; exit 1; }
           cat > run.sh <<EOF
           #!/bin/sh
+          # The check has data folders of its own, where Flatpak would look for the app.
+          export FLATPAK_USER_DIR="$HOME/.local/share/flatpak"
           exec flatpak run --user --socket=x11 --filesystem=$PWD/check --command=env io.github.mfat.flickterm \\
             XDG_DATA_HOME="\$XDG_DATA_HOME" XDG_CONFIG_HOME="\$XDG_CONFIG_HOME" GSETTINGS_BACKEND=keyfile \\
             FLICKTERM_CHECK_RESULT="\$FLICKTERM_CHECK_RESULT" flickterm "\$@"
