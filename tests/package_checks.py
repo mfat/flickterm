@@ -103,6 +103,40 @@ class ReleaseNames(unittest.TestCase):
         self.assertNotEqual(self.rename(["flickterm_1.0_amd64.deb", "flickterm_2.0_amd64.deb"])[0], 0)
 
 
+class ReleasePage(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "release_notes", os.path.join(SOURCE, "packaging", "ci", "release-notes.py"))
+        self.notes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.notes)
+        self.names = [name for row in self.notes.PACKAGES for name in row[1:] if name]
+
+    def test_every_file_once_under_its_processor(self):
+        renamed = ReleaseNames().rename(PACKAGES)[1]
+        self.assertEqual(sorted(self.names), sorted(renamed))
+        page = self.notes.page("v1.0", self.names, "## New\n\n- A thing.\n")
+        rows = [line.split(" | ") for line in page.splitlines() if line.startswith("| ")][1:]
+        for name in self.names:
+            found = [i for row in rows for i, cell in enumerate(row) if f"/download/v1.0/{name})" in cell]
+            self.assertEqual(found, [2 if "arm64" in name or "aarch64" in name else 1], name)
+        self.assertTrue(page.endswith("## What's new\n\n### New\n\n- A thing.\n"))
+        self.assertEqual(self.notes.page("v1.0", self.names, page), page)   # made again
+
+    def test_a_missing_file_is_not_offered(self):
+        page = self.notes.page("v1.0", ["flickterm-amd64.deb"], "")
+        self.assertIn("Debian", page)
+        self.assertNotIn("arm64", page)
+        self.assertNotIn("Fedora", page)
+        with self.assertRaises(SystemExit):
+            self.notes.page("v1.0", ["flickterm-new.zip"], "")
+
+    def test_the_readme_names_the_same_systems(self):
+        systems = re.findall(r"^\| ([^|]+) \| \[.*releases|^\| (Arch Linux) \|", read("README.md"), re.M)
+        self.assertGreaterEqual(len(systems), 6)
+        for system in (one or other for one, other in systems):
+            self.assertTrue(any(label.startswith(system) for label, *_ in self.notes.PACKAGES), system)
+
+
 class WindowsLibraries(unittest.TestCase):
     def test_what_a_clean_windows_lacks(self):
         spec = importlib.util.spec_from_file_location(

@@ -532,7 +532,10 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --draft --generate-notes
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # The downloads above what the draft says is new.
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > news.md
+          packaging/ci/release-notes.py "$GITHUB_REF_NAME" dist/* < news.md > page.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file page.md --draft=false --latest
 
   aur:
     # The AUR package follows the release: the PKGBUILD with the checksum of

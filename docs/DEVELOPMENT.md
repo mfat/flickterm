@@ -79,7 +79,8 @@ notarized.
 
 Release files have no version in their names, so the README's download links
 always give the newest (`packaging/ci/release-names.sh`; a test compares the
-two).
+two). The release's page lists them all above what is new, which comes from its
+draft (`packaging/ci/release-notes.py`).
 
 ## Source
 
